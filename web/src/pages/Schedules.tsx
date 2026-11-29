@@ -99,7 +99,7 @@ export default function Schedules() {
           <Input.Search allowClear placeholder="任务名称" style={{ width: 220 }} onSearch={setKeyword} />
           <Select
             allowClear
-            placeholder="执行对象类型"
+            placeholder="类型"
             style={{ width: 130 }}
             value={targetKind}
             onChange={(value) => {
@@ -115,7 +115,7 @@ export default function Schedules() {
             allowClear
             showSearch
             optionFilterProp="label"
-            placeholder="执行对象名称"
+            placeholder="执行对象"
             style={{ width: 220 }}
             value={targetName}
             onChange={setTargetName}
