@@ -176,6 +176,28 @@ func TestDeleteProtection(t *testing.T) {
 	}
 }
 
+func TestListSearchesScriptContent(t *testing.T) {
+	svc, _ := newTestToolService(t)
+	ctx := context.Background()
+	marker := "MARKER-CONTENT-1234"
+	in := baseToolInput()
+	in.Name = "deploy"
+	in.Content = "echo " + marker
+	if _, err := svc.Create(ctx, in, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	other := baseToolInput()
+	other.Name = "cleanup"
+	other.Content = "echo cleanup"
+	if _, err := svc.Create(ctx, other, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	items, total, err := svc.List(ctx, ListFilter{Keyword: marker, Page: 1, PageSize: 10})
+	if err != nil || total != 1 || len(items) != 1 || items[0].Name != "deploy" {
+		t.Fatalf("list = %+v total=%d err=%v", items, total, err)
+	}
+}
+
 func TestSetEnabledAndList(t *testing.T) {
 	svc, _ := newTestToolService(t)
 	ctx := context.Background()

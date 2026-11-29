@@ -151,7 +151,7 @@ export default function Tools() {
           <Card size="small" style={{ marginBottom: 16 }} styles={{ body: { padding: 12 } }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
               <Space wrap>
-                <Input.Search allowClear placeholder="名称或描述" style={{ width: 220 }} onSearch={setKeyword} />
+                <Input.Search allowClear placeholder="名称/描述/脚本内容" style={{ width: 220 }} onSearch={setKeyword} />
                 <Select
                   allowClear
                   placeholder="类型"

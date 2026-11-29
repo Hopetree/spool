@@ -103,9 +103,9 @@ func (s *Service) List(ctx context.Context, f ListFilter) ([]Flow, int64, error)
 	where := []string{"1=1"}
 	args := []any{}
 	if kw := strings.TrimSpace(f.Keyword); kw != "" {
-		where = append(where, "(f.name LIKE ? OR f.description LIKE ?)")
+		where = append(where, "(f.name LIKE ? OR f.description LIKE ? OR EXISTS (\n			SELECT 1 FROM flow_nodes fn\n			LEFT JOIN tools t ON t.id = fn.tool_id\n			WHERE fn.flow_id = f.id AND t.name LIKE ?\n		))")
 		like := "%" + kw + "%"
-		args = append(args, like, like)
+		args = append(args, like, like, like)
 	}
 	if f.Uncategorized {
 		where = append(where, "f.category = ''")

@@ -91,7 +91,7 @@ export default function Flows() {
         <div style={{ flex: 1, minWidth: 0 }}>
           <Card size="small" style={{ marginBottom: 16 }} styles={{ body: { padding: 12 } }}>
             <Space wrap>
-              <Input.Search allowClear placeholder="名称或描述" style={{ width: 220 }} onSearch={setKeyword} />
+              <Input.Search allowClear placeholder="名称/描述/工具" style={{ width: 220 }} onSearch={setKeyword} />
               <Select
                 allowClear
                 placeholder="状态"

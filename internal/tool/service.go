@@ -144,9 +144,9 @@ func (s *Service) List(ctx context.Context, f ListFilter) ([]Tool, int64, error)
 	where := []string{"1=1"}
 	args := []any{}
 	if kw := strings.TrimSpace(f.Keyword); kw != "" {
-		where = append(where, "(t.name LIKE ? OR t.description LIKE ?)")
+		where = append(where, "(t.name LIKE ? OR t.description LIKE ? OR v.content LIKE ?)")
 		like := "%" + kw + "%"
-		args = append(args, like, like)
+		args = append(args, like, like, like)
 	}
 	if f.Uncategorized {
 		where = append(where, "t.category = ''")
