@@ -322,7 +322,7 @@ export default function Hosts() {
           },
           {
             title: "地址",
-            render: (_, r) => `${r.address}:${r.port}`,
+            render: (_, r) => r.address,
           },
           { title: "分组", dataIndex: "group_name" },
           {
