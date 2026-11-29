@@ -1,9 +1,15 @@
+import { useEffect, useState } from "react";
 import {
+  ClockCircleOutlined,
+  CloudServerOutlined,
+  DeploymentUnitOutlined,
   DownOutlined,
   FolderOpenOutlined,
   HomeOutlined,
   LockOutlined,
   LogoutOutlined,
+  SettingOutlined,
+  ToolOutlined,
   UserOutlined,
 } from "@ant-design/icons";
 import { Avatar, Dropdown, Layout, Menu } from "antd";
@@ -41,6 +47,22 @@ function selectedKey(pathname: string): string {
   return "";
 }
 
+const groupOfKey: Record<string, string> = {
+  "/hosts": "grp-hosts",
+  "/credentials": "grp-hosts",
+  "/tools": "grp-tools",
+  "/tools/executions": "grp-tools",
+  "/flows": "grp-flows",
+  "/flows/executions": "grp-flows",
+  "/schedules": "grp-automation",
+  "/schedules/executions": "grp-automation",
+  "/adhoc": "grp-automation",
+  "/users": "grp-system",
+  "/envars": "grp-system",
+  "/channels": "grp-system",
+  "/audit": "grp-system",
+};
+
 export default function AppLayout() {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
@@ -49,6 +71,16 @@ export default function AppLayout() {
   const isAdmin = user?.role === "admin";
 
   const current = selectedKey(location.pathname);
+  const activeGroup = groupOfKey[current];
+  const [openKeys, setOpenKeys] = useState<string[]>(() => (activeGroup ? [activeGroup] : []));
+
+  // Only keep the section of the current page open by default; the user can
+  // still expand other sections manually.
+  useEffect(() => {
+    if (activeGroup) {
+      setOpenKeys((keys) => (keys.includes(activeGroup) ? keys : [...keys, activeGroup]));
+    }
+  }, [activeGroup]);
 
   const hostChildren: MenuProps["items"] = [{ key: "/hosts", label: <Link to="/hosts">主机列表</Link> }];
   if (isAdmin) {
@@ -76,14 +108,29 @@ export default function AppLayout() {
 
   const items: MenuProps["items"] = [
     { key: "/", icon: <HomeOutlined />, label: <Link to="/">工作台</Link> },
-    { key: "grp-hosts", type: "group", label: "主机与凭据", children: hostChildren },
-    { key: "grp-tools", type: "group", label: "工具", children: toolChildren },
-    { key: "grp-flows", type: "group", label: "流程", children: flowChildren },
-    { key: "grp-automation", type: "group", label: "自动化", children: automationChildren },
+    {
+      key: "grp-hosts",
+      icon: <CloudServerOutlined />,
+      label: <Link to="/hosts">主机与凭据</Link>,
+      children: hostChildren,
+    },
+    { key: "grp-tools", icon: <ToolOutlined />, label: <Link to="/tools">工具</Link>, children: toolChildren },
+    { key: "grp-flows", icon: <DeploymentUnitOutlined />, label: <Link to="/flows">流程</Link>, children: flowChildren },
+    {
+      key: "grp-automation",
+      icon: <ClockCircleOutlined />,
+      label: <Link to="/schedules">自动化</Link>,
+      children: automationChildren,
+    },
     { key: "/files", icon: <FolderOpenOutlined />, label: <Link to="/files">文件分发</Link> },
   ];
   if (isAdmin) {
-    items.push({ key: "grp-system", type: "group", label: "系统管理", children: systemChildren });
+    items.push({
+      key: "grp-system",
+      icon: <SettingOutlined />,
+      label: <Link to="/users">系统管理</Link>,
+      children: systemChildren,
+    });
   }
 
   return (
@@ -115,8 +162,9 @@ export default function AppLayout() {
               theme="dark"
               mode="inline"
               selectedKeys={[current]}
+              openKeys={openKeys}
+              onOpenChange={(keys) => setOpenKeys(keys)}
               items={items}
-              style={{ borderInlineEnd: "none" }}
             />
           </div>
           <Dropdown
