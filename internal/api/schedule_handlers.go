@@ -63,7 +63,11 @@ func writeScheduleError(c *gin.Context, err error) {
 
 func listSchedulesHandler(d Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		f := schedule.ListFilter{Keyword: c.Query("keyword")}
+		f := schedule.ListFilter{
+			Keyword:    c.Query("keyword"),
+			TargetKind: c.Query("target_kind"),
+			TargetName: c.Query("target_name"),
+		}
 		f.Page, _ = strconv.Atoi(c.DefaultQuery("page", "1"))
 		f.PageSize, _ = strconv.Atoi(c.DefaultQuery("page_size", "20"))
 		if f.Page < 1 {
@@ -83,6 +87,17 @@ func listSchedulesHandler(d Deps) gin.HandlerFunc {
 			return
 		}
 		ok(c, pageResponse{Items: items, Total: total, Page: f.Page, PageSize: f.PageSize})
+	}
+}
+
+func listScheduleTargetsHandler(d Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		items, err := d.Schedules.TargetRefs(c.Request.Context())
+		if err != nil {
+			writeScheduleError(c, err)
+			return
+		}
+		ok(c, gin.H{"items": items, "total": len(items)})
 	}
 }
 

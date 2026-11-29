@@ -68,10 +68,18 @@ type Input struct {
 
 // ListFilter narrows schedule list queries.
 type ListFilter struct {
-	Keyword  string
-	Enabled  *bool
-	Page     int
-	PageSize int
+	Keyword    string
+	Enabled    *bool
+	TargetKind string
+	TargetName string
+	Page       int
+	PageSize   int
+}
+
+// TargetRef is one distinct execution object referenced by schedules.
+type TargetRef struct {
+	TargetKind string `db:"target_kind" json:"target_kind"`
+	TargetName string `db:"target_name" json:"target_name"`
 }
 
 type row struct {
@@ -234,9 +242,20 @@ func (s *Service) List(ctx context.Context, f ListFilter) ([]Schedule, int64, er
 		where = append(where, "s.enabled = ?")
 		args = append(args, *f.Enabled)
 	}
+	if f.TargetKind != "" {
+		where = append(where, "s.target_kind = ?")
+		args = append(args, f.TargetKind)
+	}
+	if f.TargetName != "" {
+		where = append(where, "COALESCE(t.name, f.name, '') = ?")
+		args = append(args, f.TargetName)
+	}
 	cond := strings.Join(where, " AND ")
 	var total int64
-	if err := s.db.GetContext(ctx, &total, `SELECT count(*) FROM schedules s WHERE `+cond, args...); err != nil {
+	if err := s.db.GetContext(ctx, &total, `SELECT count(*) FROM schedules s
+		LEFT JOIN tools t ON s.target_kind = 'tool' AND t.id = s.target_ref_id
+		LEFT JOIN flows f ON s.target_kind = 'flow' AND f.id = s.target_ref_id
+		WHERE `+cond, args...); err != nil {
 		return nil, 0, fmt.Errorf("count schedules: %w", err)
 	}
 	pageArgs := append([]any{}, args...)
@@ -250,6 +269,21 @@ func (s *Service) List(ctx context.Context, f ListFilter) ([]Schedule, int64, er
 		out = append(out, r.toSchedule())
 	}
 	return out, total, nil
+}
+
+// TargetRefs returns distinct execution objects referenced by schedules.
+func (s *Service) TargetRefs(ctx context.Context) ([]TargetRef, error) {
+	rows := []TargetRef{}
+	query := `SELECT s.target_kind, COALESCE(t.name, f.name, s.target_ref_id) AS target_name
+		FROM schedules s
+		LEFT JOIN tools t ON s.target_kind = 'tool' AND t.id = s.target_ref_id
+		LEFT JOIN flows f ON s.target_kind = 'flow' AND f.id = s.target_ref_id
+		GROUP BY s.target_kind, COALESCE(t.name, f.name, s.target_ref_id)
+		ORDER BY s.target_kind, target_name`
+	if err := s.db.SelectContext(ctx, &rows, query); err != nil {
+		return nil, fmt.Errorf("list schedule targets: %w", err)
+	}
+	return rows, nil
 }
 
 // Get returns one schedule.

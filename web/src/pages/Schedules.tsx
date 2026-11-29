@@ -6,10 +6,12 @@ import dayjs from "dayjs";
 import { ApiError } from "../api/client";
 import {
   deleteSchedule,
+  listScheduleTargets,
   listSchedules,
   runSchedule,
   setScheduleEnabled,
   type Schedule,
+  type TargetKind,
 } from "../api/schedules";
 import PageHeader from "../components/PageHeader";
 import { describeCron } from "../utils/cron";
@@ -27,13 +29,25 @@ export default function Schedules() {
 
   const [keyword, setKeyword] = useState("");
   const [enabled, setEnabled] = useState<string>();
+  const [targetKind, setTargetKind] = useState<TargetKind>();
+  const [targetName, setTargetName] = useState<string>();
+
+  const { data: targets } = useQuery({
+    queryKey: ["schedule-targets"],
+    queryFn: listScheduleTargets,
+  });
+  const targetNames = (targets?.items ?? [])
+    .filter((item) => !targetKind || item.target_kind === targetKind)
+    .map((item) => ({ value: item.target_name, label: item.target_name }));
 
   const { data, isLoading } = useQuery({
-    queryKey: ["schedules", { keyword, enabled }],
+    queryKey: ["schedules", { keyword, enabled, targetKind, targetName }],
     queryFn: () =>
       listSchedules({
         keyword,
         enabled: enabled === "true" ? true : enabled === "false" ? false : undefined,
+        target_kind: targetKind,
+        target_name: targetName,
       }),
   });
   const items = data?.items ?? [];
@@ -83,6 +97,30 @@ export default function Schedules() {
       <Card size="small" style={{ marginBottom: 16 }} styles={{ body: { padding: 12 } }}>
         <Space wrap>
           <Input.Search allowClear placeholder="任务名称" style={{ width: 220 }} onSearch={setKeyword} />
+          <Select
+            allowClear
+            placeholder="执行对象类型"
+            style={{ width: 130 }}
+            value={targetKind}
+            onChange={(value) => {
+              setTargetKind(value);
+              setTargetName(undefined);
+            }}
+            options={[
+              { value: "tool", label: "工具" },
+              { value: "flow", label: "流程" },
+            ]}
+          />
+          <Select
+            allowClear
+            showSearch
+            optionFilterProp="label"
+            placeholder="执行对象名称"
+            style={{ width: 220 }}
+            value={targetName}
+            onChange={setTargetName}
+            options={targetNames}
+          />
           <Select
             allowClear
             placeholder="状态"

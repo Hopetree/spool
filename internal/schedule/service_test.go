@@ -159,6 +159,52 @@ func TestValidation(t *testing.T) {
 	}
 }
 
+func TestListFiltersAndTargetRefs(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	flow, err := f.flows.Create(ctx, flow.Input{
+		Name: "flow-target", MaxDurationSec: 600,
+		Nodes: []flow.NodeInput{
+			{ID: "start", Type: "start", Name: "开始"},
+			{ID: "n1", Type: "tool", Name: "run", ToolID: f.toolID},
+		},
+		Edges: []flow.EdgeInput{{From: "start", To: "n1", Condition: flow.CondAlways}},
+	}, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	toolIn := baseInput(f)
+	toolIn.Name = "tool-schedule"
+	if _, err := f.svc.Create(ctx, toolIn, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	flowIn := baseInput(f)
+	flowIn.Name = "flow-schedule"
+	flowIn.TargetKind = "flow"
+	flowIn.TargetRefID = flow.ID
+	flowIn.Params = nil
+	if _, err := f.svc.Create(ctx, flowIn, "admin"); err != nil {
+		t.Fatal(err)
+	}
+
+	refs, err := f.svc.TargetRefs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(refs) != 2 {
+		t.Fatalf("refs = %+v", refs)
+	}
+
+	items, total, err := f.svc.List(ctx, ListFilter{TargetKind: "flow", Page: 1, PageSize: 10})
+	if err != nil || total != 1 || len(items) != 1 || items[0].TargetName != "flow-target" {
+		t.Fatalf("kind list = %+v total=%d err=%v", items, total, err)
+	}
+	items, total, err = f.svc.List(ctx, ListFilter{TargetName: "t1", Page: 1, PageSize: 10})
+	if err != nil || total != 1 || len(items) != 1 || items[0].Name != "tool-schedule" {
+		t.Fatalf("name list = %+v total=%d err=%v", items, total, err)
+	}
+}
+
 func TestFlowScheduleHostParams(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()

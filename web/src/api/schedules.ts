@@ -36,6 +36,16 @@ export interface ScheduleInput {
   enabled: boolean;
 }
 
+export interface ScheduleTargetRef {
+  target_kind: TargetKind;
+  target_name: string;
+}
+
+export interface ScheduleTargetList {
+  items: ScheduleTargetRef[];
+  total: number;
+}
+
 export interface ScheduleList {
   items: Schedule[];
   total: number;
@@ -43,12 +53,25 @@ export interface ScheduleList {
   page_size: number;
 }
 
-export function listSchedules(filters: { keyword?: string; enabled?: boolean } = {}): Promise<ScheduleList> {
+export function listSchedules(
+  filters: {
+    keyword?: string;
+    enabled?: boolean;
+    target_kind?: TargetKind;
+    target_name?: string;
+  } = {},
+): Promise<ScheduleList> {
   const sp = new URLSearchParams();
   if (filters.keyword) sp.set("keyword", filters.keyword);
   if (filters.enabled !== undefined) sp.set("enabled", String(filters.enabled));
+  if (filters.target_kind) sp.set("target_kind", filters.target_kind);
+  if (filters.target_name) sp.set("target_name", filters.target_name);
   sp.set("page_size", "100");
   return request<ScheduleList>("GET", `/schedules?${sp.toString()}`);
+}
+
+export function listScheduleTargets(): Promise<ScheduleTargetList> {
+  return request<ScheduleTargetList>("GET", "/schedules/targets");
 }
 
 export function getSchedule(id: string): Promise<Schedule> {

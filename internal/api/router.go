@@ -126,6 +126,7 @@ func NewRouter(d Deps) *gin.Engine {
 	authed.GET("/flows/categories", flowCategoriesHandler(d))
 	authed.GET("/flows/:id", getFlowHandler(d))
 	authed.GET("/schedules", listSchedulesHandler(d))
+	authed.GET("/schedules/targets", listScheduleTargetsHandler(d))
 	authed.GET("/schedules/:id", getScheduleHandler(d))
 	authed.GET("/schedules/:id/next-runs", nextRunsHandler(d))
 	authed.GET("/transfers", listTransfersHandler(d))
