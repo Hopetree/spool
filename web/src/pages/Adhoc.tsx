@@ -1,10 +1,11 @@
-import { App as AntApp, Button, Card, Form, Input, InputNumber, Select, Space, Switch } from "antd";
+import { App as AntApp, Button, Card, Form, InputNumber, Select, Space, Switch } from "antd";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { runAdhoc } from "../api/executions";
 import { listHosts } from "../api/hosts";
 import AdhocHistoryPanel from "../components/AdhocHistoryPanel";
+import CodeEditor from "../components/CodeEditor";
 import PageHeader from "../components/PageHeader";
 
 interface FormValues {
@@ -56,11 +57,7 @@ export default function Adhoc() {
           />
         </Form.Item>
         <Form.Item name="command" label="命令" rules={[{ required: true, message: "请输入命令" }]}>
-          <Input.TextArea
-            autoSize={{ minRows: 8, maxRows: 20 }}
-            style={{ fontFamily: "Menlo, Consolas, monospace", fontSize: 12 }}
-            placeholder={"# 例如\nuname -a\nsystemctl status nginx --no-pager"}
-          />
+          <CodeEditor language="shell" downloadName="adhoc.sh" />
         </Form.Item>
         <Space wrap align="start">
           <Form.Item name="timeout_sec" label="超时（秒）" style={{ width: 140 }}>
