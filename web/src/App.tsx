@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, RouterProvider, createBrowserRouter } from "react-router-dom";
 import AppLayout from "./components/AppLayout";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Adhoc from "./pages/Adhoc";
@@ -28,45 +28,51 @@ import ToolVersionCompare from "./pages/ToolVersionCompare";
 import Tools from "./pages/Tools";
 import Users from "./pages/Users";
 
+const router = createBrowserRouter([
+  { path: "/login", element: <Login /> },
+  {
+    element: <ProtectedRoute />,
+    children: [
+      {
+        element: <AppLayout />,
+        children: [
+          { index: true, element: <Home /> },
+          { path: "hosts", element: <Hosts /> },
+          { path: "hosts/groups", element: <Groups /> },
+          { path: "credentials", element: <Credentials /> },
+          { path: "tools", element: <Tools /> },
+          { path: "tools/executions", element: <ToolExecutions /> },
+          { path: "tools/new", element: <ToolEditor /> },
+          { path: "tools/:id/edit", element: <ToolEditor /> },
+          { path: "tools/:id/versions/compare", element: <ToolVersionCompare /> },
+          { path: "tools/:id", element: <ToolDetail /> },
+          { path: "flows", element: <Flows /> },
+          { path: "flows/executions", element: <FlowExecutions /> },
+          { path: "flows/new", element: <FlowEditor /> },
+          { path: "flows/:id/edit", element: <FlowEditor /> },
+          { path: "flows/:id", element: <FlowDetail /> },
+          { path: "executions", element: <Navigate to="/tools/executions" replace /> },
+          { path: "executions/:id", element: <ExecutionDetail /> },
+          { path: "schedules", element: <Schedules /> },
+          { path: "schedules/executions", element: <ScheduleExecutions /> },
+          { path: "schedules/new", element: <ScheduleEditor /> },
+          { path: "schedules/:id/edit", element: <ScheduleEditor /> },
+          { path: "schedules/:id", element: <ScheduleDetail /> },
+          { path: "adhoc", element: <Adhoc /> },
+          { path: "adhoc/history", element: <Navigate to="/adhoc" replace /> },
+          { path: "channels", element: <Channels /> },
+          { path: "files", element: <Files /> },
+          { path: "envars", element: <EnVars /> },
+          { path: "users", element: <Users /> },
+          { path: "audit", element: <Audit /> },
+          { path: "password", element: <Password /> },
+        ],
+      },
+    ],
+  },
+  { path: "*", element: <Navigate to="/" replace /> },
+]);
+
 export default function App() {
-  return (
-    <Routes>
-      <Route path="/login" element={<Login />} />
-      <Route element={<ProtectedRoute />}>
-        <Route element={<AppLayout />}>
-          <Route index element={<Home />} />
-          <Route path="hosts" element={<Hosts />} />
-          <Route path="hosts/groups" element={<Groups />} />
-          <Route path="credentials" element={<Credentials />} />
-          <Route path="tools" element={<Tools />} />
-          <Route path="tools/executions" element={<ToolExecutions />} />
-          <Route path="tools/new" element={<ToolEditor />} />
-          <Route path="tools/:id/edit" element={<ToolEditor />} />
-          <Route path="tools/:id/versions/compare" element={<ToolVersionCompare />} />
-          <Route path="tools/:id" element={<ToolDetail />} />
-          <Route path="flows" element={<Flows />} />
-          <Route path="flows/executions" element={<FlowExecutions />} />
-          <Route path="flows/new" element={<FlowEditor />} />
-          <Route path="flows/:id/edit" element={<FlowEditor />} />
-          <Route path="flows/:id" element={<FlowDetail />} />
-          <Route path="executions" element={<Navigate to="/tools/executions" replace />} />
-          <Route path="executions/:id" element={<ExecutionDetail />} />
-          <Route path="schedules" element={<Schedules />} />
-          <Route path="schedules/executions" element={<ScheduleExecutions />} />
-          <Route path="schedules/new" element={<ScheduleEditor />} />
-          <Route path="schedules/:id/edit" element={<ScheduleEditor />} />
-          <Route path="schedules/:id" element={<ScheduleDetail />} />
-          <Route path="adhoc" element={<Adhoc />} />
-          <Route path="adhoc/history" element={<Navigate to="/adhoc" replace />} />
-          <Route path="channels" element={<Channels />} />
-          <Route path="files" element={<Files />} />
-          <Route path="envars" element={<EnVars />} />
-          <Route path="users" element={<Users />} />
-          <Route path="audit" element={<Audit />} />
-          <Route path="password" element={<Password />} />
-        </Route>
-      </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
-  );
+  return <RouterProvider router={router} />;
 }

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   App as AntApp,
   AutoComplete,
@@ -26,6 +26,7 @@ import {
 } from "../api/tools";
 import CodeEditor from "../components/CodeEditor";
 import PageHeader from "../components/PageHeader";
+import { UnsavedChangesModal, useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import { useAuthStore } from "../stores/auth";
 
 interface ParamForm {
@@ -70,6 +71,8 @@ export default function ToolEditor() {
   const isAdmin = user?.role === "admin";
 
   const [form] = Form.useForm<FormValues>();
+  const [dirty, setDirty] = useState(false);
+  const { blocker, allowNavigation } = useUnsavedChanges(dirty);
   const scriptType = (Form.useWatch("type", form) ?? "shell") as ToolType;
   const toolName = Form.useWatch("name", form) as string | undefined;
 
@@ -143,6 +146,7 @@ export default function ToolEditor() {
       void qc.invalidateQueries({ queryKey: ["tool-categories"] });
       void qc.invalidateQueries({ queryKey: ["tool", created.id] });
       void qc.invalidateQueries({ queryKey: ["tool-versions", created.id] });
+      allowNavigation();
       navigate(`/tools/${created.id}`, { replace: true });
     },
     onError: (err) => message.error(err instanceof ApiError ? err.message : "保存失败"),
@@ -162,11 +166,13 @@ export default function ToolEditor() {
           </Button>
         }
       />
+      <UnsavedChangesModal blocker={blocker} />
 
       <Form<FormValues>
         form={form}
         layout="vertical"
         disabled={!isAdmin}
+        onValuesChange={() => setDirty(true)}
         onFinish={(values) => save.mutate(values)}
         initialValues={{
           type: "shell",
@@ -263,7 +269,14 @@ export default function ToolEditor() {
                     style={{ marginBottom: 12 }}
                     extra={
                       isAdmin && (
-                        <Button size="small" danger onClick={() => remove(name)}>
+                        <Button
+                          size="small"
+                          danger
+                          onClick={() => {
+                            remove(name);
+                            setDirty(true);
+                          }}
+                        >
                           删除
                         </Button>
                       )
@@ -300,7 +313,13 @@ export default function ToolEditor() {
                   </Card>
                 ))}
                 {isAdmin && (
-                  <Button block onClick={() => add({ type: "string", required: false, sensitive: false })}>
+                  <Button
+                    block
+                    onClick={() => {
+                      add({ type: "string", required: false, sensitive: false });
+                      setDirty(true);
+                    }}
+                  >
                     添加参数
                   </Button>
                 )}
