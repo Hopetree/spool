@@ -85,6 +85,7 @@ export default function ScheduleDetail() {
     onSuccess: () => {
       message.success("定时任务已删除");
       void qc.invalidateQueries({ queryKey: ["schedules"] });
+      void qc.invalidateQueries({ queryKey: ["schedule-categories"] });
       navigate("/schedules");
     },
     onError: (err) => message.error(err instanceof ApiError ? err.message : "删除失败"),
@@ -146,6 +147,7 @@ export default function ScheduleDetail() {
             column={3}
             size="small"
             items={[
+              { key: "category", label: "分类", children: detail.category || "默认" },
               {
                 key: "target",
                 label: "执行对象",

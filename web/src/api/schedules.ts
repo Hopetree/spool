@@ -1,4 +1,5 @@
 import { request } from "./client";
+import type { ToolCategory } from "./tools";
 
 export type TargetKind = "tool" | "flow";
 export type ConcurrencyPolicy = "skip" | "queue";
@@ -7,6 +8,7 @@ export type NotifyEvents = "failure" | "always";
 export interface Schedule {
   id: string;
   name: string;
+  category: string;
   target_kind: TargetKind;
   target_ref_id: string;
   target_name: string;
@@ -25,6 +27,7 @@ export interface Schedule {
 
 export interface ScheduleInput {
   name: string;
+  category: string;
   target_kind: TargetKind;
   target_ref_id: string;
   params: Record<string, string>;
@@ -57,6 +60,8 @@ export function listSchedules(
   filters: {
     keyword?: string;
     enabled?: boolean;
+    category?: string;
+    uncategorized?: boolean;
     target_kind?: TargetKind;
     target_name?: string;
   } = {},
@@ -64,10 +69,16 @@ export function listSchedules(
   const sp = new URLSearchParams();
   if (filters.keyword) sp.set("keyword", filters.keyword);
   if (filters.enabled !== undefined) sp.set("enabled", String(filters.enabled));
+  if (filters.category) sp.set("category", filters.category);
+  if (filters.uncategorized) sp.set("uncategorized", "true");
   if (filters.target_kind) sp.set("target_kind", filters.target_kind);
   if (filters.target_name) sp.set("target_name", filters.target_name);
   sp.set("page_size", "100");
   return request<ScheduleList>("GET", `/schedules?${sp.toString()}`);
+}
+
+export function listScheduleCategories(): Promise<ToolCategory[]> {
+  return request<ToolCategory[]>("GET", "/schedules/categories");
 }
 
 export function listScheduleTargets(): Promise<ScheduleTargetList> {

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
   App as AntApp,
+  AutoComplete,
   Button,
   Card,
   Form,
@@ -21,6 +22,7 @@ import { listChannels } from "../api/notify";
 import {
   createSchedule,
   getSchedule,
+  listScheduleCategories,
   previewCron,
   updateSchedule,
   type ConcurrencyPolicy,
@@ -35,6 +37,7 @@ import { useAuthStore } from "../stores/auth";
 
 interface FormValues {
   name: string;
+  category?: string;
   target_kind: TargetKind;
   target_ref_id: string;
   params?: Record<string, string>;
@@ -128,6 +131,11 @@ export default function ScheduleEditor() {
     queryFn: () => getSchedule(id!),
     enabled: !!id,
   });
+  const { data: categories = [] } = useQuery({
+    queryKey: ["schedule-categories"],
+    queryFn: listScheduleCategories,
+  });
+  const categoryOptions = categories.filter((c) => c.path).map((c) => ({ value: c.path }));
   const { data: toolPage } = useQuery({ queryKey: ["tools", "schedule-editor"], queryFn: () => listTools({ page: 1, page_size: 100 }) });
   const { data: flowPage } = useQuery({ queryKey: ["flows", "schedule-editor"], queryFn: () => listFlows() });
   const { data: hostPage } = useQuery({ queryKey: ["hosts", "schedule-editor"], queryFn: () => listHosts({ page: 1, page_size: 100 }) });
@@ -158,6 +166,7 @@ export default function ScheduleEditor() {
     if (!detail) return;
     form.setFieldsValue({
       name: detail.name,
+      category: detail.category,
       target_kind: detail.target_kind,
       target_ref_id: detail.target_ref_id,
       params: { ...detail.params },
@@ -194,6 +203,7 @@ export default function ScheduleEditor() {
     mutationFn: (values: FormValues) => {
       const input: ScheduleInput = {
         name: values.name,
+        category: values.category ?? "",
         target_kind: values.target_kind,
         target_ref_id: values.target_ref_id,
         params: values.params ?? {},
@@ -209,6 +219,7 @@ export default function ScheduleEditor() {
     onSuccess: (created) => {
       message.success("已保存");
       void qc.invalidateQueries({ queryKey: ["schedules"] });
+      void qc.invalidateQueries({ queryKey: ["schedule-categories"] });
       navigate(`/schedules/${created.id}`, { replace: true });
     },
     onError: (err) => message.error(err instanceof ApiError ? err.message : "保存失败"),
@@ -241,6 +252,7 @@ export default function ScheduleEditor() {
         layout="vertical"
         onFinish={(values) => save.mutate(values)}
         initialValues={{
+          category: "",
           target_kind: "tool",
           concurrency_policy: "skip",
           notify_events: "failure",
@@ -252,6 +264,21 @@ export default function ScheduleEditor() {
           <Space wrap align="start">
             <Form.Item name="name" label="名称" rules={[{ required: true, message: "请输入名称" }]} style={{ width: 240 }}>
               <Input />
+            </Form.Item>
+            <Form.Item
+              name="category"
+              label="分类"
+              extra="格式：运维/发布/日常；留空归入“默认”"
+              style={{ width: 260 }}
+            >
+              <AutoComplete
+                allowClear
+                options={categoryOptions}
+                placeholder="如：运维/发布/日常"
+                filterOption={(input, option) =>
+                  String(option?.value ?? "").toLowerCase().includes(input.toLowerCase())
+                }
+              />
             </Form.Item>
             <Form.Item name="target_kind" label="执行对象类型" style={{ width: 140 }}>
               <Select

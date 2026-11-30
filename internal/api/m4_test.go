@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -57,7 +58,7 @@ func TestNotifyChannelApi(t *testing.T) {
 func createTestSchedule(t *testing.T, e *testEnv, admin *http.Cookie, toolID, hostID string) map[string]any {
 	t.Helper()
 	w := e.do(t, http.MethodPost, "/api/v1/schedules", map[string]any{
-		"name": "nightly", "target_kind": "tool", "target_ref_id": toolID,
+		"name": "nightly", "category": "运维/发布/日常", "target_kind": "tool", "target_ref_id": toolID,
 		"params": map[string]string{"TOKEN": "s3cr3t"}, "host_ids": []string{hostID},
 		"cron_expr": "0 0 1 1 *", "concurrency_policy": "skip",
 		"notify_events": "failure", "enabled": true,
@@ -81,7 +82,7 @@ func TestScheduleApi(t *testing.T) {
 	})
 	sch := createTestSchedule(t, e, admin, toolBody["id"].(string), host["id"].(string))
 	id := sch["id"].(string)
-	if sch["target_name"] != "demo" || sch["next_run_at"] == nil {
+	if sch["target_name"] != "demo" || sch["next_run_at"] == nil || sch["category"] != "运维/发布/日常" {
 		t.Fatalf("schedule = %+v", sch)
 	}
 	params := sch["params"].(map[string]any)
@@ -92,6 +93,14 @@ func TestScheduleApi(t *testing.T) {
 	w := e.do(t, http.MethodGet, "/api/v1/schedules", nil, admin)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "nightly") {
 		t.Fatalf("list status=%d body=%s", w.Code, w.Body.String())
+	}
+	w = e.do(t, http.MethodGet, "/api/v1/schedules/categories", nil, admin)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "运维/发布/日常") {
+		t.Fatalf("categories status=%d body=%s", w.Code, w.Body.String())
+	}
+	w = e.do(t, http.MethodGet, "/api/v1/schedules?category="+url.QueryEscape("运维"), nil, admin)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "nightly") {
+		t.Fatalf("category list status=%d body=%s", w.Code, w.Body.String())
 	}
 	w = e.do(t, http.MethodGet, "/api/v1/schedules/"+id+"/next-runs?count=5", nil, admin)
 	var next struct {

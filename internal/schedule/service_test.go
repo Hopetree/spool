@@ -205,6 +205,62 @@ func TestListFiltersAndTargetRefs(t *testing.T) {
 	}
 }
 
+func TestCategoryValidationListAndCounts(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+
+	first := baseInput(f)
+	first.Name = "category-deploy"
+	first.Category = " 运维 / 发布 / 日常 "
+	created, err := f.svc.Create(ctx, first, "admin")
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if created.Category != "运维/发布/日常" {
+		t.Fatalf("category = %q", created.Category)
+	}
+	second := baseInput(f)
+	second.Name = "category-monitor"
+	second.Category = "运维/监控"
+	if _, err := f.svc.Create(ctx, second, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	uncategorized := baseInput(f)
+	uncategorized.Name = "category-default"
+	if _, err := f.svc.Create(ctx, uncategorized, "admin"); err != nil {
+		t.Fatal(err)
+	}
+
+	categories, err := f.svc.Categories(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]int{}
+	for _, category := range categories {
+		counts[category.Path] = category.Count
+	}
+	if counts[""] != 1 || counts["运维/发布/日常"] != 1 || counts["运维/监控"] != 1 {
+		t.Fatalf("counts = %v", counts)
+	}
+
+	items, total, err := f.svc.List(ctx, ListFilter{Category: "运维", Page: 1, PageSize: 10})
+	if err != nil || total != 2 || len(items) != 2 {
+		t.Fatalf("prefix list: total=%d items=%v err=%v", total, items, err)
+	}
+	items, total, err = f.svc.List(ctx, ListFilter{Uncategorized: true, Page: 1, PageSize: 10})
+	if err != nil || total != 1 || len(items) != 1 || items[0].Name != "category-default" {
+		t.Fatalf("uncategorized list: total=%d items=%v err=%v", total, items, err)
+	}
+
+	bad := "a//b"
+	invalidInput := baseInput(f)
+	invalidInput.Name = "bad-category"
+	invalidInput.Category = bad
+	if _, err := f.svc.Create(ctx, invalidInput, "admin"); err == nil {
+		t.Fatalf("category %q should be rejected", bad)
+	}
+}
+
 func TestFlowScheduleHostParams(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()

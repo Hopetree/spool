@@ -36,6 +36,7 @@ func invalid(msg string) error { return &ValidationError{Message: msg} }
 type Schedule struct {
 	ID                string            `json:"id"`
 	Name              string            `json:"name"`
+	Category          string            `json:"category"`
 	TargetKind        string            `json:"target_kind"`
 	TargetRefID       string            `json:"target_ref_id"`
 	TargetName        string            `json:"target_name"`
@@ -55,6 +56,7 @@ type Schedule struct {
 // Input carries create/update fields.
 type Input struct {
 	Name              string
+	Category          string
 	TargetKind        string
 	TargetRefID       string
 	Params            map[string]string
@@ -68,12 +70,14 @@ type Input struct {
 
 // ListFilter narrows schedule list queries.
 type ListFilter struct {
-	Keyword    string
-	Enabled    *bool
-	TargetKind string
-	TargetName string
-	Page       int
-	PageSize   int
+	Keyword       string
+	Enabled       *bool
+	Category      string
+	Uncategorized bool
+	TargetKind    string
+	TargetName    string
+	Page          int
+	PageSize      int
 }
 
 // TargetRef is one distinct execution object referenced by schedules.
@@ -85,6 +89,7 @@ type TargetRef struct {
 type row struct {
 	ID                   string         `db:"id"`
 	Name                 string         `db:"name"`
+	Category             string         `db:"category"`
 	TargetKind           string         `db:"target_kind"`
 	TargetRefID          string         `db:"target_ref_id"`
 	TargetName           sql.NullString `db:"target_name"`
@@ -111,7 +116,7 @@ func (r row) toSchedule() Schedule {
 	channelIDs := []string{}
 	_ = json.Unmarshal([]byte(r.NotifyChannelIDsJSON), &channelIDs)
 	return Schedule{
-		ID: r.ID, Name: r.Name, TargetKind: r.TargetKind, TargetRefID: r.TargetRefID,
+		ID: r.ID, Name: r.Name, Category: r.Category, TargetKind: r.TargetKind, TargetRefID: r.TargetRefID,
 		TargetName: r.TargetName.String, Params: params, CronExpr: r.CronExpr,
 		ConcurrencyPolicy: r.ConcurrencyPolicy, HostIDs: hostIDs,
 		NotifyChannelIDs: channelIDs, NotifyEvents: r.NotifyEvents, Enabled: r.Enabled,
@@ -242,6 +247,12 @@ func (s *Service) List(ctx context.Context, f ListFilter) ([]Schedule, int64, er
 		where = append(where, "s.enabled = ?")
 		args = append(args, *f.Enabled)
 	}
+	if f.Category != "" {
+		where = append(where, "(s.category = ? OR s.category LIKE ?)")
+		args = append(args, f.Category, f.Category+"/%")
+	} else if f.Uncategorized {
+		where = append(where, "s.category = ''")
+	}
 	if f.TargetKind != "" {
 		where = append(where, "s.target_kind = ?")
 		args = append(args, f.TargetKind)
@@ -284,6 +295,22 @@ func (s *Service) TargetRefs(ctx context.Context) ([]TargetRef, error) {
 		return nil, fmt.Errorf("list schedule targets: %w", err)
 	}
 	return rows, nil
+}
+
+// Categories returns category paths with schedule counts.
+func (s *Service) Categories(ctx context.Context) ([]tool.CategoryCount, error) {
+	var rows []struct {
+		Category string `db:"category"`
+		Count    int    `db:"count"`
+	}
+	if err := s.db.SelectContext(ctx, &rows, `SELECT category, count(*) AS count FROM schedules GROUP BY category ORDER BY category`); err != nil {
+		return nil, fmt.Errorf("list schedule categories: %w", err)
+	}
+	out := make([]tool.CategoryCount, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, tool.CategoryCount{Path: r.Category, Count: r.Count})
+	}
+	return out, nil
 }
 
 // Get returns one schedule.
@@ -356,6 +383,11 @@ func (s *Service) validate(ctx context.Context, in *Input, existingSensitive map
 	if in.Name == "" || len(in.Name) > 64 {
 		return nil, nil, "", invalid("任务名称不能为空且不能超过 64 个字符")
 	}
+	category, err := tool.NormalizeCategory(in.Category)
+	if err != nil {
+		return nil, nil, "", invalid(err.Error())
+	}
+	in.Category = category
 	if in.TargetKind != "tool" && in.TargetKind != "flow" {
 		return nil, nil, "", invalid("目标类型必须是 tool 或 flow")
 	}
@@ -477,10 +509,10 @@ func (s *Service) Create(ctx context.Context, in Input, actorID string) (*Schedu
 	}
 	now := s.nowMs()
 	_, err = s.db.ExecContext(ctx, `INSERT INTO schedules
-		(id, name, target_kind, target_ref_id, params_json, sensitive_params_enc, host_ids_json, cron_expr,
+		(id, name, category, target_kind, target_ref_id, params_json, sensitive_params_enc, host_ids_json, cron_expr,
 		 concurrency_policy, notify_channel_ids_json, notify_events, enabled, created_by, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, in.Name, in.TargetKind, in.TargetRefID, marshal(plain), sensitiveEnc, marshal(in.HostIDs),
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, in.Name, in.Category, in.TargetKind, in.TargetRefID, marshal(plain), sensitiveEnc, marshal(in.HostIDs),
 		in.CronExpr, in.ConcurrencyPolicy, marshal(in.NotifyChannelIDs), in.NotifyEvents, in.Enabled,
 		actorID, now, now)
 	if err != nil {
@@ -516,10 +548,10 @@ func (s *Service) Update(ctx context.Context, id string, in Input) (*Schedule, e
 			return nil, err
 		}
 	}
-	_, err = s.db.ExecContext(ctx, `UPDATE schedules SET name = ?, target_kind = ?, target_ref_id = ?,
+	_, err = s.db.ExecContext(ctx, `UPDATE schedules SET name = ?, category = ?, target_kind = ?, target_ref_id = ?,
 		params_json = ?, sensitive_params_enc = ?, host_ids_json = ?, cron_expr = ?, concurrency_policy = ?,
 		notify_channel_ids_json = ?, notify_events = ?, enabled = ?, updated_at = ? WHERE id = ?`,
-		in.Name, in.TargetKind, in.TargetRefID, marshal(plain), sensitiveEnc, marshal(in.HostIDs),
+		in.Name, in.Category, in.TargetKind, in.TargetRefID, marshal(plain), sensitiveEnc, marshal(in.HostIDs),
 		in.CronExpr, in.ConcurrencyPolicy, marshal(in.NotifyChannelIDs), in.NotifyEvents, in.Enabled, s.nowMs(), id)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {

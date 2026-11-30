@@ -15,6 +15,7 @@ import (
 
 type scheduleInput struct {
 	Name              string            `json:"name"`
+	Category          string            `json:"category"`
 	TargetKind        string            `json:"target_kind"`
 	TargetRefID       string            `json:"target_ref_id"`
 	Params            map[string]string `json:"params"`
@@ -32,7 +33,7 @@ func (in scheduleInput) toServiceInput() schedule.Input {
 		enabled = *in.Enabled
 	}
 	return schedule.Input{
-		Name: in.Name, TargetKind: in.TargetKind, TargetRefID: in.TargetRefID,
+		Name: in.Name, Category: in.Category, TargetKind: in.TargetKind, TargetRefID: in.TargetRefID,
 		Params: in.Params, HostIDs: in.HostIDs, CronExpr: in.CronExpr,
 		ConcurrencyPolicy: in.ConcurrencyPolicy, NotifyChannelIDs: in.NotifyChannelIDs,
 		NotifyEvents: in.NotifyEvents, Enabled: enabled,
@@ -65,8 +66,12 @@ func listSchedulesHandler(d Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		f := schedule.ListFilter{
 			Keyword:    c.Query("keyword"),
+			Category:   c.Query("category"),
 			TargetKind: c.Query("target_kind"),
 			TargetName: c.Query("target_name"),
+		}
+		if c.Query("uncategorized") == "true" || c.Query("uncategorized") == "1" {
+			f.Uncategorized = true
 		}
 		f.Page, _ = strconv.Atoi(c.DefaultQuery("page", "1"))
 		f.PageSize, _ = strconv.Atoi(c.DefaultQuery("page_size", "20"))
@@ -87,6 +92,17 @@ func listSchedulesHandler(d Deps) gin.HandlerFunc {
 			return
 		}
 		ok(c, pageResponse{Items: items, Total: total, Page: f.Page, PageSize: f.PageSize})
+	}
+}
+
+func scheduleCategoriesHandler(d Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		items, err := d.Schedules.Categories(c.Request.Context())
+		if err != nil {
+			writeScheduleError(c, err)
+			return
+		}
+		ok(c, items)
 	}
 }
 
