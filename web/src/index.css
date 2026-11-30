@@ -74,12 +74,22 @@ body {
 }
 
 .code-editor-shell .cm-gutters {
+  width: 35px;
+  min-width: 35px;
   background: #343a46;
   border-right: 1px solid #454c59;
 }
 
+.code-editor-shell .cm-lineNumbers,
 .code-editor-shell .cm-lineNumbers .cm-gutterElement {
+  width: 34px;
+  min-width: 34px;
+}
+
+.code-editor-shell .cm-lineNumbers .cm-gutterElement {
+  padding: 0 6px 0 0;
   color: #8b949e;
+  text-align: right;
 }
 
 .code-editor-actions {
@@ -93,12 +103,22 @@ body {
 }
 
 .code-editor-shell:hover .code-editor-shell .cm-gutters {
+  width: 35px;
+  min-width: 35px;
   background: #343a46;
   border-right: 1px solid #454c59;
 }
 
+.code-editor-shell .cm-lineNumbers,
 .code-editor-shell .cm-lineNumbers .cm-gutterElement {
+  width: 34px;
+  min-width: 34px;
+}
+
+.code-editor-shell .cm-lineNumbers .cm-gutterElement {
+  padding: 0 6px 0 0;
   color: #8b949e;
+  text-align: right;
 }
 
 .code-editor-actions {

@@ -243,11 +243,11 @@ export default function LogViewer({
                 <span
                   className="log-gutter"
                   style={{
-                    width: 52,
-                    minWidth: 52,
+                    width: 35,
+                    minWidth: 35,
                     flex: "none",
                     alignSelf: "stretch",
-                    padding: "2px 8px 2px 12px",
+                    padding: "2px 4px 2px 0",
                     borderRight: "1px solid #263552",
                     background: "#152036",
                     color: "#7d92b3",
