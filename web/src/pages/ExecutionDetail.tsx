@@ -25,6 +25,7 @@ import {
 import { ApiError } from "../api/client";
 import { getFlow } from "../api/flows";
 import { listTools } from "../api/tools";
+import CodeEditor from "../components/CodeEditor";
 import ExecutionGraph from "../components/ExecutionGraph";
 import ExecuteToolModal from "../components/ExecuteToolModal";
 import PageHeader from "../components/PageHeader";
@@ -298,10 +299,13 @@ export default function ExecutionDetail() {
       ) : null}
 
       {data?.kind === "adhoc" && data.command && (
-        <Card title="命令" style={{ marginBottom: 16 }}>
-          <pre style={{ margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-all", fontSize: 12 }}>
-            {data.command}
-          </pre>
+        <Card title="执行命令" style={{ marginBottom: 16 }}>
+          <CodeEditor
+            language="shell"
+            value={data.command}
+            readOnly
+            downloadName={`adhoc-${data.id}.sh`}
+          />
         </Card>
       )}
 

@@ -11,6 +11,7 @@ interface Props {
   value?: string;
   onChange?: (value: string) => void;
   readOnly?: boolean;
+  showActions?: boolean;
   downloadName?: string;
 }
 
@@ -25,6 +26,7 @@ export default function CodeEditor({
   value,
   onChange,
   readOnly,
+  showActions = true,
   downloadName,
 }: Props) {
   const { message } = AntApp.useApp();
@@ -73,43 +75,45 @@ export default function CodeEditor({
 
   return (
     <div style={{ position: "relative", border: "1px solid #1f2329", borderRadius: 6, overflow: "hidden" }}>
-      <div
-        style={{
-          position: "absolute",
-          top: 8,
-          right: 8,
-          zIndex: 5,
-          display: "flex",
-          gap: 2,
-          padding: 2,
-          border: "1px solid #30363d",
-          borderRadius: 6,
-          background: "rgba(22, 27, 34, 0.92)",
-        }}
-      >
-        <Tooltip title="复制内容">
-          <Button
-            type="text"
-            size="small"
-            aria-label="复制脚本内容"
-            icon={<CopyOutlined />}
-            disabled={!value}
-            onClick={() => void copyScript()}
-            style={{ color: value ? "#c9d1d9" : "#5c6370" }}
-          />
-        </Tooltip>
-        <Tooltip title="下载代码">
-          <Button
-            type="text"
-            size="small"
-            aria-label="下载脚本"
-            icon={<DownloadOutlined />}
-            disabled={!value}
-            onClick={downloadScript}
-            style={{ color: value ? "#c9d1d9" : "#5c6370" }}
-          />
-        </Tooltip>
-      </div>
+      {showActions && (
+        <div
+          style={{
+            position: "absolute",
+            top: 8,
+            right: 8,
+            zIndex: 5,
+            display: "flex",
+            gap: 2,
+            padding: 2,
+            border: "1px solid #30363d",
+            borderRadius: 6,
+            background: "rgba(22, 27, 34, 0.92)",
+          }}
+        >
+          <Tooltip title="复制内容">
+            <Button
+              type="text"
+              size="small"
+              aria-label="复制脚本内容"
+              icon={<CopyOutlined />}
+              disabled={!value}
+              onClick={() => void copyScript()}
+              style={{ color: value ? "#c9d1d9" : "#5c6370" }}
+            />
+          </Tooltip>
+          <Tooltip title="下载代码">
+            <Button
+              type="text"
+              size="small"
+              aria-label="下载脚本"
+              icon={<DownloadOutlined />}
+              disabled={!value}
+              onClick={downloadScript}
+              style={{ color: value ? "#c9d1d9" : "#5c6370" }}
+            />
+          </Tooltip>
+        </div>
+      )}
       <CodeMirror
         value={value ?? ""}
         height={height}
