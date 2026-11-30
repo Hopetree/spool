@@ -220,6 +220,18 @@ function RecentTransfers({
   );
 }
 
+function useTransferDetail(id: string | null) {
+  return useQuery({
+    queryKey: ["transfer", id],
+    queryFn: () => getTransfer(id!),
+    enabled: !!id,
+    refetchInterval: (query) => {
+      const status = query.state.data?.transfer.status;
+      return status === "queued" || status === "running" ? 1000 : false;
+    },
+  });
+}
+
 export default function Files() {
   const qc = useQueryClient();
   const { message } = AntApp.useApp();
@@ -228,9 +240,16 @@ export default function Files() {
 
   const [file, setFile] = useState<File | null>(null);
   const [activeTab, setActiveTab] = useState("upload");
-  const [activeID, setActiveID] = useState<string | null>(null);
+  const [uploadDetailID, setUploadDetailID] = useState<string | null>(null);
+  const [downloadDetailID, setDownloadDetailID] = useState<string | null>(null);
   const [downloadHost, setDownloadHost] = useState<string>();
   const [downloadPath, setDownloadPath] = useState("");
+  const [historyKeywordInput, setHistoryKeywordInput] = useState("");
+  const [historyKeyword, setHistoryKeyword] = useState("");
+  const [historyDirection, setHistoryDirection] = useState<"upload" | "download">();
+  const [historyStatus, setHistoryStatus] = useState<string>();
+  const [historyRange, setHistoryRange] = useState("all");
+  const [historyPage, setHistoryPage] = useState(1);
   const [form] = Form.useForm<UploadForm>();
 
   const { data: hostPage } = useQuery({
@@ -239,31 +258,47 @@ export default function Files() {
   });
   const hosts = (hostPage?.items ?? []).filter((h) => h.enabled);
 
-  const { data: history } = useQuery({
-    queryKey: ["transfers"],
-    queryFn: () => listTransfers(1, 50),
+  const { data: recentUploadsPage } = useQuery({
+    queryKey: ["transfers", "recent", "upload"],
+    queryFn: () => listTransfers({ direction: "upload", page_size: 5 }),
     refetchInterval: (query) =>
       (query.state.data?.items ?? []).some((t) => t.status === "queued" || t.status === "running") ? 2000 : false,
   });
-  const transfers = history?.items ?? [];
-  const recentUploads = transfers.filter((item) => item.direction === "upload").slice(0, 5);
-  const recentDownloads = transfers.filter((item) => item.direction === "download").slice(0, 5);
-
-  const { data: active } = useQuery({
-    queryKey: ["transfer", activeID],
-    queryFn: () => getTransfer(activeID!),
-    enabled: !!activeID,
-    refetchInterval: (query) => {
-      const status = query.state.data?.transfer.status;
-      return status === "queued" || status === "running" ? 1000 : false;
-    },
+  const { data: recentDownloadsPage } = useQuery({
+    queryKey: ["transfers", "recent", "download"],
+    queryFn: () => listTransfers({ direction: "download", page_size: 5 }),
+    refetchInterval: (query) =>
+      (query.state.data?.items ?? []).some((t) => t.status === "queued" || t.status === "running") ? 2000 : false,
   });
+  const recentUploads = recentUploadsPage?.items ?? [];
+  const recentDownloads = recentDownloadsPage?.items ?? [];
+
+  const { data: historyData, isLoading: historyLoading } = useQuery({
+    queryKey: ["transfers", "history", { historyKeyword, historyDirection, historyStatus, historyRange, historyPage }],
+    enabled: activeTab === "history",
+    queryFn: () => {
+      const hours = historyRange === "all" ? 0 : Number(historyRange);
+      return listTransfers({
+        keyword: historyKeyword,
+        direction: historyDirection,
+        status: historyStatus,
+        from: hours > 0 ? Date.now() - hours * 60 * 60 * 1000 : undefined,
+        page: historyPage,
+        page_size: 20,
+      });
+    },
+    refetchInterval: (query) =>
+      (query.state.data?.items ?? []).some((t) => t.status === "queued" || t.status === "running") ? 2000 : false,
+  });
+
+  const { data: uploadDetail } = useTransferDetail(uploadDetailID);
+  const { data: downloadDetail } = useTransferDetail(downloadDetailID);
 
   const upload = useMutation({
     mutationFn: uploadTransfer,
     onSuccess: (tr) => {
       message.success("已开始分发");
-      setActiveID(tr.id);
+      setUploadDetailID(tr.id);
       setFile(null);
       form.resetFields();
       void qc.invalidateQueries({ queryKey: ["transfers"] });
@@ -273,7 +308,7 @@ export default function Files() {
 
   const download = useMutation({
     mutationFn: () => downloadTransfer(downloadHost!, downloadPath.trim()),
-    onSuccess: ({ blob, fileName }) => {
+    onSuccess: ({ blob, fileName, transferID }) => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -282,6 +317,7 @@ export default function Files() {
       a.click();
       a.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      if (transferID) setDownloadDetailID(transferID);
       void qc.invalidateQueries({ queryKey: ["transfers"] });
     },
     onError: (err) => message.error(err instanceof ApiError ? err.message : "下载失败，请稍后重试"),
@@ -291,11 +327,21 @@ export default function Files() {
     mutationFn: cancelTransfer,
     onSuccess: () => {
       message.success("已请求取消");
-      void qc.invalidateQueries({ queryKey: ["transfer", activeID] });
+      void qc.invalidateQueries({ queryKey: ["transfer"] });
       void qc.invalidateQueries({ queryKey: ["transfers"] });
     },
     onError: (err) => message.error(err instanceof ApiError ? err.message : "取消失败"),
   });
+
+  const openHistory = (direction: "upload" | "download") => {
+    setHistoryKeywordInput("");
+    setHistoryKeyword("");
+    setHistoryStatus(undefined);
+    setHistoryRange("all");
+    setHistoryDirection(direction);
+    setHistoryPage(1);
+    setActiveTab("history");
+  };
 
   const doUpload = (values: UploadForm) => {
     if (!file) {
@@ -432,12 +478,12 @@ export default function Files() {
       </Card>
 
       <div style={{ flex: "0 0 380px", maxWidth: "100%", minWidth: 0 }}>
-        {activeID &&
-          (active ? (
+        {uploadDetailID &&
+          (uploadDetail ? (
             <TransferDetailCard
-              detail={active}
+              detail={uploadDetail}
               cancelling={cancel.isPending}
-              onCancel={() => cancel.mutate(active.transfer.id)}
+              onCancel={() => cancel.mutate(uploadDetail.transfer.id)}
             />
           ) : (
             <Card title="传输详情" loading style={{ marginBottom: 16 }} />
@@ -445,16 +491,16 @@ export default function Files() {
         <Card
           title="最近分发"
           extra={
-            <Button type="link" size="small" onClick={() => setActiveTab("history")}>
+            <Button type="link" size="small" onClick={() => openHistory("upload")}>
               全部
             </Button>
           }
         >
           <RecentTransfers
             items={recentUploads}
-            loading={!history}
-            selectedID={activeID}
-            onSelect={(item) => setActiveID(item.id)}
+            loading={!recentUploadsPage}
+            selectedID={uploadDetailID}
+            onSelect={(item) => setUploadDetailID(item.id)}
             emptyText="暂无分发记录"
           />
         </Card>
@@ -508,9 +554,34 @@ export default function Files() {
         </Form>
       </Card>
 
-      <Card title="最近下载" style={{ flex: "0 0 380px", maxWidth: "100%", minWidth: 0 }}>
-        <RecentTransfers items={recentDownloads} loading={!history} emptyText="暂无下载记录" />
-      </Card>
+      <div style={{ flex: "0 0 380px", maxWidth: "100%", minWidth: 0 }}>
+        {downloadDetailID &&
+          (downloadDetail ? (
+            <TransferDetailCard
+              detail={downloadDetail}
+              cancelling={cancel.isPending}
+              onCancel={() => cancel.mutate(downloadDetail.transfer.id)}
+            />
+          ) : (
+            <Card title="传输详情" loading style={{ marginBottom: 16 }} />
+          ))}
+        <Card
+          title="最近下载"
+          extra={
+            <Button type="link" size="small" onClick={() => openHistory("download")}>
+              全部
+            </Button>
+          }
+        >
+          <RecentTransfers
+            items={recentDownloads}
+            loading={!recentDownloadsPage}
+            selectedID={downloadDetailID}
+            onSelect={(item) => setDownloadDetailID(item.id)}
+            emptyText="暂无下载记录"
+          />
+        </Card>
+      </div>
     </div>
   ) : (
     <Card>
@@ -518,15 +589,90 @@ export default function Files() {
     </Card>
   );
 
+  const resetHistoryPage = () => setHistoryPage(1);
+
   const historyTab = (
     <Card>
+      <Space wrap style={{ marginBottom: 16 }}>
+        <Input.Search
+          allowClear
+          placeholder="文件 / 路径 / 主机 / 操作人"
+          style={{ width: 260 }}
+          value={historyKeywordInput}
+          onChange={(event) => {
+            setHistoryKeywordInput(event.target.value);
+            if (!event.target.value) {
+              setHistoryKeyword("");
+              resetHistoryPage();
+            }
+          }}
+          onSearch={(value) => {
+            setHistoryKeyword(value.trim());
+            resetHistoryPage();
+          }}
+        />
+        <Select
+          allowClear
+          placeholder="方向"
+          style={{ width: 110 }}
+          value={historyDirection}
+          onChange={(value) => {
+            setHistoryDirection(value);
+            resetHistoryPage();
+          }}
+          options={[
+            { value: "upload", label: "分发" },
+            { value: "download", label: "下载" },
+          ]}
+        />
+        <Select
+          allowClear
+          placeholder="状态"
+          style={{ width: 130 }}
+          value={historyStatus}
+          onChange={(value) => {
+            setHistoryStatus(value);
+            resetHistoryPage();
+          }}
+          options={[
+            { value: "queued", label: "排队中" },
+            { value: "running", label: "进行中" },
+            { value: "success", label: "成功" },
+            { value: "partial", label: "部分成功" },
+            { value: "failed", label: "失败" },
+            { value: "cancelled", label: "已取消" },
+          ]}
+        />
+        <Select
+          style={{ width: 130 }}
+          value={historyRange}
+          onChange={(value) => {
+            setHistoryRange(value);
+            resetHistoryPage();
+          }}
+          options={[
+            { value: "all", label: "全部时间" },
+            { value: "24", label: "近 24 小时" },
+            { value: "168", label: "近 7 天" },
+            { value: "720", label: "近 30 天" },
+          ]}
+        />
+      </Space>
       <Table<Transfer>
         rowKey="id"
-        dataSource={transfers}
+        dataSource={historyData?.items ?? []}
         size="small"
-        pagination={false}
+        loading={historyLoading}
+        pagination={{
+          current: historyPage,
+          pageSize: 20,
+          total: historyData?.total ?? 0,
+          showSizeChanger: false,
+          showTotal: (total) => `共 ${total} 条`,
+          onChange: setHistoryPage,
+        }}
         scroll={{ x: 1100 }}
-        locale={{ emptyText: "暂无传输记录" }}
+        locale={{ emptyText: "没有匹配的传输记录" }}
         columns={[
           { title: "文件", dataIndex: "file_name", ellipsis: true },
           {

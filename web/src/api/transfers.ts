@@ -34,8 +34,26 @@ export interface TransferList {
   page_size: number;
 }
 
-export function listTransfers(page = 1, pageSize = 50): Promise<TransferList> {
-  return request<TransferList>("GET", `/transfers?page=${page}&page_size=${pageSize}`);
+export interface TransferFilters {
+  keyword?: string;
+  direction?: "upload" | "download";
+  status?: string;
+  from?: number;
+  to?: number;
+  page?: number;
+  page_size?: number;
+}
+
+export function listTransfers(filters: TransferFilters = {}): Promise<TransferList> {
+  const sp = new URLSearchParams();
+  if (filters.keyword) sp.set("keyword", filters.keyword);
+  if (filters.direction) sp.set("direction", filters.direction);
+  if (filters.status) sp.set("status", filters.status);
+  if (filters.from) sp.set("from", String(filters.from));
+  if (filters.to) sp.set("to", String(filters.to));
+  sp.set("page", String(filters.page ?? 1));
+  sp.set("page_size", String(filters.page_size ?? 20));
+  return request<TransferList>("GET", `/transfers?${sp.toString()}`);
 }
 
 export function getTransfer(id: string): Promise<{ transfer: Transfer; targets: TransferTarget[] }> {
@@ -68,6 +86,7 @@ export function cancelTransfer(id: string): Promise<void> {
 export interface TransferDownload {
   blob: Blob;
   fileName: string;
+  transferID?: string;
 }
 
 function downloadFileName(disposition: string | null, remotePath: string): string {
@@ -103,5 +122,9 @@ export async function downloadTransfer(hostID: string, remotePath: string): Prom
   } catch {
     throw new ApiError(0, "download_failed", "下载中断，请稍后重试");
   }
-  return { blob, fileName: downloadFileName(res.headers.get("Content-Disposition"), remotePath) };
+  return {
+    blob,
+    fileName: downloadFileName(res.headers.get("Content-Disposition"), remotePath),
+    transferID: res.headers.get("X-Spool-Transfer-ID") ?? undefined,
+  };
 }

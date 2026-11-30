@@ -343,21 +343,62 @@ func (s *Service) Get(ctx context.Context, id string) (*Transfer, []Target, erro
 	return &t, targets, nil
 }
 
+// ListFilter narrows transfer history queries.
+type ListFilter struct {
+	Keyword   string
+	Direction string
+	Status    string
+	From      int64
+	To        int64
+	Page      int
+	PageSize  int
+}
+
 // List returns a page of transfers.
-func (s *Service) List(ctx context.Context, page, pageSize int) ([]Transfer, int64, error) {
-	if page < 1 {
-		page = 1
+func (s *Service) List(ctx context.Context, f ListFilter) ([]Transfer, int64, error) {
+	if f.Page < 1 {
+		f.Page = 1
 	}
-	if pageSize < 1 || pageSize > 100 {
-		pageSize = 20
+	if f.PageSize < 1 || f.PageSize > 100 {
+		f.PageSize = 20
 	}
+	where := []string{"1=1"}
+	args := []any{}
+	if keyword := strings.TrimSpace(f.Keyword); keyword != "" {
+		like := "%" + keyword + "%"
+		where = append(where, `(t.file_name LIKE ? OR t.created_by LIKE ?
+			OR COALESCE(u.username, '') LIKE ? OR COALESCE(u.display_name, '') LIKE ?
+			OR EXISTS (SELECT 1 FROM transfer_targets tt WHERE tt.transfer_id = t.id
+				AND (tt.remote_path LIKE ? OR tt.host_name_snapshot LIKE ?)))`)
+		args = append(args, like, like, like, like, like, like)
+	}
+	if f.Direction != "" {
+		where = append(where, "t.direction = ?")
+		args = append(args, f.Direction)
+	}
+	if f.Status != "" {
+		where = append(where, "t.status = ?")
+		args = append(args, f.Status)
+	}
+	if f.From > 0 {
+		where = append(where, "t.created_at >= ?")
+		args = append(args, f.From)
+	}
+	if f.To > 0 {
+		where = append(where, "t.created_at <= ?")
+		args = append(args, f.To)
+	}
+	cond := strings.Join(where, " AND ")
 	var total int64
-	if err := s.db.GetContext(ctx, &total, `SELECT count(*) FROM transfers`); err != nil {
+	if err := s.db.GetContext(ctx, &total, `SELECT count(*) FROM transfers t
+		LEFT JOIN users u ON u.id = t.created_by WHERE `+cond, args...); err != nil {
 		return nil, 0, err
 	}
+	pageArgs := append([]any{}, args...)
+	pageArgs = append(pageArgs, f.PageSize, (f.Page-1)*f.PageSize)
 	rows := []transferRow{}
-	if err := s.db.SelectContext(ctx, &rows, transferSelect+`
-		ORDER BY t.created_at DESC LIMIT ? OFFSET ?`, pageSize, (page-1)*pageSize); err != nil {
+	if err := s.db.SelectContext(ctx, &rows, transferSelect+` WHERE `+cond+`
+		ORDER BY t.created_at DESC LIMIT ? OFFSET ?`, pageArgs...); err != nil {
 		return nil, 0, err
 	}
 	out := make([]Transfer, 0, len(rows))

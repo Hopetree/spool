@@ -103,14 +103,27 @@ func uploadTransferHandler(d Deps) gin.HandlerFunc {
 
 func listTransfersHandler(d Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-		pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
-		items, total, err := d.Transfers.List(c.Request.Context(), page, pageSize)
+		f := transfer.ListFilter{
+			Keyword:   c.Query("keyword"),
+			Direction: c.Query("direction"),
+			Status:    c.Query("status"),
+		}
+		f.Page, _ = strconv.Atoi(c.DefaultQuery("page", "1"))
+		f.PageSize, _ = strconv.Atoi(c.DefaultQuery("page_size", "20"))
+		f.From, _ = strconv.ParseInt(c.Query("from"), 10, 64)
+		f.To, _ = strconv.ParseInt(c.Query("to"), 10, 64)
+		items, total, err := d.Transfers.List(c.Request.Context(), f)
 		if err != nil {
 			writeTransferError(c, err)
 			return
 		}
-		ok(c, pageResponse{Items: items, Total: total, Page: page, PageSize: pageSize})
+		if f.Page < 1 {
+			f.Page = 1
+		}
+		if f.PageSize < 1 || f.PageSize > 100 {
+			f.PageSize = 20
+		}
+		ok(c, pageResponse{Items: items, Total: total, Page: f.Page, PageSize: f.PageSize})
 	}
 }
 
@@ -155,6 +168,7 @@ func downloadTransferHandler(d Deps) gin.HandlerFunc {
 			return
 		}
 		c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, dl.FileName))
+		c.Header("X-Spool-Transfer-ID", dl.TransferID)
 		c.Header("Content-Type", "application/octet-stream")
 		c.Header("Content-Length", strconv.FormatInt(dl.Size, 10))
 		c.Status(http.StatusOK)
