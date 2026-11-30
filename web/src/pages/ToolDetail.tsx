@@ -36,7 +36,7 @@ import CodeEditor from "../components/CodeEditor";
 import ExecuteToolModal from "../components/ExecuteToolModal";
 import ExecutionTable from "../components/ExecutionTable";
 import PageHeader from "../components/PageHeader";
-import { recordRecentTool } from "../utils/recentTools";
+import { recordRecentItem } from "../utils/recent";
 import { useAuthStore } from "../stores/auth";
 
 export default function ToolDetail() {
@@ -73,7 +73,7 @@ export default function ToolDetail() {
 
   useEffect(() => {
     if (!detail) return;
-    recordRecentTool(user?.id, { id: detail.id, name: detail.name });
+    recordRecentItem("tools", user?.id, { id: detail.id, name: detail.name });
   }, [detail?.id, detail?.name, user?.id]);
 
   const invalidate = () => {

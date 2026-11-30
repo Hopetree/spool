@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   App as AntApp,
   Button,
@@ -17,6 +17,7 @@ import ExecuteFlowModal from "../components/ExecuteFlowModal";
 import ExecutionTable from "../components/ExecutionTable";
 import FlowGraph from "../components/FlowGraph";
 import PageHeader from "../components/PageHeader";
+import { recordRecentItem } from "../utils/recent";
 import { useAuthStore } from "../stores/auth";
 
 export default function FlowDetail() {
@@ -34,6 +35,11 @@ export default function FlowDetail() {
     queryFn: () => getFlow(id!),
     enabled: !!id,
   });
+
+  useEffect(() => {
+    if (!detail) return;
+    recordRecentItem("flows", user?.id, { id: detail.id, name: detail.name });
+  }, [detail?.id, detail?.name, user?.id]);
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ["flows"] });

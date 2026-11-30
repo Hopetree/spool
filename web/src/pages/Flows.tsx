@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { App as AntApp, Button, Card, Input, Select, Space, Switch, Table, Tag } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
@@ -7,6 +7,7 @@ import { ApiError } from "../api/client";
 import {
   copyFlow,
   deleteFlow,
+  getFlow,
   listFlowCategories,
   listFlows,
   setFlowEnabled,
@@ -15,7 +16,9 @@ import {
 import CategoryTree from "../components/CategoryTree";
 import ExecuteFlowModal from "../components/ExecuteFlowModal";
 import PageHeader from "../components/PageHeader";
+import RecentAccess from "../components/RecentAccess";
 import RowActions from "../components/RowActions";
+import { loadRecentItems } from "../utils/recent";
 import { useAuthStore } from "../stores/auth";
 
 export default function Flows() {
@@ -31,7 +34,24 @@ export default function Flows() {
   const [selected, setSelected] = useState("all");
   const [execFlow, setExecFlow] = useState<FlowSummary | null>(null);
 
+  const recent = useMemo(() => loadRecentItems("flows", user?.id), [user?.id]);
+  const recentIds = recent.map((flow) => flow.id);
+
   const { data: categories = [] } = useQuery({ queryKey: ["flow-categories"], queryFn: listFlowCategories });
+  // Refresh names and drop entries whose flow no longer exists.
+  const { data: recentFlows } = useQuery({
+    queryKey: ["flows", "recent", user?.id, recentIds.join(",")],
+    enabled: recentIds.length > 0,
+    queryFn: async () => {
+      const results = await Promise.allSettled(recentIds.map((flowID) => getFlow(flowID)));
+      const byID = new Map<string, FlowSummary>();
+      results.forEach((result, index) => {
+        if (result.status === "fulfilled") byID.set(recentIds[index], result.value);
+      });
+      return recentIds.map((flowID) => byID.get(flowID)).filter((flow): flow is FlowSummary => !!flow);
+    },
+  });
+  const recentItems = recentFlows ?? recent;
   const { data, isLoading } = useQuery({
     queryKey: ["flows", { keyword, enabled, selected }],
     queryFn: () =>
@@ -105,6 +125,8 @@ export default function Flows() {
               />
             </Space>
           </Card>
+
+          <RecentAccess items={recentItems} to={(flow) => `/flows/${flow.id}`} />
 
           <Table<FlowSummary>
         rowKey="id"

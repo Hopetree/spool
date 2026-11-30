@@ -55,22 +55,26 @@ function filterTree(nodes: CatNode[], keyword: string): CatNode[] {
   return out;
 }
 
+function categoryTitle(name: string, count: number) {
+  return (
+    <span className="category-tree-title">
+      <span className="category-tree-title-name">{name}</span>
+      <span className="category-tree-title-count">{count}</span>
+    </span>
+  );
+}
+
 function toTreeData(nodes: CatNode[]): DataNode[] {
   return nodes.map((n) => ({
     key: n.path,
-    title: (
-      <span>
-        {n.name}
-        <span style={{ color: "#8c8c8c" }}> ({n.count})</span>
-      </span>
-    ),
+    title: categoryTitle(n.name, n.count),
     children: n.children.length ? toTreeData(n.children) : undefined,
   }));
 }
 
 /**
  * Slash-separated category tree used by the tool and flow libraries.
- * `selected` is "all", "__default__", "__recent__" or a category path.
+ * `selected` is "all", "__default__" or a category path.
  */
 export default function CategoryTree({
   title = "分类",
@@ -78,7 +82,6 @@ export default function CategoryTree({
   items,
   selected,
   onSelect,
-  recentCount,
   width = 260,
 }: {
   title?: string;
@@ -86,7 +89,6 @@ export default function CategoryTree({
   items: CategoryItem[];
   selected: string;
   onSelect: (key: string) => void;
-  recentCount?: number;
   width?: number;
 }) {
   const [search, setSearch] = useState("");
@@ -99,38 +101,17 @@ export default function CategoryTree({
     return [
       {
         key: "all",
-        title: (
-          <span>
-            {allLabel}
-            <span style={{ color: "#8c8c8c" }}> ({total})</span>
-          </span>
-        ),
+        title: categoryTitle(allLabel, total),
         children: [
-          ...(recentCount === undefined
-            ? []
-            : [
-                {
-                  key: "__recent__",
-                  title: (
-                    <span>
-                      最近访问<span style={{ color: "#8c8c8c" }}> ({recentCount})</span>
-                    </span>
-                  ),
-                },
-              ]),
           {
             key: "__default__",
-            title: (
-              <span>
-                默认<span style={{ color: "#8c8c8c" }}> ({uncategorized})</span>
-              </span>
-            ),
+            title: categoryTitle("默认", uncategorized),
           },
           ...categoryNodes,
         ],
       },
     ];
-  }, [items, search, total, uncategorized, allLabel, recentCount]);
+  }, [items, search, total, uncategorized, allLabel]);
 
   // Categories load asynchronously, so defaultExpandAll cannot cover them.
   useEffect(() => {
@@ -156,6 +137,7 @@ export default function CategoryTree({
         onChange={(e) => setSearch(e.target.value)}
       />
       <Tree
+        className="category-tree"
         treeData={treeData}
         expandedKeys={expandedKeys}
         onExpand={(keys) => setExpandedKeys(keys)}

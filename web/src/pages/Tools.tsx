@@ -14,11 +14,12 @@ import {
   setToolEnabled,
   type ToolSummary,
 } from "../api/tools";
-import ExecuteToolModal from "../components/ExecuteToolModal";
 import CategoryTree from "../components/CategoryTree";
+import ExecuteToolModal from "../components/ExecuteToolModal";
 import PageHeader from "../components/PageHeader";
+import RecentAccess from "../components/RecentAccess";
 import RowActions from "../components/RowActions";
-import { loadRecentTools } from "../utils/recentTools";
+import { loadRecentItems } from "../utils/recent";
 import { useAuthStore } from "../stores/auth";
 
 export default function Tools() {
@@ -40,16 +41,16 @@ export default function Tools() {
   const [cardPage, setCardPage] = useState(1);
   const cardPageSize = 9;
 
-  const recent = useMemo(() => loadRecentTools(user?.id), [user?.id]);
+  const recent = useMemo(() => loadRecentItems("tools", user?.id), [user?.id]);
   const recentIds = recent.map((tool) => tool.id);
-  const isRecent = selected === "__recent__";
   const enabledFilter = enabled === "true" ? true : enabled === "false" ? false : undefined;
 
   const { data: categories = [] } = useQuery({ queryKey: ["tool-categories"], queryFn: listToolCategories });
 
-  const { data: recentTools = [], isLoading: recentLoading } = useQuery({
+  // Refresh names and drop entries whose tool no longer exists.
+  const { data: recentTools } = useQuery({
     queryKey: ["tools", "recent", user?.id, recentIds.join(",")],
-    enabled: isRecent && recentIds.length > 0,
+    enabled: recentIds.length > 0,
     queryFn: async () => {
       const results = await Promise.allSettled(recentIds.map((toolID) => getTool(toolID)));
       const byID = new Map<string, ToolSummary>();
@@ -59,14 +60,14 @@ export default function Tools() {
       return recentIds.map((toolID) => byID.get(toolID)).filter((tool): tool is ToolSummary => !!tool);
     },
   });
+  const recentItems = recentTools ?? recent;
 
   const filtered = {
-    category: selected !== "all" && selected !== "__default__" && selected !== "__recent__" ? selected : undefined,
+    category: selected !== "all" && selected !== "__default__" ? selected : undefined,
     uncategorized: selected === "__default__" ? true : undefined,
   };
   const { data, isLoading } = useQuery({
     queryKey: ["tools", { keyword, enabled, selected, toolType }],
-    enabled: !isRecent,
     queryFn: () =>
       listTools({
         keyword,
@@ -77,17 +78,8 @@ export default function Tools() {
         page_size: 100,
       }),
   });
-  const normalTools = data?.items ?? [];
-  const keywordText = keyword.trim().toLowerCase();
-  const tools = isRecent
-    ? recentTools.filter((tool) => {
-        if (keywordText && !`${tool.name} ${tool.description}`.toLowerCase().includes(keywordText)) return false;
-        if (enabledFilter !== undefined && tool.enabled !== enabledFilter) return false;
-        if (toolType && tool.type !== toolType) return false;
-        return true;
-      })
-    : normalTools;
-  const loading = isRecent ? recentLoading : isLoading;
+  const tools = data?.items ?? [];
+  const loading = isLoading;
   const pagedTools = tools.slice((cardPage - 1) * cardPageSize, cardPage * cardPageSize);
 
   useEffect(() => {
@@ -144,7 +136,6 @@ export default function Tools() {
           items={categories}
           selected={selected}
           onSelect={setSelected}
-          recentCount={recent.length}
         />
 
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -190,13 +181,15 @@ export default function Tools() {
             </div>
           </Card>
 
+          <RecentAccess items={recentItems} to={(tool) => `/tools/${tool.id}`} />
+
           {view === "list" ? (
           <Table<ToolSummary>
           rowKey="id"
           size="small"
           loading={loading}
           dataSource={tools}
-          locale={{ emptyText: isRecent ? "最近还没有访问过工具" : "没有匹配的工具" }}
+          locale={{ emptyText: "没有匹配的工具" }}
           columns={[
             {
               title: "名称",
@@ -362,7 +355,7 @@ export default function Tools() {
               ))}
               {tools.length === 0 && !loading && (
                 <Col span={24}>
-                  <Empty description={isRecent ? "最近还没有访问过工具" : "没有匹配的工具"} />
+                  <Empty description="没有匹配的工具" />
                 </Col>
               )}
             </Row>
