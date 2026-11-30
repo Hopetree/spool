@@ -72,3 +72,35 @@ body {
 .recent-access-tag.ant-tag a {
   color: #1677ff;
 }
+
+.code-editor-actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 5;
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.code-editor-shell:hover .code-editor-actions {
+  display: flex;
+}
+
+.code-editor-actions .ant-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: #8b949e;
+  background: transparent;
+}
+
+.code-editor-actions .ant-btn:not(:disabled):hover {
+  color: #f0f6fc !important;
+  background: transparent !important;
+}
+
+.code-editor-actions .ant-btn:disabled {
+  color: #5c6370 !important;
+  background: transparent !important;
+}

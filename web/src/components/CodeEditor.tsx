@@ -74,22 +74,12 @@ export default function CodeEditor({
   };
 
   return (
-    <div style={{ position: "relative", border: "1px solid #1f2329", borderRadius: 6, overflow: "hidden" }}>
+    <div
+      className="code-editor-shell"
+      style={{ position: "relative", border: "1px solid #1f2329", borderRadius: 6, overflow: "hidden" }}
+    >
       {showActions && (
-        <div
-          style={{
-            position: "absolute",
-            top: 8,
-            right: 8,
-            zIndex: 5,
-            display: "flex",
-            gap: 2,
-            padding: 2,
-            border: "1px solid #30363d",
-            borderRadius: 6,
-            background: "rgba(22, 27, 34, 0.92)",
-          }}
-        >
+        <div className="code-editor-actions">
           <Tooltip title="复制内容">
             <Button
               type="text"
@@ -98,7 +88,6 @@ export default function CodeEditor({
               icon={<CopyOutlined />}
               disabled={!value}
               onClick={() => void copyScript()}
-              style={{ color: value ? "#c9d1d9" : "#5c6370" }}
             />
           </Tooltip>
           <Tooltip title="下载代码">
@@ -109,7 +98,6 @@ export default function CodeEditor({
               icon={<DownloadOutlined />}
               disabled={!value}
               onClick={downloadScript}
-              style={{ color: value ? "#c9d1d9" : "#5c6370" }}
             />
           </Tooltip>
         </div>
