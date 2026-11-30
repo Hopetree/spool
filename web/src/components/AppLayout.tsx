@@ -111,15 +111,15 @@ export default function AppLayout() {
     {
       key: "grp-hosts",
       icon: <CloudServerOutlined />,
-      label: <Link to="/hosts">主机与凭据</Link>,
+      label: "主机与凭据",
       children: hostChildren,
     },
-    { key: "grp-tools", icon: <ToolOutlined />, label: <Link to="/tools">工具</Link>, children: toolChildren },
-    { key: "grp-flows", icon: <DeploymentUnitOutlined />, label: <Link to="/flows">流程</Link>, children: flowChildren },
+    { key: "grp-tools", icon: <ToolOutlined />, label: "工具", children: toolChildren },
+    { key: "grp-flows", icon: <DeploymentUnitOutlined />, label: "流程", children: flowChildren },
     {
       key: "grp-automation",
       icon: <ClockCircleOutlined />,
-      label: <Link to="/schedules">自动化</Link>,
+      label: "自动化",
       children: automationChildren,
     },
     { key: "/files", icon: <FolderOpenOutlined />, label: <Link to="/files">文件分发</Link> },
@@ -128,7 +128,7 @@ export default function AppLayout() {
     items.push({
       key: "grp-system",
       icon: <SettingOutlined />,
-      label: <Link to="/users">系统管理</Link>,
+      label: "系统管理",
       children: systemChildren,
     });
   }
@@ -137,7 +137,7 @@ export default function AppLayout() {
     <Layout style={{ minHeight: "100vh" }}>
       <Sider
         theme="dark"
-        width={220}
+        width={180}
         style={{ height: "100vh", position: "sticky", top: 0, overflow: "hidden" }}
       >
         <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
