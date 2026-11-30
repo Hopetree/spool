@@ -87,7 +87,7 @@ body {
 }
 
 .code-editor-shell .cm-lineNumbers .cm-gutterElement {
-  padding: 0 6px 0 0;
+  padding: 0 2.5px;
   color: #8b949e;
   text-align: right;
 }
@@ -116,7 +116,7 @@ body {
 }
 
 .code-editor-shell .cm-lineNumbers .cm-gutterElement {
-  padding: 0 6px 0 0;
+  padding: 0 2.5px;
   color: #8b949e;
   text-align: right;
 }

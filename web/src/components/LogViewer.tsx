@@ -247,7 +247,7 @@ export default function LogViewer({
                     minWidth: 35,
                     flex: "none",
                     alignSelf: "stretch",
-                    padding: "2px 4px 2px 0",
+                    padding: "2px 2.5px",
                     borderRight: "1px solid #263552",
                     background: "#152036",
                     color: "#7d92b3",
