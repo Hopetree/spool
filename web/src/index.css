@@ -73,6 +73,15 @@ body {
   color: #1677ff;
 }
 
+.code-editor-shell .cm-gutters {
+  background: #343a46;
+  border-right: 1px solid #454c59;
+}
+
+.code-editor-shell .cm-lineNumbers .cm-gutterElement {
+  color: #8b949e;
+}
+
 .code-editor-actions {
   position: absolute;
   top: 8px;
@@ -83,7 +92,16 @@ body {
   gap: 8px;
 }
 
-.code-editor-shell:hover .code-editor-actions {
+.code-editor-shell:hover .code-editor-shell .cm-gutters {
+  background: #343a46;
+  border-right: 1px solid #454c59;
+}
+
+.code-editor-shell .cm-lineNumbers .cm-gutterElement {
+  color: #8b949e;
+}
+
+.code-editor-actions {
   display: flex;
 }
 

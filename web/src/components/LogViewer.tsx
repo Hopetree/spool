@@ -220,6 +220,7 @@ export default function LogViewer({
       </Space>
       <div
         ref={boxRef}
+        className="log-viewer"
         style={{
           maxHeight: 520,
           overflow: "auto",
@@ -228,32 +229,48 @@ export default function LogViewer({
           fontFamily: "Menlo, Consolas, monospace",
           fontSize: 12,
           lineHeight: 1.5,
-          padding: 12,
           borderRadius: 6,
         }}
       >
         {displayLines.length === 0 ? (
-          <span style={{ color: "#6b7a90" }}>暂无输出</span>
+          <div style={{ padding: 12, color: "#6b7a90" }}>暂无输出</div>
         ) : visible.length === 0 ? (
-          <span style={{ color: "#6b7a90" }}>没有匹配的日志</span>
+          <div style={{ padding: 12, color: "#6b7a90" }}>没有匹配的日志</div>
         ) : (
           visible.map((line) => (
-            <div
-              key={line.key}
-              style={{
-                display: "flex",
-                gap: 10,
-                whiteSpace: wrap ? "pre-wrap" : "pre",
-                wordBreak: wrap ? "break-all" : "normal",
-                color: line.stream === "stderr" ? "#ff9e9e" : "#d7e3f4",
-              }}
-            >
+            <div key={line.key} className="log-line" style={{ display: "flex", alignItems: "stretch" }}>
               {lineNumbers && (
-                <span style={{ color: "#4c5d78", userSelect: "none", textAlign: "right", minWidth: 32, flex: "none" }}>
+                <span
+                  className="log-gutter"
+                  style={{
+                    width: 52,
+                    minWidth: 52,
+                    flex: "none",
+                    alignSelf: "stretch",
+                    padding: "2px 8px 2px 12px",
+                    borderRight: "1px solid #263552",
+                    background: "#152036",
+                    color: "#7d92b3",
+                    textAlign: "right",
+                    userSelect: "none",
+                  }}
+                >
                   {line.no}
                 </span>
               )}
-              <span style={{ minWidth: 0 }}>{highlight(line.text, query)}</span>
+              <span
+                className="log-text"
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  padding: "2px 12px",
+                  whiteSpace: wrap ? "pre-wrap" : "pre",
+                  wordBreak: wrap ? "break-all" : "normal",
+                  color: line.stream === "stderr" ? "#ff9e9e" : "#d7e3f4",
+                }}
+              >
+                {highlight(line.text, query)}
+              </span>
             </div>
           ))
         )}
