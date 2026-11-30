@@ -3,9 +3,13 @@ import {
   App as AntApp,
   Button,
   Card,
+  Col,
+  Empty,
   Form,
   Input,
+  List,
   Progress,
+  Row,
   Select,
   Space,
   Switch,
@@ -15,6 +19,12 @@ import {
   Typography,
   Upload,
 } from "antd";
+import {
+  DownloadOutlined,
+  HistoryOutlined,
+  InboxOutlined,
+  UploadOutlined,
+} from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import { ApiError } from "../api/client";
@@ -64,6 +74,152 @@ const statusLabel: Record<string, string> = {
   cancelled: "已取消",
 };
 
+function targetPercent(transfer: Transfer, target: TransferTarget): number {
+  if (target.status === "success") return 100;
+  if (transfer.size_bytes <= 0) return 0;
+  return Math.min(100, Math.round((target.bytes_done / transfer.size_bytes) * 100));
+}
+
+function TransferDetailCard({
+  detail,
+  cancelling,
+  onCancel,
+}: {
+  detail: { transfer: Transfer; targets: TransferTarget[] };
+  cancelling: boolean;
+  onCancel: () => void;
+}) {
+  const { transfer, targets } = detail;
+  const running = transfer.status === "queued" || transfer.status === "running";
+  return (
+    <Card
+      title="传输详情"
+      style={{ marginBottom: 16 }}
+      extra={
+        <Space size={8}>
+          <Tag color={statusColor[transfer.status] ?? "default"}>
+            {statusLabel[transfer.status] ?? transfer.status}
+          </Tag>
+          {running && (
+            <Button size="small" danger loading={cancelling} onClick={onCancel}>
+              取消
+            </Button>
+          )}
+        </Space>
+      }
+    >
+      <div style={{ marginBottom: 12 }}>
+        <Typography.Text strong ellipsis style={{ display: "block" }} title={transfer.file_name}>
+          {transfer.file_name}
+        </Typography.Text>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          {transfer.direction === "upload" ? "分发" : "下载"} · {bytes(transfer.size_bytes)} ·{" "}
+          {transfer.target_total} 台主机
+        </Typography.Text>
+        {transfer.remote_path && (
+          <Typography.Text
+            type="secondary"
+            ellipsis
+            style={{ display: "block", fontSize: 12 }}
+            title={transfer.remote_path}
+          >
+            远端：{transfer.remote_path}
+          </Typography.Text>
+        )}
+      </div>
+      <List
+        size="small"
+        dataSource={targets}
+        locale={{ emptyText: "暂无目标主机" }}
+        renderItem={(target) => (
+          <List.Item style={{ display: "block", paddingInline: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <Typography.Text ellipsis style={{ flex: 1, minWidth: 0 }} title={target.host_name}>
+                {target.host_name}
+              </Typography.Text>
+              <Tag color={statusColor[target.status] ?? "default"} style={{ marginInlineEnd: 0 }}>
+                {statusLabel[target.status] ?? target.status}
+              </Tag>
+            </div>
+            <Progress
+              percent={targetPercent(transfer, target)}
+              size="small"
+              showInfo={false}
+              status={target.status === "failed" ? "exception" : undefined}
+            />
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                gap: 8,
+                color: "#8c8c8c",
+                fontSize: 12,
+              }}
+            >
+              <span>
+                {bytes(target.bytes_done)} / {bytes(transfer.size_bytes)}
+              </span>
+              {target.error && (
+                <Typography.Text type="danger" ellipsis style={{ maxWidth: 180, fontSize: 12 }} title={target.error}>
+                  {target.error}
+                </Typography.Text>
+              )}
+            </div>
+          </List.Item>
+        )}
+      />
+    </Card>
+  );
+}
+
+function RecentTransfers({
+  items,
+  loading,
+  selectedID,
+  onSelect,
+  emptyText,
+}: {
+  items: Transfer[];
+  loading: boolean;
+  selectedID?: string | null;
+  onSelect?: (item: Transfer) => void;
+  emptyText: string;
+}) {
+  return (
+    <List
+      size="small"
+      loading={loading}
+      dataSource={items}
+      locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText} /> }}
+      renderItem={(item) => (
+        <List.Item
+          onClick={onSelect ? () => onSelect(item) : undefined}
+          style={{
+            paddingInline: 8,
+            borderRadius: 6,
+            cursor: onSelect ? "pointer" : "default",
+            background: selectedID === item.id ? "#e6f4ff" : undefined,
+          }}
+        >
+          <div style={{ width: "100%", minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <Typography.Text strong ellipsis style={{ flex: 1, minWidth: 0 }} title={item.file_name}>
+                {item.file_name}
+              </Typography.Text>
+              <Tag color={statusColor[item.status] ?? "default"} style={{ marginInlineEnd: 0 }}>
+                {statusLabel[item.status] ?? item.status}
+              </Tag>
+            </div>
+            <div style={{ marginTop: 2, color: "#8c8c8c", fontSize: 12 }}>
+              {bytes(item.size_bytes)} · {item.target_total} 台主机 · {dayjs(item.created_at).format("MM-DD HH:mm")}
+            </div>
+          </div>
+        </List.Item>
+      )}
+    />
+  );
+}
+
 export default function Files() {
   const qc = useQueryClient();
   const { message } = AntApp.useApp();
@@ -71,6 +227,7 @@ export default function Files() {
   const canOperate = user?.role === "admin" || user?.role === "operator";
 
   const [file, setFile] = useState<File | null>(null);
+  const [activeTab, setActiveTab] = useState("upload");
   const [activeID, setActiveID] = useState<string | null>(null);
   const [downloadHost, setDownloadHost] = useState<string>();
   const [downloadPath, setDownloadPath] = useState("");
@@ -88,6 +245,9 @@ export default function Files() {
     refetchInterval: (query) =>
       (query.state.data?.items ?? []).some((t) => t.status === "queued" || t.status === "running") ? 2000 : false,
   });
+  const transfers = history?.items ?? [];
+  const recentUploads = transfers.filter((item) => item.direction === "upload").slice(0, 5);
+  const recentDownloads = transfers.filter((item) => item.direction === "download").slice(0, 5);
 
   const { data: active } = useQuery({
     queryKey: ["transfer", activeID],
@@ -122,6 +282,7 @@ export default function Files() {
       a.click();
       a.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      void qc.invalidateQueries({ queryKey: ["transfers"] });
     },
     onError: (err) => message.error(err instanceof ApiError ? err.message : "下载失败，请稍后重试"),
   });
@@ -156,235 +317,292 @@ export default function Files() {
     upload.mutate(fd);
   };
 
-  const uploadTab = (
-    <Space direction="vertical" size={16} style={{ width: "100%" }}>
-      <Form<UploadForm>
-        form={form}
-        layout="vertical"
-        initialValues={{ mode: "0644", overwrite: "overwrite", create_parents: true }}
-        onFinish={doUpload}
-      >
-        <Form.Item label="文件">
-          <Upload.Dragger
-            showUploadList={false}
-            beforeUpload={(f) => {
-              if (f.size === 0) {
-                message.error("不能上传空文件");
-                setFile(null);
-                return Upload.LIST_IGNORE;
-              }
-              setFile(f);
-              return false;
-            }}
-            onRemove={() => setFile(null)}
-            maxCount={1}
-          >
-            <p>点击或拖拽文件到此处</p>
-            {file && <p style={{ color: "#1677ff" }}>{file.name}（{bytes(file.size)}）</p>}
-          </Upload.Dragger>
-        </Form.Item>
-        <Form.Item name="host_ids" label="目标主机" rules={[{ required: true, message: "请选择主机" }]}>
-          <Select
-            mode="multiple"
-            optionFilterProp="label"
-            placeholder="选择一台或多台主机"
-            options={hosts.map((h) => ({ value: h.id, label: `${h.name} (${h.address})` }))}
-          />
-        </Form.Item>
-        <Space wrap align="start">
-          <Form.Item
-            name="remote_dir"
-            label="远端目录"
-            rules={[
-              { required: true, message: "请输入远端目录" },
-              { pattern: /^\//, message: "远端目录必须是绝对路径，如 /tmp" },
-            ]}
-            style={{ width: 260 }}
-          >
-            <Input placeholder="/tmp" />
+  const uploadTab = canOperate ? (
+    <div style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
+      <Card title="新建分发" style={{ flex: "1 1 560px", minWidth: 0 }}>
+        <Form<UploadForm>
+          form={form}
+          layout="vertical"
+          initialValues={{ mode: "0644", overwrite: "overwrite", create_parents: true }}
+          onFinish={doUpload}
+        >
+          <Form.Item label="文件">
+            <Upload.Dragger
+              showUploadList={false}
+              beforeUpload={(f) => {
+                if (f.size === 0) {
+                  message.error("不能上传空文件");
+                  setFile(null);
+                  return Upload.LIST_IGNORE;
+                }
+                setFile(f);
+                return false;
+              }}
+              onRemove={() => setFile(null)}
+              maxCount={1}
+            >
+              <p className="ant-upload-drag-icon" style={{ marginBottom: 8 }}>
+                <InboxOutlined style={{ color: "#1677ff", fontSize: 32 }} />
+              </p>
+              <p style={{ margin: 0 }}>点击或拖拽文件到此处</p>
+              <p style={{ margin: "4px 0 0", color: "#8c8c8c", fontSize: 12 }}>
+                选择文件后可配置分发目标和远端路径
+              </p>
+              {file && (
+                <Tag color="blue" style={{ marginTop: 10 }}>
+                  {file.name} · {bytes(file.size)}
+                </Tag>
+              )}
+            </Upload.Dragger>
           </Form.Item>
-          <Form.Item
-            name="remote_name"
-            label="远端文件名"
-            style={{ width: 200 }}
-            rules={[
-              {
-                validator: (_, value: string | undefined) =>
-                  !value || (!value.includes("/") && !value.includes("\\"))
-                    ? Promise.resolve()
-                    : Promise.reject(new Error("文件名不能包含斜杠")),
-              },
-            ]}
-          >
-            <Input placeholder="默认使用原文件名" />
-          </Form.Item>
-          <Form.Item
-            name="mode"
-            label="权限"
-            style={{ width: 120 }}
-            rules={[
-              { required: true, message: "请输入权限" },
-              { pattern: /^[0-7]{3,4}$/, message: "请输入 3-4 位八进制，如 0644" },
-            ]}
-          >
-            <Input placeholder="0644" />
-          </Form.Item>
-          <Form.Item name="overwrite" label="覆盖策略" style={{ width: 160 }}>
+
+          <Form.Item name="host_ids" label="目标主机" rules={[{ required: true, message: "请选择主机" }]}>
             <Select
-              options={[
-                { value: "overwrite", label: "覆盖" },
-                { value: "fail_if_exists", label: "已存在则失败" },
-              ]}
+              mode="multiple"
+              optionFilterProp="label"
+              placeholder="选择一台或多台主机"
+              options={hosts.map((h) => ({ value: h.id, label: `${h.name} (${h.address})` }))}
             />
           </Form.Item>
-          <Form.Item name="create_parents" label="自动创建目录" valuePropName="checked">
-            <Switch />
-          </Form.Item>
-        </Space>
-        <Button type="primary" htmlType="submit" loading={upload.isPending}>
-          开始分发
-        </Button>
-      </Form>
 
-      {active && (
+          <Row gutter={16}>
+            <Col xs={24} md={12}>
+              <Form.Item
+                name="remote_dir"
+                label="远端目录"
+                rules={[
+                  { required: true, message: "请输入远端目录" },
+                  { pattern: /^\//, message: "远端目录必须是绝对路径，如 /tmp" },
+                ]}
+              >
+                <Input placeholder="/tmp" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item
+                name="remote_name"
+                label="远端文件名"
+                rules={[
+                  {
+                    validator: (_, value: string | undefined) =>
+                      !value || (!value.includes("/") && !value.includes("\\"))
+                        ? Promise.resolve()
+                        : Promise.reject(new Error("文件名不能包含斜杠")),
+                  },
+                ]}
+              >
+                <Input placeholder="默认使用原文件名" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8}>
+              <Form.Item
+                name="mode"
+                label="权限"
+                rules={[
+                  { required: true, message: "请输入权限" },
+                  { pattern: /^[0-7]{3,4}$/, message: "请输入 3-4 位八进制，如 0644" },
+                ]}
+              >
+                <Input placeholder="0644" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8}>
+              <Form.Item name="overwrite" label="覆盖策略">
+                <Select
+                  options={[
+                    { value: "overwrite", label: "覆盖" },
+                    { value: "fail_if_exists", label: "已存在则失败" },
+                  ]}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8}>
+              <Form.Item name="create_parents" label="自动创建目录" valuePropName="checked">
+                <Switch />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <Button type="primary" htmlType="submit" loading={upload.isPending}>
+              开始分发
+            </Button>
+          </div>
+        </Form>
+      </Card>
+
+      <div style={{ flex: "0 0 380px", maxWidth: "100%", minWidth: 0 }}>
+        {activeID &&
+          (active ? (
+            <TransferDetailCard
+              detail={active}
+              cancelling={cancel.isPending}
+              onCancel={() => cancel.mutate(active.transfer.id)}
+            />
+          ) : (
+            <Card title="传输详情" loading style={{ marginBottom: 16 }} />
+          ))}
         <Card
-          title={`传输：${active.transfer.file_name}`}
+          title="最近分发"
           extra={
-            <Space>
-              <Tag color={statusColor[active.transfer.status] ?? "default"}>
-                {statusLabel[active.transfer.status] ?? active.transfer.status}
-              </Tag>
-              {(active.transfer.status === "queued" || active.transfer.status === "running") && (
-                <Button size="small" danger loading={cancel.isPending} onClick={() => cancel.mutate(active.transfer.id)}>
-                  取消
-                </Button>
-              )}
-            </Space>
+            <Button type="link" size="small" onClick={() => setActiveTab("history")}>
+              全部
+            </Button>
           }
         >
-          <Table<TransferTarget>
-            rowKey="id"
-            size="small"
-            dataSource={active.targets}
-            pagination={false}
-            columns={[
-              { title: "主机", dataIndex: "host_name" },
-              { title: "远端路径", dataIndex: "remote_path", ellipsis: true },
-              {
-                title: "状态",
-                dataIndex: "status",
-                render: (v: string) => (
-                  <Tag color={statusColor[v] ?? "default"}>{statusLabel[v] ?? v}</Tag>
-                ),
-              },
-              {
-                title: "进度",
-                render: (_, r) => (
-                  <Progress
-                    percent={
-                      active.transfer.size_bytes > 0
-                        ? Math.min(100, Math.round((r.bytes_done / active.transfer.size_bytes) * 100))
-                        : 0
-                    }
-                    size="small"
-                  />
-                ),
-              },
-              { title: "已传", render: (_, r) => bytes(r.bytes_done) },
-              { title: "错误", dataIndex: "error", ellipsis: true },
-            ]}
+          <RecentTransfers
+            items={recentUploads}
+            loading={!history}
+            selectedID={activeID}
+            onSelect={(item) => setActiveID(item.id)}
+            emptyText="暂无分发记录"
           />
         </Card>
-      )}
-    </Space>
+      </div>
+    </div>
+  ) : (
+    <Card>
+      <Empty description="无操作权限" />
+    </Card>
   );
 
-  const downloadTab = (
+  const downloadTab = canOperate ? (
+    <div style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
+      <Card title="从主机下载" style={{ flex: "1 1 560px", minWidth: 0 }}>
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 20 }}>
+          从一台主机下载文件到本地，单文件上限由服务端配置。每次下载都会记录传输历史。
+        </Typography.Paragraph>
+        <Form layout="vertical" style={{ maxWidth: 560 }}>
+          <Form.Item label="主机">
+            <Select
+              showSearch
+              optionFilterProp="label"
+              placeholder="选择主机"
+              style={{ width: "100%" }}
+              value={downloadHost}
+              onChange={setDownloadHost}
+              options={hosts.map((h) => ({ value: h.id, label: `${h.name} (${h.address})` }))}
+            />
+          </Form.Item>
+          <Form.Item
+            label="远端文件路径"
+            validateStatus={downloadPath && !downloadPath.trim().startsWith("/") ? "error" : undefined}
+            help={downloadPath && !downloadPath.trim().startsWith("/") ? "路径必须是绝对路径" : undefined}
+          >
+            <Input
+              placeholder="/var/log/nginx/access.log"
+              value={downloadPath}
+              onChange={(e) => setDownloadPath(e.target.value)}
+            />
+          </Form.Item>
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <Button
+              type="primary"
+              loading={download.isPending}
+              disabled={!downloadHost || !downloadPath.trim().startsWith("/")}
+              onClick={() => download.mutate()}
+            >
+              下载文件
+            </Button>
+          </div>
+        </Form>
+      </Card>
+
+      <Card title="最近下载" style={{ flex: "0 0 380px", maxWidth: "100%", minWidth: 0 }}>
+        <RecentTransfers items={recentDownloads} loading={!history} emptyText="暂无下载记录" />
+      </Card>
+    </div>
+  ) : (
     <Card>
-      <Typography.Paragraph type="secondary">
-        从一台主机下载文件到本地，单文件上限由服务端配置。每次下载都会记录传输历史。
-      </Typography.Paragraph>
-      <Space wrap align="start">
-        <Select
-          showSearch
-          optionFilterProp="label"
-          placeholder="选择主机"
-          style={{ width: 260 }}
-          value={downloadHost}
-          onChange={setDownloadHost}
-          options={hosts.map((h) => ({ value: h.id, label: `${h.name} (${h.address})` }))}
-        />
-        <Input
-          placeholder="远端绝对路径，如 /var/log/nginx/access.log"
-          style={{ width: 380 }}
-          value={downloadPath}
-          status={downloadPath && !downloadPath.trim().startsWith("/") ? "error" : undefined}
-          onChange={(e) => setDownloadPath(e.target.value)}
-        />
-        <Button
-          type="primary"
-          loading={download.isPending}
-          disabled={!downloadHost || !downloadPath.trim().startsWith("/")}
-          onClick={() => download.mutate()}
-        >
-          下载
-        </Button>
-      </Space>
+      <Empty description="无操作权限" />
     </Card>
   );
 
   const historyTab = (
-    <Table<Transfer>
-      rowKey="id"
-      dataSource={history?.items ?? []}
-      size="small"
-      scroll={{ x: 1100 }}
-      columns={[
-        { title: "文件", dataIndex: "file_name", ellipsis: true },
-        {
-          title: "远端路径",
-          dataIndex: "remote_path",
-          width: 300,
-          ellipsis: true,
-          render: (v: string) => v || "—",
-        },
-        {
-          title: "方向",
-          dataIndex: "direction",
-          width: 90,
-          render: (v: string) => <Tag>{v === "upload" ? "分发" : "下载"}</Tag>,
-        },
-        {
-          title: "状态",
-          dataIndex: "status",
-          width: 110,
-          render: (v: string) => <Tag color={statusColor[v] ?? "default"}>{statusLabel[v] ?? v}</Tag>,
-        },
-        { title: "大小", dataIndex: "size_bytes", width: 100, render: (v: number) => bytes(v) },
-        { title: "主机数", dataIndex: "target_total", width: 90 },
-        {
-          title: "操作人",
-          width: 160,
-          render: (_, r) => r.created_by_name || r.created_by || "—",
-        },
-        {
-          title: "时间",
-          dataIndex: "created_at",
-          width: 170,
-          render: (v: number) => dayjs(v).format("YYYY-MM-DD HH:mm:ss"),
-        },
-      ]}
-    />
+    <Card>
+      <Table<Transfer>
+        rowKey="id"
+        dataSource={transfers}
+        size="small"
+        pagination={false}
+        scroll={{ x: 1100 }}
+        locale={{ emptyText: "暂无传输记录" }}
+        columns={[
+          { title: "文件", dataIndex: "file_name", ellipsis: true },
+          {
+            title: "远端路径",
+            dataIndex: "remote_path",
+            width: 300,
+            ellipsis: true,
+            render: (v: string) => v || "—",
+          },
+          {
+            title: "方向",
+            dataIndex: "direction",
+            width: 90,
+            render: (v: string) => <Tag>{v === "upload" ? "分发" : "下载"}</Tag>,
+          },
+          {
+            title: "状态",
+            dataIndex: "status",
+            width: 110,
+            render: (v: string) => <Tag color={statusColor[v] ?? "default"}>{statusLabel[v] ?? v}</Tag>,
+          },
+          { title: "大小", dataIndex: "size_bytes", width: 100, render: (v: number) => bytes(v) },
+          { title: "主机数", dataIndex: "target_total", width: 90 },
+          {
+            title: "操作人",
+            width: 160,
+            render: (_, r) => r.created_by_name || r.created_by || "—",
+          },
+          {
+            title: "时间",
+            dataIndex: "created_at",
+            width: 170,
+            render: (v: number) => dayjs(v).format("YYYY-MM-DD HH:mm:ss"),
+          },
+        ]}
+      />
+    </Card>
   );
 
   return (
     <div>
       <PageHeader title="文件分发" subtitle="上传文件到多台主机，或从主机下载文件" />
       <Tabs
+        activeKey={activeTab}
+        onChange={setActiveTab}
         items={[
-        { key: "upload", label: "上传分发", children: canOperate ? uploadTab : <Card>无操作权限</Card> },
-        { key: "download", label: "从主机下载", children: canOperate ? downloadTab : <Card>无操作权限</Card> },
-          { key: "history", label: "传输历史", children: historyTab },
+          {
+            key: "upload",
+            label: (
+              <Space size={6}>
+                <UploadOutlined />
+                上传分发
+              </Space>
+            ),
+            children: uploadTab,
+          },
+          {
+            key: "download",
+            label: (
+              <Space size={6}>
+                <DownloadOutlined />
+                从主机下载
+              </Space>
+            ),
+            children: downloadTab,
+          },
+          {
+            key: "history",
+            label: (
+              <Space size={6}>
+                <HistoryOutlined />
+                传输历史
+              </Space>
+            ),
+            children: historyTab,
+          },
         ]}
       />
     </div>
