@@ -109,7 +109,13 @@ export default function CodeEditor({
         extensions={extensions}
         onChange={(v) => onChange?.(v)}
         editable={!readOnly}
-        basicSetup={{ lineNumbers: true, foldGutter: false, highlightActiveLine: true, autocompletion: false }}
+        basicSetup={{
+          lineNumbers: true,
+          foldGutter: false,
+          highlightActiveLine: false,
+          highlightActiveLineGutter: false,
+          autocompletion: false,
+        }}
         style={{ fontSize: 12 }}
       />
     </div>
