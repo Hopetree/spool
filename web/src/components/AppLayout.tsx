@@ -137,7 +137,7 @@ export default function AppLayout() {
     <Layout style={{ minHeight: "100vh" }}>
       <Sider
         theme="dark"
-        width={180}
+        width={220}
         style={{ height: "100vh", position: "sticky", top: 0, overflow: "hidden" }}
       >
         <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
