@@ -13,17 +13,20 @@ interface Props {
 
 /** Browser-local recently visited assets, shown directly above a list. */
 export default function RecentAccess({ items, to }: Props) {
-  if (items.length === 0) return null;
   return (
     <div className="recent-access">
       <span className="recent-access-label">最近访问：</span>
-      <Space size={[8, 8]} wrap>
-        {items.map((item) => (
-          <Tag key={item.id} className="recent-access-tag">
-            <Link to={to(item)}>{item.name}</Link>
-          </Tag>
-        ))}
-      </Space>
+      {items.length === 0 ? (
+        <span className="recent-access-empty">暂无记录</span>
+      ) : (
+        <Space size={[8, 8]} wrap>
+          {items.map((item) => (
+            <Tag key={item.id} className="recent-access-tag">
+              <Link to={to(item)}>{item.name}</Link>
+            </Tag>
+          ))}
+        </Space>
+      )}
     </div>
   );
 }
