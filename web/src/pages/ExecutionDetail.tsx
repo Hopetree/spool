@@ -304,6 +304,7 @@ export default function ExecutionDetail() {
             language="shell"
             value={data.command}
             readOnly
+            compactGutter
             downloadName={`adhoc-${data.id}.sh`}
           />
         </Card>

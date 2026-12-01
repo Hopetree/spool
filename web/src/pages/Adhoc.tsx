@@ -57,7 +57,7 @@ export default function Adhoc() {
           />
         </Form.Item>
         <Form.Item name="command" label="命令" rules={[{ required: true, message: "请输入命令" }]}>
-          <CodeEditor language="shell" showActions={false} />
+          <CodeEditor language="shell" showActions={false} compactGutter />
         </Form.Item>
         <Space wrap align="start">
           <Form.Item name="timeout_sec" label="超时（秒）" style={{ width: 140 }}>

@@ -12,6 +12,7 @@ interface Props {
   onChange?: (value: string) => void;
   readOnly?: boolean;
   showActions?: boolean;
+  compactGutter?: boolean;
   downloadName?: string;
 }
 
@@ -27,6 +28,7 @@ export default function CodeEditor({
   onChange,
   readOnly,
   showActions = true,
+  compactGutter,
   downloadName,
 }: Props) {
   const { message } = AntApp.useApp();
@@ -75,7 +77,7 @@ export default function CodeEditor({
 
   return (
     <div
-      className="code-editor-shell"
+      className={`code-editor-shell${compactGutter ? " is-compact-gutter" : ""}`}
       style={{ position: "relative", border: "1px solid #1f2329", borderRadius: 6, overflow: "hidden" }}
     >
       {showActions && (

@@ -73,6 +73,17 @@ body {
   color: #1677ff;
 }
 
+.code-editor-shell.is-compact-gutter .cm-gutters {
+  width: 28px;
+  min-width: 28px;
+}
+
+.code-editor-shell.is-compact-gutter .cm-lineNumbers,
+.code-editor-shell.is-compact-gutter .cm-lineNumbers .cm-gutterElement {
+  width: 27px;
+  min-width: 27px;
+}
+
 .code-editor-shell .cm-gutters {
   width: 35px;
   min-width: 35px;
@@ -102,7 +113,18 @@ body {
   gap: 8px;
 }
 
-.code-editor-shell:hover .code-editor-shell .cm-gutters {
+.code-editor-shell:hover .code-editor-shell.is-compact-gutter .cm-gutters {
+  width: 28px;
+  min-width: 28px;
+}
+
+.code-editor-shell.is-compact-gutter .cm-lineNumbers,
+.code-editor-shell.is-compact-gutter .cm-lineNumbers .cm-gutterElement {
+  width: 27px;
+  min-width: 27px;
+}
+
+.code-editor-shell .cm-gutters {
   width: 35px;
   min-width: 35px;
   background: #343a46;
