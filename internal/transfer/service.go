@@ -301,10 +301,7 @@ func (s *Service) CreateUpload(ctx context.Context, req UploadRequest) (*Transfe
 	return s.getTransfer(id)
 }
 
-const transferSelect = `SELECT t.*, COALESCE(u.username, NULLIF(u.display_name, ''),
-		(SELECT a.username_snapshot FROM audit_logs a WHERE a.resource_id = t.id
-		 AND a.action IN ('transfer.upload', 'transfer.download') AND a.username_snapshot <> ''
-		 ORDER BY a.ts DESC LIMIT 1), t.created_by) AS created_by_name,
+const transferSelect = `SELECT t.*, COALESCE(u.username, NULLIF(u.display_name, ''), t.created_by) AS created_by_name,
 		(SELECT tt.remote_path FROM transfer_targets tt WHERE tt.transfer_id = t.id ORDER BY tt.id LIMIT 1) AS remote_path
 		FROM transfers t LEFT JOIN users u ON u.id = t.created_by`
 

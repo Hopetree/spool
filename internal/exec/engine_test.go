@@ -275,8 +275,8 @@ func TestRetryThenSuccess(t *testing.T) {
 	runner := &fakeRunner{responses: []fakeResponse{{code: 1, stdout: "first\n"}, {code: 0, stdout: "second\n"}}}
 	fx := newEngineFixture(t, Config{}, &fakeRunnerWrapper{runner})
 	plan := toolPlan("demo", "run")
-	plan.Stages[0].Steps[0].RetryCount = 1
-	plan.Stages[0].Steps[0].RetryDelaySec = 1
+	plan.Step.RetryCount = 1
+	plan.Step.RetryDelaySec = 1
 	ex, _ := fx.engine.Submit(context.Background(), SubmitRequest{
 		Kind: "tool", Name: "demo", Plan: plan, HostIDs: []string{fx.hostID},
 	})
@@ -294,7 +294,7 @@ func TestTimeoutFails(t *testing.T) {
 	runner := &fakeRunner{responses: []fakeResponse{{block: true}}}
 	fx := newEngineFixture(t, Config{}, &fakeRunnerWrapper{runner})
 	plan := toolPlan("demo", "sleep 100")
-	plan.Stages[0].Steps[0].TimeoutSec = 1
+	plan.Step.TimeoutSec = 1
 	ex, _ := fx.engine.Submit(context.Background(), SubmitRequest{
 		Kind: "tool", Name: "demo", Plan: plan, HostIDs: []string{fx.hostID},
 	})
@@ -334,31 +334,6 @@ func TestOutputTruncation(t *testing.T) {
 	steps, _ := fx.engine.StepRuns(context.Background(), ex.ID)
 	if !steps[0].Truncated || steps[0].LogBytes != 5 || steps[0].DroppedBytes != 5 {
 		t.Fatalf("step = %+v", steps[0])
-	}
-}
-
-func TestStepConcurrencyLimit(t *testing.T) {
-	runner := &fakeRunner{}
-	for i := 0; i < 2; i++ {
-		runner.responses = append(runner.responses, fakeResponse{sleep: 80 * time.Millisecond})
-	}
-	fx := newEngineFixture(t, Config{MaxConcurrentSteps: 1}, &fakeRunnerWrapper{runner})
-	plan := Plan{Kind: "tool", Name: "multi", Stages: []Stage{{
-		Index: 1,
-		Steps: []Step{
-			{Index: 1, Name: "a", Type: "shell", Interpreter: "/bin/bash", Content: "a", TimeoutSec: 5},
-			{Index: 2, Name: "b", Type: "shell", Interpreter: "/bin/bash", Content: "b", TimeoutSec: 5},
-		},
-	}}}
-	ex, _ := fx.engine.Submit(context.Background(), SubmitRequest{
-		Kind: "tool", Name: "multi", Plan: plan, HostIDs: []string{fx.hostID},
-	})
-	final := waitTerminal(t, fx.engine, ex.ID)
-	if final.Status != "success" {
-		t.Fatalf("status = %q", final.Status)
-	}
-	if got := atomic.LoadInt32(&runner.maxConcurrent); got != 1 {
-		t.Fatalf("max concurrent = %d, want 1", got)
 	}
 }
 
@@ -434,10 +409,10 @@ func TestPlatformEnvInjectedWithParameterPriority(t *testing.T) {
 			"EXTRA":  "extra-value",
 		}, nil
 	})
-	plan := Plan{Kind: "tool", Name: "tool", Stages: []Stage{{Index: 1, Steps: []Step{{
-		Index: 1, Name: "step", Type: "shell", Interpreter: "/bin/bash", Content: "echo",
+	plan := Plan{Kind: "tool", Name: "tool", Step: &Step{
+		Name: "step", Type: "shell", Interpreter: "/bin/bash", Content: "echo",
 		TimeoutSec: 5, Params: map[string]string{"PLAIN": "tool"},
-	}}}}}
+	}}
 	ex, err := fx.engine.Submit(context.Background(), SubmitRequest{
 		Kind: "tool", Name: "tool", Plan: plan, HostIDs: []string{fx.hostID},
 	})
@@ -480,11 +455,11 @@ func TestPlatformEnvInjectedWithParameterPriority(t *testing.T) {
 func TestSensitiveParamsInjectedOnlyWhenReferenced(t *testing.T) {
 	runner := &fakeRunner{}
 	fx := newEngineFixture(t, Config{}, &fakeRunnerWrapper{r: runner})
-	plan := Plan{Kind: "flow", Name: "f", Stages: []Stage{{Index: 1, Steps: []Step{{
-		Index: 1, Name: "step", Type: "shell", Interpreter: "/bin/bash", Content: "echo",
+	plan := Plan{Kind: "flow", Name: "f", Step: &Step{
+		Name: "step", Type: "shell", Interpreter: "/bin/bash", Content: "echo",
 		TimeoutSec: 5, Params: map[string]string{"PLAIN": "visible"},
 		SensitiveParams: map[string]string{"TOKEN": "flow.secret"},
-	}}}}}
+	}}
 	ex, err := fx.engine.Submit(context.Background(), SubmitRequest{
 		Kind: "flow", Name: "f", Plan: plan, HostIDs: []string{fx.hostID},
 		Sensitive: map[string]string{"flow.secret": "s3cr3t", "unused": "nope"},
@@ -511,64 +486,22 @@ func TestSensitiveParamsInjectedOnlyWhenReferenced(t *testing.T) {
 	}
 }
 
-func flowPlan(policy string, alwaysRunSecond bool, maxDuration int) Plan {
-	return Plan{Kind: "flow", Name: "f", FailurePolicy: policy, MaxDurationSec: maxDuration, Stages: []Stage{
-		{Index: 1, Steps: []Step{{Index: 1, Name: "first", Type: "shell", Interpreter: "/bin/bash", Content: "a", TimeoutSec: 5}}},
-		{Index: 2, AlwaysRun: alwaysRunSecond, Steps: []Step{{Index: 1, Name: "second", Type: "shell", Interpreter: "/bin/bash", Content: "b", TimeoutSec: 5}}},
-	}}
-}
-
-func TestFlowAbortRunsAlwaysRunStage(t *testing.T) {
-	runner := &fakeRunner{responses: []fakeResponse{{code: 1}, {code: 0, stdout: "cleanup\n"}}}
-	fx := newEngineFixture(t, Config{}, &fakeRunnerWrapper{r: runner})
-	ex, _ := fx.engine.Submit(context.Background(), SubmitRequest{
-		Kind: "flow", Name: "f", Plan: flowPlan("abort", true, 600), HostIDs: []string{fx.hostID},
-	})
-	final := waitTerminal(t, fx.engine, ex.ID)
-	if final.Status != "failed" {
-		t.Fatalf("status = %q", final.Status)
-	}
-	steps, _ := fx.engine.StepRuns(context.Background(), ex.ID)
-	if len(steps) != 2 || steps[0].Status != "failed" || steps[1].Status != "success" {
-		t.Fatalf("steps = %+v", steps)
-	}
-	if len(runner.responses) != 0 {
-		t.Fatalf("always_run stage did not execute")
-	}
-}
-
-func TestFlowAbortSkipsNextStage(t *testing.T) {
-	runner := &fakeRunner{responses: []fakeResponse{{code: 1}}}
-	fx := newEngineFixture(t, Config{}, &fakeRunnerWrapper{r: runner})
-	ex, _ := fx.engine.Submit(context.Background(), SubmitRequest{
-		Kind: "flow", Name: "f", Plan: flowPlan("abort", false, 600), HostIDs: []string{fx.hostID},
-	})
-	waitTerminal(t, fx.engine, ex.ID)
-	steps, _ := fx.engine.StepRuns(context.Background(), ex.ID)
-	if len(steps) != 2 || steps[1].Status != "skipped" {
-		t.Fatalf("steps = %+v", steps)
-	}
-}
-
-func TestFlowContinueRunsNextStage(t *testing.T) {
-	runner := &fakeRunner{responses: []fakeResponse{{code: 1}, {code: 0}}}
-	fx := newEngineFixture(t, Config{}, &fakeRunnerWrapper{r: runner})
-	ex, _ := fx.engine.Submit(context.Background(), SubmitRequest{
-		Kind: "flow", Name: "f", Plan: flowPlan("continue", false, 600), HostIDs: []string{fx.hostID},
-	})
-	waitTerminal(t, fx.engine, ex.ID)
-	steps, _ := fx.engine.StepRuns(context.Background(), ex.ID)
-	if len(steps) != 2 || steps[1].Status != "success" {
-		t.Fatalf("steps = %+v", steps)
-	}
-}
-
-func TestFlowMaxDuration(t *testing.T) {
+func TestGraphMaxDuration(t *testing.T) {
 	runner := &fakeRunner{responses: []fakeResponse{{block: true}}}
 	fx := newEngineFixture(t, Config{}, &fakeRunnerWrapper{r: runner})
-	ex, _ := fx.engine.Submit(context.Background(), SubmitRequest{
-		Kind: "flow", Name: "f", Plan: flowPlan("continue", true, 1), HostIDs: []string{fx.hostID},
-	})
+	n := graphNode("slow", "slow", "sleep")
+	n.HostIDs = []string{fx.hostID}
+	plan := Plan{Kind: "flow", Name: "timeout", MaxDurationSec: 1, Graph: &GraphPlan{
+		Nodes: []GraphNode{
+			{ID: "start", Type: "start", Name: "开始"},
+			n,
+		},
+		Edges: []GraphEdge{{From: "start", To: "slow", Condition: "always"}},
+	}}
+	ex, err := fx.engine.Submit(context.Background(), SubmitRequest{Kind: "flow", Name: "timeout", Plan: plan})
+	if err != nil {
+		t.Fatal(err)
+	}
 	final := waitTerminal(t, fx.engine, ex.ID)
 	if final.Status != "failed" {
 		t.Fatalf("status = %q", final.Status)
@@ -592,6 +525,11 @@ func graphNode(id, name, content string) GraphNode {
 
 func submitGraph(t *testing.T, fx *engineFixture, nodes []GraphNode, edges []GraphEdge) *Execution {
 	t.Helper()
+	for i := range nodes {
+		if nodes[i].Type == "tool" && len(nodes[i].HostIDs) == 0 {
+			nodes[i].HostIDs = []string{fx.hostID}
+		}
+	}
 	plan := Plan{Kind: "flow", Name: "g", MaxDurationSec: 600, Graph: &GraphPlan{Nodes: nodes, Edges: edges}}
 	ex, err := fx.engine.Submit(context.Background(), SubmitRequest{
 		Kind: "flow", Name: "g", Plan: plan, HostIDs: []string{fx.hostID},

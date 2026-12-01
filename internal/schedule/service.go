@@ -456,21 +456,14 @@ func (s *Service) validate(ctx context.Context, in *Input, existingSensitive map
 	for k, v := range in.Params {
 		merged[k] = v
 	}
+	declared := make(map[string]bool, len(decls))
+	for _, p := range decls {
+		declared[p.Name] = true
+	}
 	for k, v := range existingSensitive {
-		if merged[k] == "" {
+		if declared[k] && merged[k] == "" {
 			merged[k] = v
 		}
-	}
-	if in.TargetKind == "flow" {
-		// Flow inputs are derived from the current graph; ignore values left
-		// over from parameters that no longer exist.
-		filtered := make(map[string]string, len(decls))
-		for _, p := range decls {
-			if v, ok := merged[p.Name]; ok {
-				filtered[p.Name] = v
-			}
-		}
-		merged = filtered
 	}
 	values, err := tool.ValidateValues(decls, merged)
 	if err != nil {

@@ -1,6 +1,6 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: build web-build go-build test test-go test-web dev-api dev-web clean
+.PHONY: build web-build go-build test test-go test-web dev-api dev-web seed clean
 
 build: web-build go-build
 
@@ -28,6 +28,10 @@ dev-api:
 
 dev-web:
 	cd web && npm run dev
+
+# Development only: wipe data/ and recreate the multi-scenario demo dataset.
+seed:
+	go run ./cmd/seed -reset
 
 clean:
 	rm -rf bin web/dist

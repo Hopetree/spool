@@ -41,7 +41,6 @@ type versionRow struct {
 	Interpreter     string `db:"interpreter"`
 	Content         string `db:"content"`
 	ParamsJSON      string `db:"params_json"`
-	HostLabel       string `db:"host_label"`
 	HostDefaultJSON string `db:"host_default_ids_json"`
 	TimeoutSec      int    `db:"default_timeout_sec"`
 	Sudo            bool   `db:"sudo"`
@@ -415,11 +414,13 @@ func (s *Service) Rollback(ctx context.Context, toolID string, versionNo int, no
 	}
 	return s.Update(ctx, toolID, Input{
 		Name:        current.Name,
+		Category:    current.Category,
 		Description: current.Description,
 		Type:        target.Type,
 		Interpreter: target.Interpreter,
 		Content:     target.Content,
 		Params:      target.Params,
+		HostParam:   target.HostParam,
 		TimeoutSec:  target.TimeoutSec,
 		Sudo:        target.Sudo,
 		ChangeNote:  note,
@@ -452,6 +453,7 @@ func (s *Service) Copy(ctx context.Context, toolID, actorID string) (*Detail, er
 		Interpreter: src.Version.Interpreter,
 		Content:     src.Version.Content,
 		Params:      src.Version.Params,
+		HostParam:   src.Version.HostParam,
 		TimeoutSec:  src.Version.TimeoutSec,
 		Sudo:        src.Version.Sudo,
 		ChangeNote:  fmt.Sprintf("复制自 %s v%d", src.Name, src.Version.VersionNo),
@@ -500,13 +502,12 @@ func (s *Service) DeleteVersion(ctx context.Context, toolID string, versionNo in
 	return nil
 }
 
-// FlowRef is a flow step that references the tool.
+// FlowRef is a flow node that references the tool.
 type FlowRef struct {
 	FlowID      string `db:"flow_id" json:"flow_id"`
 	FlowName    string `db:"flow_name" json:"flow_name"`
 	FlowEnabled bool   `db:"flow_enabled" json:"flow_enabled"`
-	StageName   string `db:"stage_name" json:"stage_name"`
-	StepName    string `db:"step_name" json:"step_name"`
+	NodeName    string `db:"node_name" json:"node_name"`
 }
 
 // ScheduleRef is a schedule that references the tool.
@@ -530,7 +531,7 @@ func (s *Service) References(ctx context.Context, toolID string) (*References, e
 	}
 	flows := []FlowRef{}
 	err := s.db.SelectContext(ctx, &flows, `SELECT f.id AS flow_id, f.name AS flow_name, f.enabled AS flow_enabled,
-		'流程图' AS stage_name, n.name AS step_name
+		n.name AS node_name
 		FROM flow_nodes n
 		JOIN flows f ON f.id = n.flow_id
 		WHERE n.type = 'tool' AND n.tool_id = ?

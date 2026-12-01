@@ -9,7 +9,6 @@ import (
 
 	"github.com/Hopetree/spool/internal/audit"
 	"github.com/Hopetree/spool/internal/flow"
-	"github.com/Hopetree/spool/internal/tool"
 )
 
 type flowNodeInput struct {
@@ -36,7 +35,6 @@ type flowInput struct {
 	Name           string          `json:"name"`
 	Category       string          `json:"category"`
 	Description    string          `json:"description"`
-	Params         []tool.Param    `json:"params"`
 	MaxDurationSec int             `json:"max_duration_sec"`
 	Nodes          []flowNodeInput `json:"nodes"`
 	Edges          []flowEdgeInput `json:"edges"`
@@ -44,7 +42,7 @@ type flowInput struct {
 
 func (in flowInput) toServiceInput() flow.Input {
 	out := flow.Input{
-		Name: in.Name, Category: in.Category, Description: in.Description, Params: in.Params,
+		Name: in.Name, Category: in.Category, Description: in.Description,
 		MaxDurationSec: in.MaxDurationSec,
 	}
 	for _, n := range in.Nodes {

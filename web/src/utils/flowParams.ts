@@ -188,7 +188,7 @@ function resolveInternal(
       inputName: mapping.input_name,
       inputLabel: mapping.input_label ?? "",
       rootParam: param,
-      sensitive: param.sensitive || !!mapping.input_sensitive,
+      sensitive: param.sensitive,
       required: param.required,
     };
   }

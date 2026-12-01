@@ -99,8 +99,7 @@ export interface ToolReferenceFlow {
   flow_id: string;
   flow_name: string;
   flow_enabled: boolean;
-  stage_name: string;
-  step_name: string;
+  node_name: string;
 }
 
 export interface ToolReferenceSchedule {

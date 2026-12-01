@@ -95,9 +95,7 @@ func (s *Service) List(ctx context.Context, f Filter) ([]Record, int64, error) {
 		f.PageSize = 100
 	}
 
-	// Audit is for human operations. Legacy scheduler-generated records are
-	// retained in storage but excluded from the UI/API list.
-	where := []string{"NOT (action IN ('schedule.run', 'schedule.skip', 'schedule.error') AND (user_id IS NULL OR user_id = ''))"}
+	where := []string{"1=1"}
 	args := []any{}
 	if f.ActorID != "" {
 		where = append(where, "user_id = ?")
@@ -124,9 +122,8 @@ func (s *Service) List(ctx context.Context, f Filter) ([]Record, int64, error) {
 
 	args = append(args, f.PageSize, (f.Page-1)*f.PageSize)
 	rows := []Record{}
-	// Older records (especially host connectivity tests) stored only the
-	// resource ID. Fall back to the current resource name when the snapshot is
-	// empty so the audit page does not show opaque IDs.
+	// Some actions only carry a resource ID. Fall back to the current resource
+	// name so the audit page never shows opaque IDs.
 	err := s.db.SelectContext(ctx, &rows, `SELECT a.id, a.ts, a.user_id, a.username_snapshot, a.action, a.resource_type,
 		a.resource_id,
 		COALESCE(NULLIF(a.resource_name, ''), CASE a.resource_type

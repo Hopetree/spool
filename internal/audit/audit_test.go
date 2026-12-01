@@ -85,7 +85,7 @@ func TestListPagination(t *testing.T) {
 	}
 }
 
-func TestListHidesAutomatedScheduleRuns(t *testing.T) {
+func TestListIncludesAllAuditRecords(t *testing.T) {
 	svc, _ := newTestAudit(t)
 	ctx := context.Background()
 	entries := []Entry{
@@ -104,13 +104,8 @@ func TestListHidesAutomatedScheduleRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if total != 2 || len(recs) != 2 {
+	if total != 5 || len(recs) != 5 {
 		t.Fatalf("total=%d len=%d recs=%+v", total, len(recs), recs)
-	}
-	for _, rec := range recs {
-		if rec.Action != "schedule.trigger" && rec.Action != "schedule.create" {
-			t.Fatalf("unexpected automated record: %+v", rec)
-		}
 	}
 }
 

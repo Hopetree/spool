@@ -181,7 +181,6 @@ func (s *Service) Get(ctx context.Context, id string) (*Detail, error) {
 			ID: e.ID, From: e.FromKey, To: e.ToKey, Condition: e.Condition, Value: e.ConditionValue,
 		})
 	}
-	normalizeLegacyNodeMappings(&detail)
 	return &detail, nil
 }
 
@@ -206,7 +205,7 @@ func (s *Service) loadNodeTools(ctx context.Context, nodes []NodeInput) (map[str
 	return out, nil
 }
 
-func validateAndDeriveParams(in *Input, toolsByNode map[string]*tool.Detail) error {
+func validateAndDeriveParams(in *Input, toolsByNode map[string]*tool.Detail) ([]tool.Param, error) {
 	for _, node := range in.Nodes {
 		if node.Type != NodeTool {
 			continue
@@ -219,20 +218,15 @@ func validateAndDeriveParams(in *Input, toolsByNode map[string]*tool.Detail) err
 		}
 		for key := range node.Mapping {
 			if !declared[key] {
-				return invalid(fmt.Sprintf("节点 %q 映射了工具未声明的参数 %q", node.Name, key))
+				return nil, invalid(fmt.Sprintf("节点 %q 映射了工具未声明的参数 %q", node.Name, key))
 			}
 		}
 	}
 	resolver, err := newParamResolver(in.Nodes, in.Edges, toolsByNode)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	inputs, err := deriveInputs(resolver, true)
-	if err != nil {
-		return err
-	}
-	in.Params = inputs
-	return nil
+	return deriveInputs(resolver)
 }
 
 func marshalParams(params []tool.Param) string {
@@ -254,8 +248,8 @@ func (s *Service) insertGraph(ctx context.Context, tx *sqlx.Tx, flowID string, i
 			dbID = "start-" + flowID
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO flow_nodes
-			(id, flow_id, node_key, type, name, tool_id, mapping_json, timeout_sec, retry_count, retry_delay_sec, enabled, x, y)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+			(id, flow_id, node_key, type, name, tool_id, mapping_json, timeout_sec, retry_count, retry_delay_sec, x, y)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			dbID, flowID, node.ID, node.Type, node.Name, node.ToolID, string(mapping),
 			node.TimeoutSec, node.RetryCount, node.RetryDelaySec, node.X, node.Y)
 		if err != nil {
@@ -282,7 +276,6 @@ func uniqueNameError(err error) error {
 
 // Create inserts a flow graph.
 func (s *Service) Create(ctx context.Context, in Input, actorID string) (*Detail, error) {
-	normalizeLegacyInputMappings(in.Nodes, in.Params)
 	if err := validateInput(&in); err != nil {
 		return nil, err
 	}
@@ -290,7 +283,8 @@ func (s *Service) Create(ctx context.Context, in Input, actorID string) (*Detail
 	if err != nil {
 		return nil, err
 	}
-	if err := validateAndDeriveParams(&in, toolsByNode); err != nil {
+	derived, err := validateAndDeriveParams(&in, toolsByNode)
+	if err != nil {
 		return nil, err
 	}
 	id := store.NewULID()
@@ -301,9 +295,9 @@ func (s *Service) Create(ctx context.Context, in Input, actorID string) (*Detail
 	}
 	defer func() { _ = tx.Rollback() }()
 	_, err = tx.ExecContext(ctx, `INSERT INTO flows
-		(id, name, category, description, params_json, failure_policy, max_duration_sec, enabled, created_by, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, 'continue', ?, 1, ?, ?, ?)`,
-		id, in.Name, in.Category, in.Description, marshalParams(in.Params), in.MaxDurationSec, actorID, now, now)
+		(id, name, category, description, params_json, max_duration_sec, enabled, created_by, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+		id, in.Name, in.Category, in.Description, marshalParams(derived), in.MaxDurationSec, actorID, now, now)
 	if err != nil {
 		if ue := uniqueNameError(err); ue != nil {
 			return nil, ue
@@ -321,11 +315,9 @@ func (s *Service) Create(ctx context.Context, in Input, actorID string) (*Detail
 
 // Update replaces the whole graph.
 func (s *Service) Update(ctx context.Context, id string, in Input) (*Detail, error) {
-	existing, err := s.Get(ctx, id)
-	if err != nil {
+	if _, err := s.Get(ctx, id); err != nil {
 		return nil, err
 	}
-	normalizeLegacyInputMappings(in.Nodes, in.Params, existing.Params)
 	if err := validateInput(&in); err != nil {
 		return nil, err
 	}
@@ -333,7 +325,8 @@ func (s *Service) Update(ctx context.Context, id string, in Input) (*Detail, err
 	if err != nil {
 		return nil, err
 	}
-	if err := validateAndDeriveParams(&in, toolsByNode); err != nil {
+	derived, err := validateAndDeriveParams(&in, toolsByNode)
+	if err != nil {
 		return nil, err
 	}
 	tx, err := s.db.BeginTxx(ctx, nil)
@@ -343,7 +336,7 @@ func (s *Service) Update(ctx context.Context, id string, in Input) (*Detail, err
 	defer func() { _ = tx.Rollback() }()
 	_, err = tx.ExecContext(ctx, `UPDATE flows SET name = ?, category = ?, description = ?, params_json = ?,
 		max_duration_sec = ?, updated_at = ? WHERE id = ?`,
-		in.Name, in.Category, in.Description, marshalParams(in.Params), in.MaxDurationSec, s.nowMs(), id)
+		in.Name, in.Category, in.Description, marshalParams(derived), in.MaxDurationSec, s.nowMs(), id)
 	if err != nil {
 		if ue := uniqueNameError(err); ue != nil {
 			return nil, ue
@@ -396,7 +389,7 @@ func (s *Service) Copy(ctx context.Context, id, actorID string) (*Detail, error)
 		return nil, err
 	}
 	in := Input{
-		Name: src.Name + "-copy", Category: src.Category, Description: src.Description, Params: src.Params,
+		Name: src.Name + "-copy", Category: src.Category, Description: src.Description,
 		MaxDurationSec: src.MaxDurationSec,
 	}
 	for _, n := range src.Nodes {
@@ -465,17 +458,11 @@ func (s *Service) Compile(ctx context.Context, id string, values map[string]stri
 	if err != nil {
 		return nil, err
 	}
-	inputs, err := deriveInputs(resolver, false)
+	inputs, err := deriveInputs(resolver)
 	if err != nil {
 		return nil, err
 	}
-	filtered := make(map[string]string, len(inputs))
-	for _, p := range inputs {
-		if v, ok := values[p.Name]; ok {
-			filtered[p.Name] = v
-		}
-	}
-	flowValues, err := tool.ValidateValues(inputs, filtered)
+	flowValues, err := tool.ValidateValues(inputs, values)
 	if err != nil {
 		return nil, err
 	}

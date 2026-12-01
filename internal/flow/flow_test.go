@@ -40,18 +40,14 @@ func createTool(t *testing.T, tools *tool.Service, name string, params []tool.Pa
 func baseFlowInput(toolA, toolB string) Input {
 	return Input{
 		Name: "deploy", Description: "deploy flow", MaxDurationSec: 600,
-		Params: []tool.Param{
-			{Name: "ENV", Type: "string", Default: "prod"},
-			{Name: "SECRET", Type: "string", Sensitive: true},
-		},
 		Nodes: []NodeInput{
 			{ID: "start", Type: "start", Name: "开始"},
 			{
 				ID: "n1", Type: "tool", Name: "deploy", ToolID: toolA,
 				Mapping: map[string]Mapping{
 					"SPOOL_HOST": {Source: "literal", Value: `["h1","h2"]`},
-					"ENV":        {Source: "flow", Value: "ENV"},
-					"TOKEN":      {Source: "flow", Value: "SECRET"},
+					"ENV":        {Source: "input", InputName: "ENV", InputLabel: "环境"},
+					"TOKEN":      {Source: "input", InputName: "SECRET", InputLabel: "令牌"},
 				},
 				TimeoutSec: 60, RetryCount: 1, RetryDelaySec: 2, X: 260, Y: 40,
 			},
@@ -128,14 +124,16 @@ func TestValidation(t *testing.T) {
 	_ = tools.SetEnabled(ctx, disabled.ID, false)
 
 	cases := map[string]func(*Input){
-		"empty name":        func(in *Input) { in.Name = "" },
-		"no nodes":          func(in *Input) { in.Nodes = nil; in.Edges = nil },
-		"missing start":     func(in *Input) { in.Nodes = in.Nodes[1:]; in.Edges = in.Edges[1:] },
-		"two starts":        func(in *Input) { in.Nodes = append(in.Nodes, NodeInput{ID: "start2", Type: NodeStart}) },
-		"missing tool":      func(in *Input) { in.Nodes[1].ToolID = "nope" },
-		"disabled tool":     func(in *Input) { in.Nodes[1].ToolID = disabled.ID },
-		"unknown mapping":   func(in *Input) { in.Nodes[1].Mapping["NOPE"] = Mapping{Source: "literal", Value: "x"} },
-		"missing flow ref":  func(in *Input) { in.Nodes[1].Mapping["ENV"] = Mapping{Source: "flow", Value: "MISSING"} },
+		"empty name":      func(in *Input) { in.Name = "" },
+		"no nodes":        func(in *Input) { in.Nodes = nil; in.Edges = nil },
+		"missing start":   func(in *Input) { in.Nodes = in.Nodes[1:]; in.Edges = in.Edges[1:] },
+		"two starts":      func(in *Input) { in.Nodes = append(in.Nodes, NodeInput{ID: "start2", Type: NodeStart}) },
+		"missing tool":    func(in *Input) { in.Nodes[1].ToolID = "nope" },
+		"disabled tool":   func(in *Input) { in.Nodes[1].ToolID = disabled.ID },
+		"unknown mapping": func(in *Input) { in.Nodes[1].Mapping["NOPE"] = Mapping{Source: "literal", Value: "x"} },
+		"missing upstream": func(in *Input) {
+			in.Nodes[1].Mapping["ENV"] = Mapping{Source: "node", RefNodeID: "missing", RefParam: "ENV"}
+		},
 		"sensitive literal": func(in *Input) { in.Nodes[1].Mapping["TOKEN"] = Mapping{Source: "literal", Value: "x"} },
 		"required unmapped": func(in *Input) { delete(in.Nodes[1].Mapping, "REQ") },
 		"bad condition":     func(in *Input) { in.Edges[0].Condition = "sometimes" },

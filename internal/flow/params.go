@@ -90,7 +90,7 @@ func (r *paramResolver) resolve(nodeID, paramName string) (resolvedParam, error)
 		return resolvedParam{}, invalid(fmt.Sprintf("节点 %q 不存在参数 %q", node.Name, paramName))
 	}
 	m, has := node.Mapping[paramName]
-	if !has || m.Source == "" || m.Source == "default" {
+	if !has || m.Source == "" {
 		res := resolvedParam{
 			Kind: "default", Value: p.Default, Sensitive: p.Sensitive, Required: p.Required, RootParam: p,
 		}
@@ -127,7 +127,7 @@ func (r *paramResolver) resolve(nodeID, paramName string) (resolvedParam, error)
 		}
 		res = resolvedParam{
 			Kind: "input", InputName: name, InputLabel: strings.TrimSpace(m.InputLabel),
-			Sensitive: p.Sensitive || m.InputSensitive, Required: p.Required, RootParam: p,
+			Sensitive: p.Sensitive, Required: p.Required, RootParam: p,
 		}
 	case "node":
 		target, ok := r.nodes[m.RefNodeID]
@@ -214,9 +214,9 @@ func optionsCover(current, target []string) bool {
 }
 
 // deriveInputs walks every node parameter, resolves references and returns the
-// execution inputs derived from source=input bindings. When enforceUnique is
-// set, every source=input binding must use a distinct input name and label.
-func deriveInputs(r *paramResolver, enforceUnique bool) ([]tool.Param, error) {
+// execution inputs derived from source=input bindings. Every source=input
+// binding must use a distinct input name and label.
+func deriveInputs(r *paramResolver) ([]tool.Param, error) {
 	type inputAccumulator struct {
 		name         string
 		params       []tool.Param
@@ -244,15 +244,13 @@ func deriveInputs(r *paramResolver, enforceUnique bool) ([]tool.Param, error) {
 			if mapping, ok := r.nodes[nodeID].Mapping[p.Name]; ok && mapping.Source == "input" {
 				label := firstNonEmpty(res.InputLabel, res.RootParam.Label, res.InputName)
 				owner := fmt.Sprintf("节点 %q 的参数 %q", r.nodes[nodeID].Name, p.Name)
-				if enforceUnique {
-					if prev, exists := declaredNames[res.InputName]; exists {
-						return nil, invalid(fmt.Sprintf(
-							"流程输入名 %q 重复：%s 与 %s 冲突", res.InputName, prev, owner))
-					}
-					if prev, exists := declaredLabels[label]; exists {
-						return nil, invalid(fmt.Sprintf(
-							"流程输入显示标题 %q 重复：%s 与 %s 冲突", label, prev, owner))
-					}
+				if prev, exists := declaredNames[res.InputName]; exists {
+					return nil, invalid(fmt.Sprintf(
+						"流程输入名 %q 重复：%s 与 %s 冲突", res.InputName, prev, owner))
+				}
+				if prev, exists := declaredLabels[label]; exists {
+					return nil, invalid(fmt.Sprintf(
+						"流程输入显示标题 %q 重复：%s 与 %s 冲突", label, prev, owner))
 				}
 				if _, exists := declaredNames[res.InputName]; !exists {
 					declaredNames[res.InputName] = owner
@@ -411,76 +409,6 @@ func buildAncestors(nodes []NodeInput, edges []EdgeInput) map[string]map[string]
 		out[node.ID] = visited
 	}
 	return out
-}
-
-// normalizeLegacyInputMappings converts old flow-parameter mappings to input
-// bindings. Parameter definition lists are checked in order; the first
-// definition for a name wins.
-func normalizeLegacyInputMappings(nodes []NodeInput, paramLists ...[]tool.Param) {
-	byName := map[string]tool.Param{}
-	for _, list := range paramLists {
-		for _, p := range list {
-			if _, exists := byName[p.Name]; !exists {
-				byName[p.Name] = p
-			}
-		}
-	}
-	for i := range nodes {
-		for key, m := range nodes[i].Mapping {
-			if m.Source != "flow" {
-				continue
-			}
-			label := ""
-			sensitive := false
-			if p, ok := byName[m.Value]; ok {
-				label = p.Label
-				sensitive = p.Sensitive
-			}
-			nodes[i].Mapping[key] = Mapping{
-				Source: "input", InputName: m.Value, InputLabel: label, InputSensitive: sensitive,
-			}
-		}
-	}
-}
-
-// normalizeLegacyNodeMappings converts old flow mappings in a detail response
-// and filters stored flow parameters down to inputs that are still referenced.
-func normalizeLegacyNodeMappings(detail *Detail) {
-	byName := map[string]tool.Param{}
-	for _, p := range detail.Params {
-		byName[p.Name] = p
-	}
-	used := map[string]bool{}
-	for i := range detail.Nodes {
-		node := &detail.Nodes[i]
-		for key, m := range node.Mapping {
-			switch m.Source {
-			case "flow":
-				label := ""
-				sensitive := false
-				if p, ok := byName[m.Value]; ok {
-					label = p.Label
-					sensitive = p.Sensitive
-				}
-				node.Mapping[key] = Mapping{
-					Source: "input", InputName: m.Value, InputLabel: label, InputSensitive: sensitive,
-				}
-				used[m.Value] = true
-			case "input":
-				used[m.InputName] = true
-			}
-		}
-	}
-	filtered := make([]tool.Param, 0, len(used))
-	for _, p := range detail.Params {
-		if used[p.Name] {
-			// Flow parameters are execution inputs now. They never auto-fill
-			// the tool default, including flows saved before this rule.
-			p.Default = ""
-			filtered = append(filtered, p)
-		}
-	}
-	detail.Params = filtered
 }
 
 func nodeInputsFromDetail(nodes []Node) []NodeInput {

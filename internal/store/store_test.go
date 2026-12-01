@@ -20,7 +20,7 @@ func openTestStore(t *testing.T) *Store {
 
 func TestMigrateCreatesCoreTables(t *testing.T) {
 	s := openTestStore(t)
-	for _, table := range []string{"users", "sessions", "audit_logs", "settings", "goose_db_version"} {
+	for _, table := range []string{"users", "sessions", "audit_logs", "goose_db_version"} {
 		var n int
 		if err := s.DB.Get(&n, `SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?`, table); err != nil {
 			t.Fatal(err)

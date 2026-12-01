@@ -72,7 +72,7 @@ func TestParameterSourcesAndReferences(t *testing.T) {
 	}
 
 	res, err := svc.Compile(ctx, created.ID, map[string]string{
-		"pkg_path": "/opt/pkg.tar.gz", "mode": "safe", "STALE": "ignored",
+		"pkg_path": "/opt/pkg.tar.gz", "mode": "safe",
 	})
 	if err != nil {
 		t.Fatalf("compile: %v", err)
@@ -249,16 +249,11 @@ func TestDuplicateInputNamesAndLabelsRejected(t *testing.T) {
 	}
 }
 
-func TestLegacyFlowMappingConversionAndFiltering(t *testing.T) {
-	svc, tools, st := newFlowFixture(t)
-	ctx := context.Background()
-	a := createTool(t, tools, "legacy", []tool.Param{{Name: "ENV", Type: "string", Default: "prod"}})
+func TestRejectsObsoleteFlowMappingSource(t *testing.T) {
+	svc, tools, _ := newFlowFixture(t)
+	a := createTool(t, tools, "a", []tool.Param{{Name: "ENV", Type: "string"}})
 	in := Input{
-		Name: "legacy", MaxDurationSec: 600,
-		Params: []tool.Param{
-			{Name: "ENV", Type: "string", Default: "prod", Label: "环境"},
-			{Name: "UNUSED", Type: "string"},
-		},
+		Name: "obsolete-mapping", MaxDurationSec: 600,
 		Nodes: []NodeInput{
 			{ID: "start", Type: NodeStart, Name: "开始"},
 			{ID: "a", Type: NodeTool, Name: "A", ToolID: a.ID, Mapping: map[string]Mapping{
@@ -267,125 +262,33 @@ func TestLegacyFlowMappingConversionAndFiltering(t *testing.T) {
 		},
 		Edges: []EdgeInput{{From: "start", To: "a", Condition: CondAlways}},
 	}
-	created, err := svc.Create(ctx, in, "admin")
-	if err != nil {
-		t.Fatalf("create legacy: %v", err)
-	}
-	if len(created.Params) != 1 || created.Params[0].Name != "ENV" || created.Params[0].Default != "" {
-		t.Fatalf("params = %+v", created.Params)
-	}
-	// Old flows may still carry stored defaults; responses must not expose them.
-	if _, err := st.DB.Exec(`UPDATE flows SET params_json = ? WHERE id = ?`,
-		`[{"name":"ENV","label":"环境","type":"string","required":false,"default":"prod","options":[]}]`, created.ID); err != nil {
-		t.Fatal(err)
-	}
-	loaded, err := svc.Get(ctx, created.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(loaded.Params) != 1 || loaded.Params[0].Default != "" {
-		t.Fatalf("stored default exposed: %+v", loaded.Params)
-	}
-	m := created.Nodes[1].Mapping["ENV"]
-	if m.Source != "input" || m.InputName != "ENV" || m.InputLabel != "环境" {
-		t.Fatalf("mapping = %+v", m)
-	}
-	res, err := svc.Compile(ctx, created.ID, map[string]string{"ENV": "prod", "UNUSED": "ignored"})
-	if err != nil {
-		t.Fatalf("compile legacy: %v", err)
-	}
-	if res.Plan.Graph.Nodes[1].Params["ENV"] != "prod" {
-		t.Fatalf("node params = %+v", res.Plan.Graph.Nodes[1].Params)
-	}
-
-	// Updating without the old mapping drops the unused input.
-	in2 := Input{
-		Name: "legacy", MaxDurationSec: 600,
-		Nodes: []NodeInput{
-			{ID: "start", Type: NodeStart, Name: "开始"},
-			{ID: "a", Type: NodeTool, Name: "A", ToolID: a.ID},
-		},
-		Edges: []EdgeInput{{From: "start", To: "a", Condition: CondAlways}},
-	}
-	updated, err := svc.Update(ctx, created.ID, in2)
-	if err != nil {
-		t.Fatalf("update: %v", err)
-	}
-	if len(updated.Params) != 0 {
-		t.Fatalf("params after cleanup = %+v", updated.Params)
-	}
-	if _, err := svc.Compile(ctx, created.ID, map[string]string{"ENV": "stale", "UNUSED": "stale"}); err != nil {
-		t.Fatalf("compile after cleanup: %v", err)
+	if _, err := svc.Create(context.Background(), in, "admin"); err == nil {
+		t.Fatal("expected obsolete flow mapping source to be rejected")
+	} else if !strings.Contains(err.Error(), "来源必须是") {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }
 
-func TestLegacySensitiveFlowParameterKeepsSensitivity(t *testing.T) {
+func TestCompileRejectsUndeclaredValues(t *testing.T) {
 	svc, tools, _ := newFlowFixture(t)
 	ctx := context.Background()
-	a := createTool(t, tools, "legacy-sensitive", []tool.Param{{Name: "TOKEN", Type: "string"}})
+	a := createTool(t, tools, "a", []tool.Param{{Name: "ENV", Type: "string"}})
 	in := Input{
-		Name: "legacy-sensitive", MaxDurationSec: 600,
-		Params: []tool.Param{{Name: "SECRET", Type: "string", Sensitive: true, Label: "令牌"}},
+		Name: "strict-inputs", MaxDurationSec: 600,
 		Nodes: []NodeInput{
 			{ID: "start", Type: NodeStart, Name: "开始"},
 			{ID: "a", Type: NodeTool, Name: "A", ToolID: a.ID, Mapping: map[string]Mapping{
-				"TOKEN": {Source: "flow", Value: "SECRET"},
+				"ENV": {Source: "input", InputName: "ENV", InputLabel: "环境"},
 			}},
 		},
 		Edges: []EdgeInput{{From: "start", To: "a", Condition: CondAlways}},
 	}
 	created, err := svc.Create(ctx, in, "admin")
 	if err != nil {
-		t.Fatalf("create: %v", err)
-	}
-	if len(created.Params) != 1 || !created.Params[0].Sensitive || created.Params[0].Label != "令牌" {
-		t.Fatalf("params = %+v", created.Params)
-	}
-	res, err := svc.Compile(ctx, created.ID, map[string]string{"SECRET": "s3cr3t"})
-	if err != nil {
-		t.Fatalf("compile: %v", err)
-	}
-	if res.Sensitive["SECRET"] != "s3cr3t" {
-		t.Fatalf("sensitive = %+v", res.Sensitive)
-	}
-	node := res.Plan.Graph.Nodes[1]
-	key := node.SensitiveParams["TOKEN"]
-	if key == "" || res.Sensitive[key] != "s3cr3t" {
-		t.Fatalf("node sensitive params = %+v", node.SensitiveParams)
-	}
-}
-
-func TestCompileToleratesLegacySharedInputNames(t *testing.T) {
-	svc, tools, _ := newFlowFixture(t)
-	_ = svc
-	a := createTool(t, tools, "a", []tool.Param{{Name: "x", Type: "string"}})
-	b := createTool(t, tools, "b", []tool.Param{{Name: "y", Type: "string"}})
-	nodes := []NodeInput{
-		{ID: "start", Type: NodeStart, Name: "开始"},
-		{ID: "a", Type: NodeTool, Name: "A", ToolID: a.ID, Mapping: map[string]Mapping{
-			"x": {Source: "input", InputName: "shared", InputLabel: "共享值"},
-		}},
-		{ID: "b", Type: NodeTool, Name: "B", ToolID: b.ID, Mapping: map[string]Mapping{
-			"y": {Source: "input", InputName: "shared", InputLabel: "共享值"},
-		}},
-	}
-	edges := []EdgeInput{
-		{From: "start", To: "a", Condition: CondAlways},
-		{From: "a", To: "b", Condition: CondAlways},
-	}
-	resolver, err := newParamResolver(nodes, edges, map[string]*tool.Detail{"a": a, "b": b})
-	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := deriveInputs(resolver, true); err == nil {
-		t.Fatal("expected save-time uniqueness check to fail")
-	}
-	inputs, err := deriveInputs(resolver, false)
-	if err != nil {
-		t.Fatalf("compile-time derivation: %v", err)
-	}
-	if len(inputs) != 1 || inputs[0].Name != "shared" {
-		t.Fatalf("inputs = %+v", inputs)
+	if _, err := svc.Compile(ctx, created.ID, map[string]string{"ENV": "prod", "STALE": "x"}); err == nil {
+		t.Fatal("expected undeclared value to be rejected")
 	}
 }
 

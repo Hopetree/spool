@@ -102,24 +102,10 @@ func executionToolVersion(planJSON, kind string) int {
 		return 0
 	}
 	var plan exec.Plan
-	if err := json.Unmarshal([]byte(planJSON), &plan); err != nil {
+	if err := json.Unmarshal([]byte(planJSON), &plan); err != nil || plan.Step == nil {
 		return 0
 	}
-	for _, stage := range plan.Stages {
-		for _, step := range stage.Steps {
-			if step.ToolVersionNo > 0 {
-				return step.ToolVersionNo
-			}
-		}
-	}
-	if plan.Graph != nil {
-		for _, node := range plan.Graph.Nodes {
-			if node.Type == "tool" && node.ToolVersionNo > 0 {
-				return node.ToolVersionNo
-			}
-		}
-	}
-	return 0
+	return plan.Step.ToolVersionNo
 }
 
 func splitSensitive(params []tool.Param, values map[string]string) (plain, sensitive map[string]string) {
@@ -225,13 +211,7 @@ func listExecutionsHandler(d Deps) gin.HandlerFunc {
 		pageArgs = append(pageArgs, pageSize, (page-1)*pageSize)
 		rows := []exec.Execution{}
 		if err := d.Store.DB.SelectContext(c.Request.Context(), &rows,
-			`SELECT e.*, COALESCE(u.username, NULLIF(u.display_name, ''),
-				(SELECT a.username_snapshot FROM audit_logs a WHERE a.resource_id = e.id
-				 AND a.action IN ('execution.start', 'execution.rerun') AND a.username_snapshot <> ''
-				 ORDER BY a.ts DESC LIMIT 1),
-				(SELECT a.username_snapshot FROM audit_logs a WHERE a.action = 'schedule.trigger'
-				 AND a.summary_json LIKE '%"execution_id":"' || e.id || '"%' AND a.username_snapshot <> ''
-				 ORDER BY a.ts DESC LIMIT 1), e.created_by) AS created_by_name
+			`SELECT e.*, COALESCE(NULLIF(u.username, ''), NULLIF(u.display_name, ''), e.created_by) AS created_by_name
 			FROM executions e LEFT JOIN users u ON u.id = e.created_by
 			WHERE `+cond+` ORDER BY e.created_at DESC LIMIT ? OFFSET ?`, pageArgs...); err != nil {
 			fail(c, http.StatusInternalServerError, "internal_error", "查询失败", nil)
@@ -273,14 +253,6 @@ func getExecutionHandler(d Deps) gin.HandlerFunc {
 			delete(params, "command")
 		}
 		toolVersionNo := executionToolVersion(ex.PlanJSON, ex.Kind)
-		if toolVersionNo == 0 && ex.Kind == "tool" {
-			for _, step := range steps {
-				if step.ToolVersionNo > 0 {
-					toolVersionNo = step.ToolVersionNo
-					break
-				}
-			}
-		}
 		ok(c, executionDTO{
 			Execution: *ex, Params: params, Command: command, ToolVersionNo: toolVersionNo,
 			HostRuns: hostRuns, StepRuns: steps, Graph: executionGraphOf(ex.PlanJSON),

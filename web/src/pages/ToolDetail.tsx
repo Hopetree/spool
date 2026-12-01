@@ -207,7 +207,7 @@ export default function ToolDetail() {
     <Space direction="vertical" size={16} style={{ width: "100%" }}>
       <Card title="流程引用" loading={refsLoading}>
         <Table<ToolReferenceFlow>
-          rowKey={(r) => `${r.flow_id}-${r.stage_name}-${r.step_name}`}
+          rowKey={(r) => `${r.flow_id}-${r.node_name}`}
           dataSource={refs?.flows ?? []}
           pagination={false}
           size="small"
@@ -222,8 +222,7 @@ export default function ToolDetail() {
                 </Space>
               ),
             },
-            { title: "阶段", dataIndex: "stage_name" },
-            { title: "步骤", dataIndex: "step_name" },
+            { title: "节点", dataIndex: "node_name" },
           ]}
         />
       </Card>

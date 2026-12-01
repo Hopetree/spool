@@ -1,16 +1,15 @@
 package exec
 
 // Plan is the immutable execution snapshot compiled at submit time.
+//
+// A flow plan carries a Graph. Tool and ad-hoc plans carry a single Step that
+// runs once on every selected host.
 type Plan struct {
 	Kind           string     `json:"kind"`
 	Name           string     `json:"name"`
-	FailurePolicy  string     `json:"failure_policy,omitempty"` // abort | continue
 	MaxDurationSec int        `json:"max_duration_sec,omitempty"`
-	Stages         []Stage    `json:"stages,omitempty"`
 	Graph          *GraphPlan `json:"graph,omitempty"`
-	// PerHostGraph preserves the legacy behavior for flows whose nodes do not
-	// select hosts: every selected host runs the whole graph independently.
-	PerHostGraph bool `json:"per_host_graph,omitempty"`
+	Step           *Step      `json:"step,omitempty"`
 }
 
 // GraphPlan is a DAG execution plan: nodes run at most once per host, edges
@@ -29,7 +28,7 @@ type GraphNode struct {
 	ToolName        string            `json:"tool_name,omitempty"`
 	ToolVersionID   string            `json:"tool_version_id,omitempty"`
 	ToolVersionNo   int               `json:"tool_version_no,omitempty"`
-	HostIDs         []string          `json:"host_ids,omitempty"`
+	HostIDs         []string          `json:"host_ids"`
 	ContentHash     string            `json:"content_hash,omitempty"`
 	ToolType        string            `json:"tool_type,omitempty"`
 	Interpreter     string            `json:"interpreter,omitempty"`
@@ -53,17 +52,8 @@ type GraphEdge struct {
 	Value     string `json:"value,omitempty"`
 }
 
-// Stage groups steps that run in parallel.
-type Stage struct {
-	Index     int    `json:"index"`
-	Name      string `json:"name"`
-	AlwaysRun bool   `json:"always_run"`
-	Steps     []Step `json:"steps"`
-}
-
 // Step is one script execution on one host.
 type Step struct {
-	Index         int               `json:"index"`
 	Name          string            `json:"name"`
 	ToolID        string            `json:"tool_id,omitempty"`
 	ToolVersionID string            `json:"tool_version_id,omitempty"`
@@ -82,30 +72,25 @@ type Step struct {
 	SensitiveParams map[string]string `json:"sensitive_params,omitempty"`
 }
 
-// BuildToolPlan turns one tool version into a single-stage plan.
+// BuildToolPlan turns one tool version into a single-step plan.
 func BuildToolPlan(name string, v ToolVersionSnapshot, params, sensitiveParams map[string]string) Plan {
 	return Plan{
 		Kind: "tool",
 		Name: name,
-		Stages: []Stage{{
-			Index: 1,
-			Name:  "执行",
-			Steps: []Step{{
-				Index:           1,
-				Name:            name,
-				ToolID:          v.ToolID,
-				ToolVersionID:   v.VersionID,
-				ToolVersionNo:   v.VersionNo,
-				ContentHash:     v.ContentHash,
-				Type:            v.Type,
-				Interpreter:     v.Interpreter,
-				Content:         v.Content,
-				Sudo:            v.Sudo,
-				TimeoutSec:      v.TimeoutSec,
-				Params:          params,
-				SensitiveParams: sensitiveParams,
-			}},
-		}},
+		Step: &Step{
+			Name:            name,
+			ToolID:          v.ToolID,
+			ToolVersionID:   v.VersionID,
+			ToolVersionNo:   v.VersionNo,
+			ContentHash:     v.ContentHash,
+			Type:            v.Type,
+			Interpreter:     v.Interpreter,
+			Content:         v.Content,
+			Sudo:            v.Sudo,
+			TimeoutSec:      v.TimeoutSec,
+			Params:          params,
+			SensitiveParams: sensitiveParams,
+		},
 	}
 }
 
@@ -116,10 +101,10 @@ func BuildAdhocPlan(command string, timeoutSec int, sudo bool) Plan {
 	}
 	return Plan{
 		Kind: "adhoc", Name: "临时命令",
-		Stages: []Stage{{Index: 1, Name: "执行", Steps: []Step{{
-			Index: 1, Name: "临时命令", Type: "shell", Interpreter: "/bin/bash",
+		Step: &Step{
+			Name: "临时命令", Type: "shell", Interpreter: "/bin/bash",
 			Content: command, TimeoutSec: timeoutSec, Sudo: sudo,
-		}}}},
+		},
 	}
 }
 

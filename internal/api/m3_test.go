@@ -10,10 +10,6 @@ import (
 func flowBody(name, toolA, toolB string) map[string]any {
 	return map[string]any{
 		"name": name, "category": "运维/巡检", "description": "flow",
-		"params": []map[string]any{
-			{"name": "ENV", "type": "string", "default": "prod"},
-			{"name": "SECRET", "type": "string", "sensitive": true},
-		},
 		"max_duration_sec": 600,
 		"nodes": []map[string]any{
 			{"id": "start", "type": "start", "name": "开始", "x": 0, "y": 0},
@@ -21,8 +17,8 @@ func flowBody(name, toolA, toolB string) map[string]any {
 				"id": "step1", "type": "tool", "name": "step1", "tool_id": toolA,
 				"timeout_sec": 10, "x": 260, "y": 0,
 				"mapping": map[string]any{
-					"ENV":   map[string]string{"source": "flow", "value": "ENV"},
-					"TOKEN": map[string]string{"source": "flow", "value": "SECRET"},
+					"ENV":   map[string]string{"source": "input", "input_name": "ENV", "input_label": "环境"},
+					"TOKEN": map[string]string{"source": "input", "input_name": "SECRET", "input_label": "令牌"},
 				},
 			},
 			{"id": "cleanup", "type": "tool", "name": "cleanup", "tool_id": toolB, "x": 520, "y": 0},

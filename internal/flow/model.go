@@ -41,13 +41,12 @@ var (
 
 // Mapping describes where a node parameter value comes from.
 type Mapping struct {
-	Source         string `json:"source"`                    // literal | input | node
-	Value          string `json:"value,omitempty"`           // literal value
-	InputName      string `json:"input_name,omitempty"`      // execution input name
-	InputLabel     string `json:"input_label,omitempty"`     // execution input display label
-	InputSensitive bool   `json:"input_sensitive,omitempty"` // legacy flow parameter sensitivity
-	RefNodeID      string `json:"ref_node_id,omitempty"`     // referenced upstream node
-	RefParam       string `json:"ref_param,omitempty"`       // referenced parameter name
+	Source     string `json:"source"`                // literal | input | node
+	Value      string `json:"value,omitempty"`       // literal value
+	InputName  string `json:"input_name,omitempty"`  // execution input name
+	InputLabel string `json:"input_label,omitempty"` // execution input display label
+	RefNodeID  string `json:"ref_node_id,omitempty"` // referenced upstream node
+	RefParam   string `json:"ref_param,omitempty"`   // referenced parameter name
 }
 
 // Node is a start marker or a tool invocation in the flow graph.
@@ -124,7 +123,6 @@ type Input struct {
 	Name           string
 	Category       string
 	Description    string
-	Params         []tool.Param
 	MaxDurationSec int
 	Nodes          []NodeInput
 	Edges          []EdgeInput
@@ -164,9 +162,6 @@ func validateInput(in *Input) error {
 		return invalid(err.Error())
 	}
 	in.Category = category
-	if in.Params == nil {
-		in.Params = []tool.Param{}
-	}
 	if in.MaxDurationSec == 0 {
 		in.MaxDurationSec = 3600
 	}

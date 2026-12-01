@@ -71,8 +71,6 @@ type StepRun struct {
 	ID            string `db:"id" json:"id"`
 	HostRunID     string `db:"host_run_id" json:"host_run_id"`
 	NodeID        string `db:"node_id" json:"node_id"`
-	StageIdx      int    `db:"stage_idx" json:"stage_idx"`
-	StepIdx       int    `db:"step_idx" json:"step_idx"`
 	Name          string `db:"name_snapshot" json:"name"`
 	ToolID        string `db:"tool_id" json:"tool_id"`
 	ToolVersionID string `db:"tool_version_id" json:"tool_version_id"`
@@ -240,13 +238,8 @@ func (e *Engine) nowMs() int64 { return time.Now().UnixMilli() }
 // GetExecution loads one execution.
 func (e *Engine) GetExecution(ctx context.Context, id string) (*Execution, error) {
 	var ex Execution
-	err := e.db.GetContext(ctx, &ex, `SELECT e.*, COALESCE(u.username, NULLIF(u.display_name, ''),
-		(SELECT a.username_snapshot FROM audit_logs a WHERE a.resource_id = e.id
-		 AND a.action IN ('execution.start', 'execution.rerun') AND a.username_snapshot <> ''
-		 ORDER BY a.ts DESC LIMIT 1),
-		(SELECT a.username_snapshot FROM audit_logs a WHERE a.action = 'schedule.trigger'
-		 AND a.summary_json LIKE '%"execution_id":"' || e.id || '"%' AND a.username_snapshot <> ''
-		 ORDER BY a.ts DESC LIMIT 1), e.created_by) AS created_by_name
+	err := e.db.GetContext(ctx, &ex, `SELECT e.*,
+		COALESCE(NULLIF(u.username, ''), NULLIF(u.display_name, ''), e.created_by) AS created_by_name
 		FROM executions e LEFT JOIN users u ON u.id = e.created_by WHERE e.id = ?`, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -272,7 +265,7 @@ func (e *Engine) StepRuns(ctx context.Context, execID string) ([]StepRun, error)
 	out := []StepRun{}
 	err := e.db.SelectContext(ctx, &out, `SELECT s.* FROM step_runs s
 		JOIN host_runs h ON h.id = s.host_run_id WHERE h.execution_id = ?
-		ORDER BY h.host_name_snapshot, s.stage_idx, s.step_idx`, execID)
+		ORDER BY h.host_name_snapshot, s.rowid`, execID)
 	if err != nil {
 		return nil, fmt.Errorf("step runs: %w", err)
 	}
@@ -358,13 +351,12 @@ func uniqueIDs(ids []string) []string {
 	return out
 }
 
-// normalizeGraphHosts fills nodes without an explicit host list from the
-// execution-level fallback and returns the union of all node hosts.
-func normalizeGraphHosts(plan *Plan, fallback []string) ([]string, error) {
+// normalizeGraphHosts validates that every tool node has an explicit host list
+// and returns the union of all node hosts.
+func normalizeGraphHosts(plan *Plan) ([]string, error) {
 	if plan.Graph == nil {
-		return uniqueIDs(fallback), nil
+		return nil, nil
 	}
-	fallback = uniqueIDs(fallback)
 	all := []string{}
 	seen := map[string]bool{}
 	for i := range plan.Graph.Nodes {
@@ -374,9 +366,6 @@ func normalizeGraphHosts(plan *Plan, fallback []string) ([]string, error) {
 			continue
 		}
 		hosts := uniqueIDs(node.HostIDs)
-		if len(hosts) == 0 {
-			hosts = append([]string{}, fallback...)
-		}
 		if len(hosts) == 0 {
 			return nil, ErrNoHosts
 		}
@@ -396,24 +385,22 @@ func normalizeGraphHosts(plan *Plan, fallback []string) ([]string, error) {
 
 // Submit persists an execution and starts it asynchronously.
 func (e *Engine) Submit(ctx context.Context, req SubmitRequest) (*Execution, error) {
-	perHostGraph := false
+	var requested []string
 	if req.Plan.Graph != nil {
-		anyExplicit := false
-		for _, node := range req.Plan.Graph.Nodes {
-			if node.Type == "tool" && len(node.HostIDs) > 0 {
-				anyExplicit = true
-				break
-			}
+		var err error
+		requested, err = normalizeGraphHosts(&req.Plan)
+		if err != nil {
+			return nil, err
 		}
-		// With no node-level host selection, keep the legacy "run the whole
-		// graph on every selected host" semantics.
-		perHostGraph = !anyExplicit
+	} else {
+		if req.Plan.Step == nil {
+			return nil, errors.New("execution plan has no step")
+		}
+		requested = uniqueIDs(req.HostIDs)
+		if len(requested) == 0 {
+			return nil, ErrNoHosts
+		}
 	}
-	requested, err := normalizeGraphHosts(&req.Plan, req.HostIDs)
-	if err != nil {
-		return nil, err
-	}
-	req.Plan.PerHostGraph = perHostGraph
 	hosts := []hostRow{}
 	if len(requested) > 0 {
 		q, args, err := sqlx.In(`SELECT id, name, address, port, credential_id, fingerprint, fingerprint_type, enabled
@@ -529,22 +516,20 @@ func (e *Engine) Submit(ctx context.Context, req SubmitRequest) (*Execution, err
 		}
 	}
 	if req.Plan.Graph != nil {
-		order := 0
 		for _, node := range req.Plan.Graph.Nodes {
 			if node.Type != "tool" {
 				continue
 			}
-			order++
 			for _, hostID := range node.HostIDs {
 				hostRunID := hostRunIDs[hostID]
 				if hostRunID == "" {
 					return nil, fmt.Errorf("host %s not prepared", hostID)
 				}
 				_, err = tx.ExecContext(ctx, `INSERT INTO step_runs
-					(id, host_run_id, node_id, stage_idx, step_idx, name_snapshot, tool_id, tool_version_id, tool_version_no,
+					(id, host_run_id, node_id, name_snapshot, tool_id, tool_version_id, tool_version_no,
 					 content_hash, interpreter, sudo, status)
-					VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, 'queued')`,
-					store.NewULID(), hostRunID, node.ID, order, node.Name, node.ToolID, node.ToolVersionID,
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued')`,
+					store.NewULID(), hostRunID, node.ID, node.Name, node.ToolID, node.ToolVersionID,
 					node.ToolVersionNo, node.ContentHash, node.Interpreter, node.Sudo)
 				if err != nil {
 					return nil, fmt.Errorf("insert step run: %w", err)
@@ -552,20 +537,17 @@ func (e *Engine) Submit(ctx context.Context, req SubmitRequest) (*Execution, err
 			}
 		}
 	} else {
+		st := req.Plan.Step
 		for _, h := range ordered {
 			hostRunID := hostRunIDs[h.ID]
-			for _, stage := range req.Plan.Stages {
-				for _, st := range stage.Steps {
-					_, err = tx.ExecContext(ctx, `INSERT INTO step_runs
-						(id, host_run_id, node_id, stage_idx, step_idx, name_snapshot, tool_id, tool_version_id, tool_version_no,
-						 content_hash, interpreter, sudo, status)
-						VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued')`,
-						store.NewULID(), hostRunID, stage.Index, st.Index, st.Name, st.ToolID, st.ToolVersionID,
-						st.ToolVersionNo, st.ContentHash, st.Interpreter, st.Sudo)
-					if err != nil {
-						return nil, fmt.Errorf("insert step run: %w", err)
-					}
-				}
+			_, err = tx.ExecContext(ctx, `INSERT INTO step_runs
+				(id, host_run_id, node_id, name_snapshot, tool_id, tool_version_id, tool_version_no,
+				 content_hash, interpreter, sudo, status)
+				VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, 'queued')`,
+				store.NewULID(), hostRunID, st.Name, st.ToolID, st.ToolVersionID,
+				st.ToolVersionNo, st.ContentHash, st.Interpreter, st.Sudo)
+			if err != nil {
+				return nil, fmt.Errorf("insert step run: %w", err)
 			}
 		}
 	}
@@ -659,7 +641,7 @@ func (e *Engine) runExecution(execID string) {
 		return
 	}
 	steps, _ := e.StepRuns(ctx, execID)
-	if plan.Graph != nil && !plan.PerHostGraph {
+	if plan.Graph != nil {
 		e.runGraphExecution(ctx, log, *ex, plan, sensitive, hostRuns, steps)
 	} else {
 		byHost := map[string][]*StepRun{}
@@ -729,20 +711,6 @@ func (e *Engine) runExecution(execID string) {
 	}
 }
 
-func findPlanStep(plan Plan, stageIdx, stepIdx int) (Step, bool) {
-	for _, st := range plan.Stages {
-		if st.Index != stageIdx {
-			continue
-		}
-		for _, step := range st.Steps {
-			if step.Index == stepIdx {
-				return step, true
-			}
-		}
-	}
-	return Step{}, false
-}
-
 func (e *Engine) runHost(ctx context.Context, log *EventLog, ex Execution, hr HostRun, steps []*StepRun, plan Plan, sensitive map[string]string) {
 	select {
 	case e.hostSem <- struct{}{}:
@@ -804,76 +772,25 @@ func (e *Engine) runHost(ctx context.Context, log *EventLog, ex Execution, hr Ho
 	}
 	log.Emit(Event{Type: "state", Entity: "host_run", Status: "running", HostRunID: hr.ID})
 
-	if plan.Graph != nil {
-		e.runHostGraph(hostCtx, log, ex, hr, plan, steps, sensitive, target.cap, runner)
+	if plan.Step == nil || len(steps) == 0 {
+		msg := "执行计划缺少步骤定义"
+		e.failQueuedSteps(log, steps, "internal_error", msg)
+		e.finishHost(log, hr.ID, "failed", "internal_error", msg)
+		return
+	}
+	if hostCtx.Err() != nil {
+		cs := e.cancelStatus()
+		e.skipQueuedSteps(log, steps, cs, "执行已取消")
+		e.finishHost(log, hr.ID, cs, cs, "执行已取消")
 		return
 	}
 
-	failedEarlier := false
-	statuses := make([]string, 0, len(steps))
-	var flowTimedOut bool
-	for stageIdx, stageCfg := range plan.Stages {
-		if hostCtx.Err() != nil {
-			flowTimedOut = errors.Is(hostCtx.Err(), context.DeadlineExceeded)
-			for _, rest := range plan.Stages[stageIdx:] {
-				for _, sr := range steps {
-					if sr.StageIdx == rest.Index && sr.Status == "queued" {
-						e.finishStep(log, sr, "skipped", "skipped", nil, "流程超时或已取消，未执行", 0, 0, false, 0)
-						statuses = append(statuses, "skipped")
-					}
-				}
-			}
-			break
-		}
-		stageSteps := make([]*StepRun, 0)
-		for _, sr := range steps {
-			if sr.StageIdx == stageCfg.Index {
-				stageSteps = append(stageSteps, sr)
-			}
-		}
-		if failedEarlier && plan.FailurePolicy != "continue" && !stageCfg.AlwaysRun {
-			for _, sr := range stageSteps {
-				e.finishStep(log, sr, "skipped", "", nil, "前序阶段失败，已跳过", 0, 0, false, 0)
-				statuses = append(statuses, "skipped")
-			}
-			continue
-		}
-		var wg sync.WaitGroup
-		for _, sr := range stageSteps {
-			st, ok := findPlanStep(plan, sr.StageIdx, sr.StepIdx)
-			if !ok {
-				e.finishStep(log, sr, "failed", "internal_error", nil, "计划缺少步骤定义", 0, 0, false, 0)
-				statuses = append(statuses, "failed")
-				failedEarlier = true
-				continue
-			}
-			wg.Add(1)
-			go func(sr *StepRun, st Step) {
-				defer wg.Done()
-				e.runStep(hostCtx, log, ex, hr, sr, st, sensitive, target.cap, runner)
-			}(sr, st)
-		}
-		wg.Wait()
-		for _, sr := range stageSteps {
-			statuses = append(statuses, sr.Status)
-			if sr.Status == "failed" || sr.Status == "interrupted" {
-				failedEarlier = true
-			}
-		}
-	}
-
-	status := DeriveHostRunStatus(statuses)
+	sr := steps[0]
+	e.runStep(hostCtx, log, ex, hr, sr, *plan.Step, sensitive, target.cap, runner)
+	status := DeriveHostRunStatus([]string{sr.Status})
 	reason, msg := "", ""
-	for _, sr := range steps {
-		if sr.Status == "failed" || sr.Status == "cancelled" {
-			reason, msg = sr.FailureReason, sr.ErrorMessage
-			break
-		}
-	}
-	if flowTimedOut {
-		status = "failed"
-		reason = "flow_timeout"
-		msg = "流程执行超时"
+	if sr.Status == "failed" || sr.Status == "cancelled" || sr.Status == "interrupted" {
+		reason, msg = sr.FailureReason, sr.ErrorMessage
 	}
 	e.finishHost(log, hr.ID, status, reason, msg)
 }
@@ -909,19 +826,15 @@ func applyPlatformEnv(plan *Plan, values map[string]string, sensitive map[string
 	for _, name := range names {
 		value := values[name]
 		sourceKey := "platform_env." + name
-		for i := range plan.Stages {
-			for j := range plan.Stages[i].Steps {
-				step := &plan.Stages[i].Steps[j]
-				if _, ok := step.Params[name]; ok {
-					continue
+		if plan.Step != nil {
+			step := plan.Step
+			if _, ok := step.Params[name]; !ok {
+				if _, ok := step.SensitiveParams[name]; !ok {
+					if step.SensitiveParams == nil {
+						step.SensitiveParams = map[string]string{}
+					}
+					step.SensitiveParams[name] = sourceKey
 				}
-				if _, ok := step.SensitiveParams[name]; ok {
-					continue
-				}
-				if step.SensitiveParams == nil {
-					step.SensitiveParams = map[string]string{}
-				}
-				step.SensitiveParams[name] = sourceKey
 			}
 		}
 		if plan.Graph != nil {
@@ -1264,7 +1177,7 @@ type graphHostState struct {
 
 func graphNodeStep(n GraphNode) Step {
 	return Step{
-		Index: 1, Name: n.Name, ToolID: n.ToolID, ToolVersionID: n.ToolVersionID,
+		Name: n.Name, ToolID: n.ToolID, ToolVersionID: n.ToolVersionID,
 		ToolVersionNo: n.ToolVersionNo, ContentHash: n.ContentHash, Type: n.ToolType,
 		Interpreter: n.Interpreter, Content: n.Content,
 		Sudo: n.Sudo, TimeoutSec: n.TimeoutSec, RetryCount: n.RetryCount,
@@ -1582,111 +1495,4 @@ func (e *Engine) runGraphNodeHost(ctx context.Context, log *EventLog, ex Executi
 		HostRunID: hr.ID, Status: status, Output: output,
 		Reason: sr.FailureReason, Message: sr.ErrorMessage,
 	}
-}
-
-func (e *Engine) runHostGraph(ctx context.Context, log *EventLog, ex Execution, hr HostRun, plan Plan,
-	steps []*StepRun, sensitive map[string]string, cap capability, runner Runner) {
-	graph := plan.Graph
-	nodes := make(map[string]GraphNode, len(graph.Nodes))
-	for _, n := range graph.Nodes {
-		nodes[n.ID] = n
-	}
-	stepByNode := make(map[string]*StepRun, len(steps))
-	for _, sr := range steps {
-		if sr.NodeID != "" {
-			stepByNode[sr.NodeID] = sr
-		}
-	}
-	outgoing := make(map[string][]GraphEdge, len(nodes))
-	for _, edge := range graph.Edges {
-		outgoing[edge.From] = append(outgoing[edge.From], edge)
-	}
-
-	started := map[string]bool{"start": true}
-	launched := map[string]bool{}
-	ready := []string{}
-	doneCh := make(chan graphNodeResult, len(graph.Nodes)+1)
-	running := 0
-	unhandled := false
-	failureReason, failureMsg := "", ""
-
-	startResult := graphNodeResult{ID: "start", Status: "success"}
-	for _, edge := range outgoing["start"] {
-		if !started[edge.To] {
-			started[edge.To] = true
-			ready = append(ready, edge.To)
-		}
-	}
-
-	for {
-		for len(ready) > 0 && ctx.Err() == nil {
-			id := ready[0]
-			ready = ready[1:]
-			node, ok := nodes[id]
-			if !ok || node.Type == "start" {
-				continue
-			}
-			sr := stepByNode[id]
-			if sr == nil {
-				continue
-			}
-			launched[id] = true
-			running++
-			go func(n GraphNode, sr *StepRun) {
-				output := e.runStep(ctx, log, ex, hr, sr, graphNodeStep(n), sensitive, cap, runner)
-				doneCh <- graphNodeResult{ID: n.ID, Status: sr.Status, Output: output, Reason: sr.FailureReason, Message: sr.ErrorMessage}
-			}(node, sr)
-		}
-		if running == 0 {
-			break
-		}
-		res := <-doneCh
-		running--
-		matched := false
-		handledFailure := false
-		for _, edge := range outgoing[res.ID] {
-			if ctx.Err() != nil {
-				break
-			}
-			if !edgeMatches(edge, res) {
-				continue
-			}
-			matched = true
-			if res.Status == "failed" && edge.Condition != "always" {
-				handledFailure = true
-			}
-			if !started[edge.To] {
-				started[edge.To] = true
-				ready = append(ready, edge.To)
-			}
-		}
-		if res.Status == "failed" && !handledFailure {
-			unhandled = true
-			if failureReason == "" {
-				failureReason = res.Reason
-				failureMsg = res.Message
-			}
-		}
-		_ = matched
-	}
-
-	for id, sr := range stepByNode {
-		if !launched[id] {
-			e.finishStep(log, sr, "skipped", "skipped", nil, "分支未触发或执行已取消", 0, 0, false, 0)
-		}
-	}
-
-	status := "success"
-	if ctx.Err() != nil {
-		status = e.cancelStatus()
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			status = "failed"
-			failureReason = "flow_timeout"
-			failureMsg = "流程执行超时"
-		}
-	} else if unhandled {
-		status = "failed"
-	}
-	e.finishHost(log, hr.ID, status, failureReason, failureMsg)
-	_ = startResult
 }

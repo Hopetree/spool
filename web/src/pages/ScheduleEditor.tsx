@@ -201,12 +201,17 @@ export default function ScheduleEditor() {
 
   const save = useMutation({
     mutationFn: (values: FormValues) => {
+      const currentParams: Record<string, string> = {};
+      params.forEach((p) => {
+        const value = values.params?.[p.name];
+        if (value !== undefined) currentParams[p.name] = value;
+      });
       const input: ScheduleInput = {
         name: values.name,
         category: values.category ?? "",
         target_kind: values.target_kind,
         target_ref_id: values.target_ref_id,
-        params: values.params ?? {},
+        params: currentParams,
         host_ids: values.host_ids ?? [],
         cron_expr: values.cron_expr,
         concurrency_policy: values.concurrency_policy,

@@ -324,7 +324,7 @@ func TestFlowScheduleHostParams(t *testing.T) {
 	}
 }
 
-func TestFlowScheduleIgnoresRemovedParameters(t *testing.T) {
+func TestFlowScheduleRejectsRemovedParameters(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	flowInput := func(mapping map[string]flow.Mapping) flow.Input {
@@ -358,12 +358,16 @@ func TestFlowScheduleIgnoresRemovedParameters(t *testing.T) {
 		t.Fatal(err)
 	}
 	in.Params = map[string]string{"ENV": "stale"}
+	if _, err := f.svc.Update(ctx, created.ID, in); err == nil {
+		t.Fatal("expected removed flow parameter to be rejected")
+	}
+	in.Params = nil
 	updated, err := f.svc.Update(ctx, created.ID, in)
 	if err != nil {
-		t.Fatalf("update schedule after parameter removal: %v", err)
+		t.Fatalf("update schedule without removed parameter: %v", err)
 	}
 	if len(updated.Params) != 0 {
-		t.Fatalf("stale params kept: %v", updated.Params)
+		t.Fatalf("params = %v", updated.Params)
 	}
 }
 

@@ -136,7 +136,7 @@ func TestReferences(t *testing.T) {
 		t.Fatalf("references: %v", err)
 	}
 	if len(refs.Flows) != 1 || refs.Flows[0].FlowName != "deploy-flow" ||
-		refs.Flows[0].StageName != "流程图" || refs.Flows[0].StepName != "部署应用" {
+		refs.Flows[0].NodeName != "部署应用" {
 		t.Fatalf("flows = %+v", refs.Flows)
 	}
 	if len(refs.Schedules) != 1 || refs.Schedules[0].Name != "nightly" {

@@ -50,8 +50,6 @@ export interface StepRun {
   id: string;
   host_run_id: string;
   node_id: string;
-  stage_idx: number;
-  step_idx: number;
   name: string;
   tool_id: string;
   tool_version_id: string;
