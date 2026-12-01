@@ -14,7 +14,6 @@ import {
   LockOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
-  MenuUnfoldOutlined,
   SettingOutlined,
   TeamOutlined,
   ToolOutlined,
@@ -223,6 +222,18 @@ export default function AppLayout() {
     );
   };
 
+  const brandContent = (
+    <>
+      <span className="sidebar-brand-mark">S</span>
+      {!collapsed && (
+        <span className="sidebar-brand-copy">
+          <span className="sidebar-brand-name">SPOOL</span>
+          <span className="sidebar-brand-subtitle">内网运维平台</span>
+        </span>
+      )}
+    </>
+  );
+
   return (
     <Layout style={{ minHeight: "100vh" }}>
       <Sider
@@ -236,25 +247,34 @@ export default function AppLayout() {
       >
         <div className="sidebar-shell">
           <div className="sidebar-header">
-            <Link to="/" className="sidebar-brand" aria-label="返回工作台">
-              <span className="sidebar-brand-mark">S</span>
-              {!collapsed && (
-                <span className="sidebar-brand-copy">
-                  <span className="sidebar-brand-name">SPOOL</span>
-                  <span className="sidebar-brand-subtitle">内网运维平台</span>
-                </span>
-              )}
-            </Link>
-            <Tooltip title={collapsed ? "展开菜单" : "收起菜单"} placement="right">
-              <button
-                type="button"
-                className="sidebar-collapse"
-                aria-label={collapsed ? "展开菜单" : "收起菜单"}
-                onClick={toggleSidebar}
-              >
-                {collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-              </button>
-            </Tooltip>
+            {collapsed ? (
+              <Tooltip title="展开菜单" placement="right">
+                <button
+                  type="button"
+                  className="sidebar-brand sidebar-brand-button"
+                  aria-label="展开菜单"
+                  onClick={toggleSidebar}
+                >
+                  {brandContent}
+                </button>
+              </Tooltip>
+            ) : (
+              <>
+                <Link to="/" className="sidebar-brand" aria-label="返回工作台">
+                  {brandContent}
+                </Link>
+                <Tooltip title="收起菜单" placement="right">
+                  <button
+                    type="button"
+                    className="sidebar-collapse"
+                    aria-label="收起菜单"
+                    onClick={toggleSidebar}
+                  >
+                    <MenuFoldOutlined />
+                  </button>
+                </Tooltip>
+              </>
+            )}
           </div>
 
           <nav className="sidebar-nav" aria-label="主导航">

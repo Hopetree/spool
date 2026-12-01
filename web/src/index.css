@@ -179,6 +179,19 @@ body {
   text-decoration: none;
 }
 
+.sidebar-brand-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.sidebar-brand-button:hover .sidebar-brand-mark {
+  filter: brightness(1.12);
+}
+
 .sidebar-brand-mark {
   display: flex;
   width: 32px;
