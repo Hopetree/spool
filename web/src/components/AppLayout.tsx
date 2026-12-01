@@ -1,23 +1,42 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
+  ApartmentOutlined,
+  BellOutlined,
   ClockCircleOutlined,
-  CloudServerOutlined,
-  DeploymentUnitOutlined,
+  ClusterOutlined,
+  CodeOutlined,
   DownOutlined,
+  FileSearchOutlined,
   FolderOpenOutlined,
+  HistoryOutlined,
   HomeOutlined,
+  KeyOutlined,
   LockOutlined,
   LogoutOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
   SettingOutlined,
+  TeamOutlined,
   ToolOutlined,
   UserOutlined,
 } from "@ant-design/icons";
-import { Avatar, Dropdown, Layout, Menu } from "antd";
-import type { MenuProps } from "antd";
+import { Avatar, Dropdown, Layout, Tooltip } from "antd";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useAuthStore } from "../stores/auth";
+import { useAuthStore, type Role } from "../stores/auth";
 
 const { Sider, Content } = Layout;
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: ReactNode;
+}
+
+interface NavSection {
+  key: string;
+  label: string;
+  items: NavItem[];
+}
 
 function selectedKey(pathname: string): string {
   if (pathname === "/") return "/";
@@ -47,21 +66,40 @@ function selectedKey(pathname: string): string {
   return "";
 }
 
-const groupOfKey: Record<string, string> = {
-  "/hosts": "grp-hosts",
-  "/credentials": "grp-hosts",
-  "/tools": "grp-tools",
-  "/tools/executions": "grp-tools",
-  "/flows": "grp-flows",
-  "/flows/executions": "grp-flows",
-  "/schedules": "grp-automation",
-  "/schedules/executions": "grp-automation",
-  "/adhoc": "grp-automation",
-  "/users": "grp-system",
-  "/envars": "grp-system",
-  "/channels": "grp-system",
-  "/audit": "grp-system",
+const roleLabels: Record<Role, string> = {
+  admin: "管理员",
+  operator: "操作员",
+  viewer: "只读",
 };
+
+function NavLink({
+  item,
+  active,
+  collapsed,
+}: {
+  item: NavItem;
+  active: boolean;
+  collapsed: boolean;
+}) {
+  const link = (
+    <Link
+      to={item.to}
+      className={`sidebar-nav-item${active ? " is-active" : ""}`}
+      aria-label={item.label}
+      aria-current={active ? "page" : undefined}
+    >
+      <span className="sidebar-nav-icon">{item.icon}</span>
+      {!collapsed && <span className="sidebar-nav-label">{item.label}</span>}
+    </Link>
+  );
+  return collapsed ? (
+    <Tooltip title={item.label} placement="right">
+      {link}
+    </Tooltip>
+  ) : (
+    link
+  );
+}
 
 export default function AppLayout() {
   const user = useAuthStore((s) => s.user);
@@ -70,145 +108,204 @@ export default function AppLayout() {
   const location = useLocation();
   const isAdmin = user?.role === "admin";
 
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("spool.sidebar.collapsed") === "true");
   const current = selectedKey(location.pathname);
-  const activeGroup = groupOfKey[current];
-  const [openKeys, setOpenKeys] = useState<string[]>(() => (activeGroup ? [activeGroup] : []));
+  const systemActive = ["/users", "/envars", "/channels", "/audit"].includes(current);
+  const [systemOpen, setSystemOpen] = useState(systemActive);
 
-  // Only keep the section of the current page open by default; the user can
-  // still expand other sections manually.
   useEffect(() => {
-    if (activeGroup) {
-      setOpenKeys((keys) => (keys.includes(activeGroup) ? keys : [...keys, activeGroup]));
-    }
-  }, [activeGroup]);
+    if (systemActive) setSystemOpen(true);
+  }, [systemActive]);
 
-  const hostChildren: MenuProps["items"] = [{ key: "/hosts", label: <Link to="/hosts">主机列表</Link> }];
-  if (isAdmin) {
-    hostChildren.push({ key: "/credentials", label: <Link to="/credentials">凭据</Link> });
-  }
-  const toolChildren: MenuProps["items"] = [
-    { key: "/tools", label: <Link to="/tools">工具列表</Link> },
-    { key: "/tools/executions", label: <Link to="/tools/executions">工具历史</Link> },
-  ];
-  const flowChildren: MenuProps["items"] = [
-    { key: "/flows", label: <Link to="/flows">流程列表</Link> },
-    { key: "/flows/executions", label: <Link to="/flows/executions">流程历史</Link> },
-  ];
-  const automationChildren: MenuProps["items"] = [
-    { key: "/schedules", label: <Link to="/schedules">定时任务</Link> },
-    { key: "/schedules/executions", label: <Link to="/schedules/executions">任务历史</Link> },
-    { key: "/adhoc", label: <Link to="/adhoc">临时命令</Link> },
-  ];
-  const systemChildren: MenuProps["items"] = [
-    { key: "/users", label: <Link to="/users">用户</Link> },
-    { key: "/envars", label: <Link to="/envars">环境变量</Link> },
-    { key: "/channels", label: <Link to="/channels">通知渠道</Link> },
-    { key: "/audit", label: <Link to="/audit">审计日志</Link> },
-  ];
-
-  const items: MenuProps["items"] = [
-    { key: "/", icon: <HomeOutlined />, label: <Link to="/">工作台</Link> },
-    {
-      key: "grp-hosts",
-      icon: <CloudServerOutlined />,
-      label: "主机与凭据",
-      children: hostChildren,
-    },
-    { key: "grp-tools", icon: <ToolOutlined />, label: "工具", children: toolChildren },
-    { key: "grp-flows", icon: <DeploymentUnitOutlined />, label: "流程", children: flowChildren },
-    {
-      key: "grp-automation",
-      icon: <ClockCircleOutlined />,
-      label: "自动化",
-      children: automationChildren,
-    },
-    { key: "/files", icon: <FolderOpenOutlined />, label: <Link to="/files">文件分发</Link> },
-  ];
-  if (isAdmin) {
-    items.push({
-      key: "grp-system",
-      icon: <SettingOutlined />,
-      label: "系统管理",
-      children: systemChildren,
+  const toggleSidebar = () => {
+    setCollapsed((value) => {
+      const next = !value;
+      localStorage.setItem("spool.sidebar.collapsed", String(next));
+      return next;
     });
+  };
+
+  const homeItem: NavItem = {
+    to: "/",
+    label: "工作台",
+    icon: <HomeOutlined style={{ color: "#60a5fa" }} />,
+  };
+
+  const hostItems: NavItem[] = [
+    { to: "/hosts", label: "主机列表", icon: <ClusterOutlined style={{ color: "#22d3ee" }} /> },
+  ];
+  if (isAdmin) {
+    hostItems.push({ to: "/credentials", label: "凭据", icon: <KeyOutlined style={{ color: "#fbbf24" }} /> });
   }
+
+  const sections: NavSection[] = [
+    { key: "hosts", label: "主机与凭据", items: hostItems },
+    {
+      key: "tools",
+      label: "工具",
+      items: [
+        { to: "/tools", label: "工具列表", icon: <ToolOutlined style={{ color: "#4ade80" }} /> },
+        { to: "/tools/executions", label: "工具历史", icon: <HistoryOutlined style={{ color: "#94a3b8" }} /> },
+      ],
+    },
+    {
+      key: "flows",
+      label: "流程",
+      items: [
+        { to: "/flows", label: "流程列表", icon: <ApartmentOutlined style={{ color: "#c084fc" }} /> },
+        { to: "/flows/executions", label: "流程历史", icon: <HistoryOutlined style={{ color: "#94a3b8" }} /> },
+      ],
+    },
+    {
+      key: "automation",
+      label: "自动化",
+      items: [
+        { to: "/schedules", label: "定时任务", icon: <ClockCircleOutlined style={{ color: "#fb923c" }} /> },
+        { to: "/schedules/executions", label: "任务历史", icon: <HistoryOutlined style={{ color: "#94a3b8" }} /> },
+        { to: "/adhoc", label: "临时命令", icon: <CodeOutlined style={{ color: "#f472b6" }} /> },
+      ],
+    },
+  ];
+
+  const filesItem: NavItem = {
+    to: "/files",
+    label: "文件分发",
+    icon: <FolderOpenOutlined style={{ color: "#facc15" }} />,
+  };
+
+  const systemSection: NavSection = {
+    key: "system",
+    label: "系统配置",
+    items: [
+      { to: "/users", label: "用户", icon: <TeamOutlined style={{ color: "#a5b4fc" }} /> },
+      { to: "/envars", label: "环境变量", icon: <SettingOutlined style={{ color: "#67e8f9" }} /> },
+      { to: "/channels", label: "通知渠道", icon: <BellOutlined style={{ color: "#fda4af" }} /> },
+      { to: "/audit", label: "审计日志", icon: <FileSearchOutlined style={{ color: "#cbd5e1" }} /> },
+    ],
+  };
+
+  const renderSection = (section: NavSection, showDivider: boolean) => {
+    const isSystem = section.key === "system";
+    const open = !isSystem || systemOpen;
+    return (
+      <div key={section.key} className="sidebar-section">
+        {collapsed && showDivider && <div className="sidebar-divider" />}
+        {!collapsed &&
+          (isSystem ? (
+            <button
+              type="button"
+              className="sidebar-section-toggle"
+              aria-expanded={systemOpen}
+              onClick={() => setSystemOpen((value) => !value)}
+            >
+              <span>{section.label}</span>
+              <DownOutlined
+                className="sidebar-section-chevron"
+                style={{ transform: systemOpen ? "rotate(0deg)" : "rotate(-90deg)" }}
+              />
+            </button>
+          ) : (
+            <div className="sidebar-section-label">{section.label}</div>
+          ))}
+        {open && (
+          <div className="sidebar-nav-items">
+            {section.items.map((item) => (
+              <NavLink
+                key={item.to}
+                item={item}
+                active={current === item.to}
+                collapsed={collapsed}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <Layout style={{ minHeight: "100vh" }}>
       <Sider
+        className="app-sider"
         theme="dark"
         width={220}
-        style={{ height: "100vh", position: "sticky", top: 0, overflow: "hidden" }}
+        collapsedWidth={64}
+        collapsed={collapsed}
+        trigger={null}
+        style={{ height: "100vh", position: "sticky", top: 0, overflow: "hidden", background: "#111827" }}
       >
-        <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
-          <Link
-            to="/"
-            style={{
-              height: 56,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "#fff",
-              fontSize: 20,
-              fontWeight: 600,
-              letterSpacing: 3,
-              flex: "none",
-            }}
-          >
-            SPOOL
-          </Link>
-          <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
-            <Menu
-              theme="dark"
-              mode="inline"
-              selectedKeys={[current]}
-              openKeys={openKeys}
-              onOpenChange={(keys) => setOpenKeys(keys)}
-              items={items}
-            />
+        <div className="sidebar-shell">
+          <div className="sidebar-header">
+            <Link to="/" className="sidebar-brand" aria-label="返回工作台">
+              <span className="sidebar-brand-mark">S</span>
+              {!collapsed && (
+                <span className="sidebar-brand-copy">
+                  <span className="sidebar-brand-name">SPOOL</span>
+                  <span className="sidebar-brand-subtitle">内网运维平台</span>
+                </span>
+              )}
+            </Link>
+            <Tooltip title={collapsed ? "展开菜单" : "收起菜单"} placement="right">
+              <button
+                type="button"
+                className="sidebar-collapse"
+                aria-label={collapsed ? "展开菜单" : "收起菜单"}
+                onClick={toggleSidebar}
+              >
+                {collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+              </button>
+            </Tooltip>
           </div>
-          <Dropdown
-            placement="topLeft"
-            trigger={["click"]}
-            menu={{
-              items: [
-                {
-                  key: "password",
-                  icon: <LockOutlined />,
-                  label: "修改密码",
-                  onClick: () => navigate("/password"),
-                },
-                {
-                  key: "logout",
-                  icon: <LogoutOutlined />,
-                  label: "退出登录",
-                  onClick: async () => {
-                    await logout();
-                    navigate("/login", { replace: true });
+
+          <nav className="sidebar-nav" aria-label="主导航">
+            <NavLink item={homeItem} active={current === "/"} collapsed={collapsed} />
+            {sections.map((section, index) => renderSection(section, index > 0))}
+            {collapsed && <div className="sidebar-divider" />}
+            <div className="sidebar-standalone">
+              <NavLink item={filesItem} active={current === filesItem.to} collapsed={collapsed} />
+            </div>
+            {isAdmin && renderSection(systemSection, true)}
+          </nav>
+
+          <div className="sidebar-footer">
+            <Dropdown
+              placement={collapsed ? "top" : "topLeft"}
+              trigger={["click"]}
+              menu={{
+                items: [
+                  {
+                    key: "password",
+                    icon: <LockOutlined />,
+                    label: "修改密码",
+                    onClick: () => navigate("/password"),
                   },
-                },
-              ],
-            }}
-          >
-            <div
-              style={{
-                flex: "none",
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                padding: "12px 16px",
-                borderTop: "1px solid rgba(255,255,255,0.08)",
-                color: "rgba(255,255,255,0.85)",
-                cursor: "pointer",
+                  {
+                    key: "logout",
+                    icon: <LogoutOutlined />,
+                    label: "退出登录",
+                    onClick: async () => {
+                      await logout();
+                      navigate("/login", { replace: true });
+                    },
+                  },
+                ],
               }}
             >
-              <Avatar size="small" icon={<UserOutlined />} />
-              <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {user?.display_name || user?.username}
-              </span>
-              <DownOutlined style={{ fontSize: 10, color: "rgba(255,255,255,0.45)" }} />
-            </div>
-          </Dropdown>
+              <div
+                className="sidebar-user"
+                title={collapsed ? `${user?.display_name || user?.username || ""} · ${roleLabels[user?.role ?? "viewer"]}` : undefined}
+              >
+                <Avatar className="sidebar-avatar" size={30} icon={<UserOutlined />} />
+                {!collapsed && (
+                  <div className="sidebar-user-copy">
+                    <div className="sidebar-user-name">{user?.display_name || user?.username}</div>
+                    <div className="sidebar-user-role">{roleLabels[user?.role ?? "viewer"]}</div>
+                  </div>
+                )}
+                {!collapsed && <DownOutlined className="sidebar-user-arrow" />}
+              </div>
+            </Dropdown>
+          </div>
         </div>
       </Sider>
       <Layout>
