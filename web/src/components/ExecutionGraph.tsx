@@ -128,7 +128,6 @@ export default function ExecutionGraph({
         edges={rfEdges}
         nodeTypes={flowNodeTypes}
         fitView
-        fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
         nodesDraggable={false}
         nodesConnectable={false}
         onNodeClick={(_, n) => onNodeClick?.(n.id)}
