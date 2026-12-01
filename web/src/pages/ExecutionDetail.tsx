@@ -380,6 +380,7 @@ export default function ExecutionDetail() {
               ) : (
                 <>
                   <ToolRunInfo
+                    nodeName={graphNode.name}
                     objectLabel="工具名称"
                     objectName={graphNode.tool_name || graphNode.name}
                     objectHref={graphNode.tool_id ? `/tools/${graphNode.tool_id}` : undefined}

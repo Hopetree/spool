@@ -53,6 +53,7 @@ function statusGroup(status: string): "running" | "success" | "failed" | "cancel
 }
 
 export function ToolRunInfo({
+  nodeName,
   objectLabel,
   objectName,
   objectHref,
@@ -68,6 +69,7 @@ export function ToolRunInfo({
   hosts,
   showTargets = true,
 }: {
+  nodeName?: string;
   objectLabel: string;
   objectName: string;
   objectHref?: string;
@@ -99,6 +101,15 @@ export function ToolRunInfo({
           column={3}
           size="small"
           items={[
+            ...(nodeName
+              ? [
+                  {
+                    key: "node",
+                    label: "节点名称",
+                    children: nodeName,
+                  },
+                ]
+              : []),
             {
               key: "object",
               label: objectLabel,
