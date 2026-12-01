@@ -66,6 +66,7 @@ export function ToolRunInfo({
   params,
   summary,
   hosts,
+  showTargets = true,
 }: {
   objectLabel: string;
   objectName: string;
@@ -80,6 +81,7 @@ export function ToolRunInfo({
   params: Record<string, string>;
   summary?: string;
   hosts: ToolRunHost[];
+  showTargets?: boolean;
 }) {
   const [targetsOpen, setTargetsOpen] = useState(false);
   const [paramsOpen, setParamsOpen] = useState(false);
@@ -120,15 +122,19 @@ export function ToolRunInfo({
             },
             { key: "duration", label: "耗时", children: duration(startedAt, finishedAt) },
             { key: "source", label: "来源", children: sourceLabel || "—" },
-            {
-              key: "hosts",
-              label: "执行目标",
-              children: (
-                <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setTargetsOpen(true)}>
-                  查看主机（{hosts.length}）
-                </Button>
-              ),
-            },
+            ...(showTargets
+              ? [
+                  {
+                    key: "hosts",
+                    label: "执行目标",
+                    children: (
+                      <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setTargetsOpen(true)}>
+                        查看主机（{hosts.length}）
+                      </Button>
+                    ),
+                  },
+                ]
+              : []),
             {
               key: "params",
               label: "执行参数",

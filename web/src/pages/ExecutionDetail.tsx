@@ -295,6 +295,7 @@ export default function ExecutionDetail() {
           params={displayParams}
           summary={data.error_summary}
           hosts={toolHosts}
+          showTargets={data.kind !== "flow"}
         />
       ) : null}
 
