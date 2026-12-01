@@ -335,7 +335,7 @@ export default function ExecutionDetail() {
               <ExecutionGraph
                 graph={displayGraph}
                 statusByNode={nodeStatuses}
-                height={300}
+                height={240}
                 onNodeClick={openNode}
               />
             </Card>

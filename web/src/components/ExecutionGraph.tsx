@@ -53,7 +53,7 @@ function nodePositions(graph: ExecutionGraphData): Map<string, Position> {
 export default function ExecutionGraph({
   graph,
   statusByNode,
-  height = 420,
+  height = 320,
   onNodeClick,
 }: {
   graph: ExecutionGraphData;
@@ -128,6 +128,7 @@ export default function ExecutionGraph({
         edges={rfEdges}
         nodeTypes={flowNodeTypes}
         fitView
+        fitViewOptions={{ padding: 0.2, maxZoom: 0.8 }}
         nodesDraggable={false}
         nodesConnectable={false}
         onNodeClick={(_, n) => onNodeClick?.(n.id)}

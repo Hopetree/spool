@@ -7,7 +7,7 @@ import { flowNodeTypes, flowToRFEdges, flowToRFNodes } from "./FlowGraphParts";
 export default function FlowGraph({
   nodes,
   edges,
-  height = 460,
+  height = 320,
   interactive = false,
 }: {
   nodes: FlowNode[];
@@ -26,6 +26,7 @@ export default function FlowGraph({
         edges={rfEdges}
         nodeTypes={flowNodeTypes}
         fitView
+        fitViewOptions={{ padding: 0.2, maxZoom: 0.8 }}
         nodesDraggable={interactive}
         nodesConnectable={interactive}
         elementsSelectable={interactive}

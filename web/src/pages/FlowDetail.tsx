@@ -157,7 +157,7 @@ export default function FlowDetail() {
       </Card>
 
       <Card title="流程图" style={{ marginBottom: 16 }} loading={isLoading}>
-        {detail && <FlowGraph nodes={detail.nodes} edges={detail.edges} height={400} />}
+        {detail && <FlowGraph nodes={detail.nodes} edges={detail.edges} height={320} />}
       </Card>
 
       <Card title="流程历史">{id && <ExecutionTable kind="flow" refID={id} showFilters />}</Card>
