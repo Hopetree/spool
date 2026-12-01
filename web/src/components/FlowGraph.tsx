@@ -26,7 +26,7 @@ export default function FlowGraph({
         edges={rfEdges}
         nodeTypes={flowNodeTypes}
         fitView
-        fitViewOptions={{ padding: 0.2, maxZoom: 0.8 }}
+        fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
         nodesDraggable={interactive}
         nodesConnectable={interactive}
         elementsSelectable={interactive}
