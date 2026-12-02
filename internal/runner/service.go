@@ -1,6 +1,6 @@
 // Package runner builds and submits executions from tool, flow and ad-hoc
-// requests. It is shared by the HTTP API and MCP so both use the same
-// validation, parameter splitting and execution snapshots.
+// requests. MCP execution tools use it so validation, parameter splitting and
+// execution snapshots stay in one place; the HTTP layer can migrate to it later.
 package runner
 
 import (
