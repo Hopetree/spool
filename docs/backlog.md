@@ -12,7 +12,7 @@
 - `mcp_idempotency` 表：执行类工具可选传 `idempotency_key`，同一 Token 重复提交返回第一次的 `execution_id`。
 - `POST /mcp`：Streamable HTTP + JSON-RPC 2.0，支持 `initialize`、`ping`、`tools/list`、`tools/call`、通知；无状态，不建立会话。
 - Token 认证：`Authorization: Bearer <token>`；权限 = 用户角色 ∩ Token scope；admin scope 且用户为 admin 才能调用审计/用户工具以及主机/凭据管理工具。
-- 已实现 60 个工具，按平台功能分类。只读工具 23 个（21 个常规 + 2 个 admin 专用；凭据元数据、通知渠道列表需操作员及以上）：
+- 已实现 59 个工具，按平台功能分类。只读工具 23 个（21 个常规 + 2 个 admin 专用；凭据元数据、通知渠道列表需操作员及以上）：
   - 平台概览：`spool_overview`
   - 主机与凭据：`hosts_list`、`hosts_get`、`host_groups_list`、`credentials_list`
   - 工具：`tools_list`、`tools_get`、`tools_versions_list`、`tools_references`
@@ -28,11 +28,10 @@
   - `executions_cancel`：取消整个执行或单台主机
   - `executions_rerun`：按历史执行重跑
   - `schedules_run`：立即触发定时任务
-- 操作员资产管理工具（18 个，需 `execute` scope + operator/admin 角色）：
+- 操作员资产管理工具（17 个，需 `execute` scope + operator/admin 角色）：
   - 工具管理：`tools_create`、`tools_update`、`tools_delete`、`tools_copy`、`tools_enable`、`tools_rollback`、`tools_version_delete`
   - 流程管理：`flows_create`、`flows_update`、`flows_delete`、`flows_copy`、`flows_enable`
   - 定时任务：`schedules_create`、`schedules_update`、`schedules_delete`、`schedules_enable`、`schedules_preview`
-  - 文件传输：`transfers_cancel`
 - 管理员主机与凭据工具（11 个，需 `admin` scope + 管理员角色）：
   - 主机：`hosts_create`、`hosts_update`、`hosts_delete`、`hosts_import`、`hosts_fingerprint_update`
   - 分组：`host_groups_create`、`host_groups_update`、`host_groups_delete`
@@ -40,8 +39,21 @@
 - 执行类工具支持可选幂等键；敏感参数/输入按加密通道注入，审计不记录参数内容。
 - 每次 `tools/call` 写审计：action `mcp.call`，记录真实用户、工具名、客户端、结果与执行 ID，不记录参数内容。
 - 接入页 `/mcp`：Token 管理、接入地址、Claude Desktop/Cursor/Cline 配置片段、按分类查看的能力清单。
-- 限流、客户端真实联调尚未实现。文件上传/下载是二进制流，不适合 JSON-RPC 工具参数；MCP 只提供传输查询与取消，文件内容使用 Web 控制台。
+- 限流、客户端真实联调尚未实现。文件传输 MCP 只提供历史与详情查询，不开放上传、下载或取消，文件内容使用 Web 控制台。
 - 系统配置（用户、平台环境变量、通知渠道、审计、MCP Token）仍仅管理员在 Web 控制台操作，不通过 MCP 暴露写能力。
+
+### 操作员 MCP 覆盖矩阵
+
+| 模块 | 查询 | 写操作 | 执行/操作 | 结论 |
+|---|---|---|---|---|
+| 工具 | `tools_list`、`tools_get`、`tools_versions_list`、`tools_references` | 创建、更新、删除、克隆、启停、回滚、删除版本 | `tools_run`（可省略主机用默认主机） | 完整覆盖 |
+| 流程 | `flows_list`、`flows_get` | 创建、更新、删除、克隆、启停 | `flows_run` | 完整覆盖 |
+| 定时任务 | `schedules_list`、`schedules_get`、`schedules_next_runs`、`notify_channels_list` | 创建、更新、删除、启停 | `schedules_preview`、`schedules_run` | 完整覆盖 |
+| 临时命令 | `executions_list`（kind=adhoc）、`executions_get`、`executions_events`、`executions_log` | — | `adhoc_run`；取消/重跑/等待复用 `executions_*` | 完整覆盖 |
+| 文件传输 | `transfers_list`、`transfers_get` | — | — | 按需求仅开放查询，上传/下载/取消在 Web 控制台 |
+| 执行记录 | `executions_list`、`executions_get`、`executions_events`、`executions_log` | 取消、重跑 | `executions_wait` | 完整覆盖 |
+
+工具/流程/定时任务的分类不是独立资源，通过列表的 `category` 字段和分类过滤参数覆盖；执行历史按 `kind`、`ref_id`、`schedule_id` 过滤即可查看对应模块的历史。
 
 ### 背景与目标
 
@@ -98,10 +110,9 @@ M6-1 只读接入、M6-2 核心执行与 M6-3 运维资产管理已实现；限�
 | `hosts_create` / `hosts_update` / `hosts_delete` / `hosts_import` / `hosts_fingerprint_update` | 主机管理（凭据只引用 ID） | admin |
 | `host_groups_create` / `host_groups_update` / `host_groups_delete` | 主机分组管理 | admin |
 | `credentials_create` / `credentials_update` / `credentials_delete` | 凭据管理（密钥只写不读） | admin |
-| `transfers_cancel` | 取消文件传输 | operator |
-| `transfers_upload` / `transfers_download` | 文件分发/下载（二进制流，MCP 不实现，使用 Web 控制台） | operator |
 
-原则：只读、执行、管理类写操作均按用户角色与 Token scope 双重校验，全部写入审计。用户、凭据密钥、会话等安全敏感数据不通过 MCP 返回；系统配置写操作不通过 MCP 开放。
+
+原则：只读、执行、管理类写操作均按用户角色与 Token scope 双重校验，全部写入审计。用户、凭据密钥、会话等安全敏感数据不通过 MCP 返回；系统配置写操作不通过 MCP 开放。文件传输仅提供 `transfers_list` / `transfers_get` 查询，不开放上传、下载或取消。
 
 ### MCP Server 设计要点
 

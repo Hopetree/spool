@@ -399,7 +399,7 @@ export default function McpAccess() {
           type="info"
           showIcon
           style={{ marginBottom: 12 }}
-          message="这里展示全部能力；MCP tools/list 会按 Token scope 和用户角色过滤。只读 Token 只能查询；需要执行或管理运维资产时，请重新创建带“执行与管理”权限的 Token。"
+          message="这里展示全部能力；MCP tools/list 会按 Token scope 和用户角色过滤。只读 Token 只能查询；需要执行或管理运维资产时，请重新创建带“执行与管理”权限的 Token。文件传输仅开放历史与详情查询，上传、下载和取消请在 Web 控制台操作。"
         />
         <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
           <CategoryTree

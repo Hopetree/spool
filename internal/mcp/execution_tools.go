@@ -15,7 +15,6 @@ import (
 	"github.com/Hopetree/spool/internal/runner"
 	"github.com/Hopetree/spool/internal/schedule"
 	"github.com/Hopetree/spool/internal/tool"
-	"github.com/Hopetree/spool/internal/transfer"
 )
 
 func arrayStringProp(description string) map[string]any {
@@ -52,18 +51,28 @@ func (s *Service) executionToolDefs() []toolDefinition {
 		},
 		{
 			Name: "tools_run", Category: "工具管理", Title: "执行工具", scope: "execute", role: "operator",
-			Description: "在指定主机上执行工具当前版本，返回 execution_id；可用 executions_wait 等待结果。敏感参数通过 params 传入，审计不记录参数内容。",
+			Description: "在指定主机上执行工具当前版本，返回 execution_id；省略 host_ids 时使用工具默认主机。敏感参数通过 params 传入并由服务端加密保存，审计不记录参数内容。",
 			InputSchema: schema(map[string]any{
 				"tool_id":         strProp("工具 ID"),
-				"host_ids":        arrayStringProp("目标主机 ID 列表"),
-				"params":          stringMapProp("工具普通参数，敏感参数不能通过 MCP 传入"),
+				"host_ids":        arrayStringProp("目标主机 ID 列表；省略时使用工具默认主机"),
+				"params":          stringMapProp("工具参数；敏感参数会加密保存，不写入审计"),
 				"idempotency_key": strProp("幂等键，可选；同一 Token 重复提交返回第一次的 execution_id"),
-			}, "tool_id", "host_ids"),
+			}, "tool_id"),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
 				toolID := argString(args, "tool_id")
+				if toolID == "" {
+					return nil, errors.New("缺少工具 ID")
+				}
 				hostIDs := argStrings(args, "host_ids")
-				if toolID == "" || len(hostIDs) == 0 {
-					return nil, errors.New("tool_id 和 host_ids 不能为空")
+				if len(hostIDs) == 0 {
+					detail, err := s.tools.Get(ctx, toolID)
+					if err != nil {
+						return nil, executionError(err)
+					}
+					hostIDs = detail.HostParam.DefaultHostIDs
+					if len(hostIDs) == 0 {
+						return nil, errors.New("未指定 host_ids，且工具没有默认执行主机")
+					}
 				}
 				ex, replayed, err := s.runIdempotent(ctx, info, argString(args, "idempotency_key"), func() (*exec.Execution, error) {
 					return s.runner.Submit(ctx, runner.SubmitRequest{
@@ -79,10 +88,10 @@ func (s *Service) executionToolDefs() []toolDefinition {
 		},
 		{
 			Name: "flows_run", Category: "流程管理", Title: "执行流程", scope: "execute", role: "operator",
-			Description: "执行流程，节点执行主机按流程内配置解析；返回 execution_id，可用 executions_wait 等待结果。敏感输入通过 params 传入，审计不记录输入内容。",
+			Description: "执行流程，节点执行主机按流程内配置解析；返回 execution_id，可用 executions_wait 等待结果。敏感输入通过 params 传入并由服务端加密保存，审计不记录输入内容。",
 			InputSchema: schema(map[string]any{
 				"flow_id":         strProp("流程 ID"),
-				"params":          stringMapProp("流程执行输入，敏感输入不能通过 MCP 传入"),
+				"params":          stringMapProp("流程执行输入；敏感输入会加密保存，不写入审计"),
 				"idempotency_key": strProp("幂等键，可选；同一 Token 重复提交返回第一次的 execution_id"),
 			}, "flow_id"),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
@@ -317,8 +326,6 @@ func executionError(err error) error {
 		return errors.New("该版本已有执行历史，不能删除")
 	case errors.Is(err, schedule.ErrNotFound):
 		return errors.New("定时任务不存在")
-	case errors.Is(err, transfer.ErrNotFound):
-		return errors.New("传输记录不存在")
 	default:
 		return err
 	}

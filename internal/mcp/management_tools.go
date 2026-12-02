@@ -569,20 +569,6 @@ func (s *Service) managementToolDefs() []toolDefinition {
 				return map[string]any{"items": items, "total": len(items)}, nil
 			},
 		},
-		{
-			Name: "transfers_cancel", Category: "文件传输", Title: "取消传输", scope: "execute", role: "operator",
-			Description: "取消正在进行的上传/下载传输。", InputSchema: schema(map[string]any{"id": strProp("传输 ID")}, "id"),
-			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
-				id := argString(args, "id")
-				if id == "" {
-					return nil, errors.New("缺少传输 ID")
-				}
-				if err := s.transfers.Cancel(ctx, id); err != nil {
-					return nil, executionError(err)
-				}
-				return map[string]any{"id": id, "cancel_requested": true}, nil
-			},
-		},
 	}
 }
 

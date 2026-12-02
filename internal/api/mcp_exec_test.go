@@ -76,6 +76,29 @@ func TestMCPExecutionTools(t *testing.T) {
 		t.Fatalf("execute token missing execution tools: %s", w.Body.String())
 	}
 
+	w = e.do(t, http.MethodPost, "/api/v1/tools", map[string]any{
+		"name": "default-host-tool", "type": "shell", "content": "echo default",
+		"host_param": map[string]any{"default_host_ids": []string{hostID}},
+	}, admin)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create default-host tool: %d %s", w.Code, w.Body.String())
+	}
+	var defaultTool map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &defaultTool)
+	defaultRun := mcpToolCall(t, e, execToken, "tools_run", map[string]any{
+		"tool_id": defaultTool["id"].(string), "params": map[string]string{},
+	})
+	defaultID, _ := defaultRun.Result.StructuredContent["id"].(string)
+	if defaultRun.Result.IsError || defaultID == "" {
+		t.Fatalf("tools_run with default hosts = %+v", defaultRun)
+	}
+	defaultWait := mcpToolCall(t, e, execToken, "executions_wait", map[string]any{
+		"execution_id": defaultID, "timeout_sec": 10,
+	})
+	if defaultWait.Result.IsError || defaultWait.Result.StructuredContent["status"] != "success" {
+		t.Fatalf("default host wait = %+v", defaultWait)
+	}
+
 	run := mcpToolCall(t, e, execToken, "tools_run", map[string]any{
 		"tool_id": toolID, "host_ids": []string{hostID}, "params": map[string]string{},
 		"idempotency_key": "run-once",
