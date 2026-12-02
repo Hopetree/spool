@@ -390,12 +390,6 @@ export default function McpAccess() {
 
       <Card title={`能力清单（${capabilities?.tools.length ?? 0}）`}>
         <Alert
-          type="success"
-          showIcon
-          style={{ marginBottom: 12 }}
-          message="已开放只读查询、执行与运维资产管理：工具、流程、定时任务可按 Token 权限创建、编辑和删除；主机、分组、凭据以及用户、环境变量、通知渠道、审计、Token 等仅管理员 Token 可管理。"
-        />
-        <Alert
           type="info"
           showIcon
           style={{ marginBottom: 12 }}
