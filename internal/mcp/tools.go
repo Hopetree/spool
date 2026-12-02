@@ -24,14 +24,15 @@ type toolDefinition struct {
 	InputSchema map[string]any `json:"inputSchema"`
 	Annotations map[string]any `json:"annotations,omitempty"`
 
-	scope   string
-	role    string
-	handler func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error)
+	scope    string
+	role     string
+	readOnly bool
+	handler  func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error)
 }
 
 func (d toolDefinition) public() toolDefinition {
 	d.handler = nil
-	readOnly := d.scope == "read" || d.scope == "admin"
+	readOnly := d.scope == "read" || d.readOnly
 	d.Annotations = map[string]any{
 		"readOnlyHint":    readOnly,
 		"destructiveHint": !readOnly,
@@ -480,7 +481,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			handler:     s.transfersGet,
 		},
 		{
-			Name: "audit_list", Category: "系统管理", Title: "审计日志", scope: "admin", role: "admin",
+			Name: "audit_list", Category: "系统管理", Title: "审计日志", scope: "admin", role: "admin", readOnly: true,
 			Description: "查询人为操作审计记录。仅 admin 角色且 Token 具备 admin 权限可用。",
 			InputSchema: pagedSchema(map[string]any{
 				"actor_id": strProp("操作人用户 ID"),
@@ -491,7 +492,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			handler: s.auditList,
 		},
 		{
-			Name: "users_list", Category: "系统管理", Title: "用户列表", scope: "admin", role: "admin",
+			Name: "users_list", Category: "系统管理", Title: "用户列表", scope: "admin", role: "admin", readOnly: true,
 			Description: "查询平台用户及角色、启用状态。不含密码哈希或会话。仅 admin 可用。",
 			InputSchema: schema(map[string]any{}),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {

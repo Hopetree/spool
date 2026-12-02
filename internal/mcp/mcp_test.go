@@ -160,6 +160,21 @@ func TestProtocolInitializeAndToolsList(t *testing.T) {
 		t.Fatalf("operator tools = %+v", resp)
 	}
 
+	operatorExec := &AuthInfo{User: auth.User{ID: adminID, Username: "operator", Role: "operator"},
+		Scopes: map[string]bool{"read": true, "execute": true}}
+	resp, has = svc.HandleRPC(ctx, operatorExec, []byte(`{"jsonrpc":"2.0","id":6,"method":"tools/list"}`), CallMeta{})
+	execBody := mustJSON(t, resp.Result)
+	for _, name := range []string{"tools_create", "flows_create", "schedules_create", "transfers_cancel", "tools_run", "credentials_list"} {
+		if !strings.Contains(execBody, `"name":"`+name+`"`) {
+			t.Fatalf("operator execute token missing %s", name)
+		}
+	}
+	for _, name := range []string{"hosts_create", "host_groups_create", "credentials_create", "hosts_test", "audit_list"} {
+		if strings.Contains(execBody, `"name":"`+name+`"`) {
+			t.Fatalf("operator execute token saw admin tool %s", name)
+		}
+	}
+
 	resp, has = svc.HandleRPC(ctx, admin, []byte(`{"jsonrpc":"2.0","id":3,"method":"tools/list"}`), CallMeta{})
 	adminBody := mustJSON(t, resp.Result)
 	if !has || !strings.Contains(adminBody, "audit_list") || !strings.Contains(adminBody, "credentials_list") {

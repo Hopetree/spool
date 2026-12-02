@@ -19,7 +19,7 @@ func mcpManageOK(t *testing.T, e *testEnv, token, name string, args map[string]a
 func TestMCPManagementTools(t *testing.T) {
 	e := newTestEnv(t)
 	admin := adminCookie(t, e)
-	token := createMCPToken(t, e, admin, "manager", []string{"read", "execute"})
+	token := createMCPToken(t, e, admin, "manager", []string{"read", "execute", "admin"})
 
 	cred := mcpManageOK(t, e, token, "credentials_create", map[string]any{
 		"name": "mcp-cred", "auth_type": "password", "username": "root",

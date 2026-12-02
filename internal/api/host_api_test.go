@@ -105,14 +105,14 @@ func TestHostCRUDApi(t *testing.T) {
 
 	if w := e.do(t, http.MethodPost, "/api/v1/hosts", map[string]any{
 		"name": "x", "address": "1.1.1.1", "credential_id": credID,
-	}, operator); w.Code != http.StatusCreated {
-		t.Fatalf("operator create status = %d", w.Code)
+	}, operator); w.Code != http.StatusForbidden {
+		t.Fatalf("operator create status = %d, want 403", w.Code)
 	}
 
 	if w := e.do(t, http.MethodDelete, "/api/v1/hosts/"+hostID, nil, admin); w.Code != http.StatusNoContent {
 		t.Fatalf("delete status = %d", w.Code)
 	}
-	if e.auditCount(t, "host.create") != 2 || e.auditCount(t, "host.update") != 1 || e.auditCount(t, "host.delete") != 1 {
+	if e.auditCount(t, "host.create") != 1 || e.auditCount(t, "host.update") != 1 || e.auditCount(t, "host.delete") != 1 {
 		t.Fatal("host audit entries missing")
 	}
 }
@@ -125,7 +125,10 @@ func TestHostTestApi(t *testing.T) {
 	hostID := hostBody["id"].(string)
 
 	operator := ensureOperator(t, e)
-	w := e.do(t, http.MethodPost, "/api/v1/hosts/"+hostID+"/test", nil, operator)
+	if w := e.do(t, http.MethodPost, "/api/v1/hosts/"+hostID+"/test", nil, operator); w.Code != http.StatusForbidden {
+		t.Fatalf("operator test status = %d, want 403", w.Code)
+	}
+	w := e.do(t, http.MethodPost, "/api/v1/hosts/"+hostID+"/test", nil, admin)
 	if w.Code != http.StatusOK {
 		t.Fatalf("test status = %d, body = %s", w.Code, w.Body.String())
 	}
@@ -196,10 +199,10 @@ func TestSetFingerprintApi(t *testing.T) {
 	operator := ensureOperator(t, e)
 	if w := e.do(t, http.MethodPut, "/api/v1/hosts/"+hostID+"/fingerprint", map[string]any{
 		"fingerprint": "SHA256:x", "key_type": "ssh-ed25519",
-	}, operator); w.Code != http.StatusOK {
-		t.Fatalf("operator fingerprint status = %d", w.Code)
+	}, operator); w.Code != http.StatusForbidden {
+		t.Fatalf("operator fingerprint status = %d, want 403", w.Code)
 	}
-	if e.auditCount(t, "host.fingerprint_update") != 2 {
+	if e.auditCount(t, "host.fingerprint_update") != 1 {
 		t.Fatal("fingerprint audit missing")
 	}
 }
@@ -230,8 +233,8 @@ func TestGroupApi(t *testing.T) {
 		t.Fatal("delete group failed")
 	}
 	operator := ensureOperator(t, e)
-	if w := e.do(t, http.MethodPost, "/api/v1/host-groups", map[string]any{"name": "x"}, operator); w.Code != http.StatusCreated {
-		t.Fatalf("operator group create status = %d", w.Code)
+	if w := e.do(t, http.MethodPost, "/api/v1/host-groups", map[string]any{"name": "x"}, operator); w.Code != http.StatusForbidden {
+		t.Fatalf("operator group create status = %d, want 403", w.Code)
 	}
 }
 

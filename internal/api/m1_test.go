@@ -105,8 +105,8 @@ func TestCredentialPermissions(t *testing.T) {
 	}
 	if w := e.do(t, http.MethodPost, "/api/v1/credentials", map[string]any{
 		"name": "x", "auth_type": "password", "username": "root", "secret": "y",
-	}, operator); w.Code != http.StatusCreated {
-		t.Fatalf("operator create status = %d, want 201", w.Code)
+	}, operator); w.Code != http.StatusForbidden {
+		t.Fatalf("operator create status = %d, want 403", w.Code)
 	}
 	viewer := ensureUser(t, e, "viewer1", "viewer")
 	if w := e.do(t, http.MethodGet, "/api/v1/credentials", nil, viewer); w.Code != http.StatusForbidden {

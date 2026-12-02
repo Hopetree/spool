@@ -39,7 +39,7 @@ import HostImportModal from "../components/HostImportModal";
 import PageHeader from "../components/PageHeader";
 import RowActions from "../components/RowActions";
 import { useAuthStore } from "../stores/auth";
-import { canManageAssets } from "../utils/permissions";
+import { canManageSensitiveAssets, canViewSensitiveAssets } from "../utils/permissions";
 
 interface Filters {
   group_id?: string;
@@ -60,8 +60,9 @@ export default function Hosts() {
   const qc = useQueryClient();
   const { message } = AntApp.useApp();
   const user = useAuthStore((s) => s.user);
-  const canManage = canManageAssets(user?.role);
+  const canManage = canManageSensitiveAssets(user?.role);
   const canOperate = canManage;
+  const canViewCredentials = canViewSensitiveAssets(user?.role);
 
   const [filters, setFilters] = useState<Filters>({});
   const [page, setPage] = useState(1);
@@ -222,9 +223,11 @@ export default function Hosts() {
                 新增主机
               </Button>
             )}
-            <Link to="/hosts/groups">
-              <Button>分组管理</Button>
-            </Link>
+            {canManage && (
+              <Link to="/hosts/groups">
+                <Button>分组管理</Button>
+              </Link>
+            )}
           </>
         }
       />
@@ -445,7 +448,7 @@ export default function Hosts() {
                     "—"
                   ),
                 },
-                ...(canManage
+                ...(canViewCredentials
                   ? [{ key: "credential", label: "登录凭据", children: viewing.credential_name || "—" }]
                   : []),
                 { key: "note", label: "备注", children: viewing.note || "—" },

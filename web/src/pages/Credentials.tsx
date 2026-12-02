@@ -15,7 +15,7 @@ import {
 import PageHeader from "../components/PageHeader";
 import RowActions from "../components/RowActions";
 import { useAuthStore } from "../stores/auth";
-import { canManageAssets } from "../utils/permissions";
+import { canManageSensitiveAssets, canViewSensitiveAssets } from "../utils/permissions";
 
 const typeLabel: Record<AuthType, string> = { password: "密码", private_key: "私钥" };
 
@@ -23,7 +23,8 @@ export default function Credentials() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const user = useAuthStore((state) => state.user);
-  const canManage = canManageAssets(user?.role);
+  const canManage = canManageSensitiveAssets(user?.role);
+  const canView = canViewSensitiveAssets(user?.role);
   const { message } = AntApp.useApp();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Credential | null>(null);
@@ -72,10 +73,10 @@ export default function Credentials() {
     setOpen(true);
   };
 
-  if (!canManage) {
+  if (!canView) {
     return (
       <Card>
-        <Typography.Title level={4}>凭据管理仅管理员或操作员可用</Typography.Title>
+        <Typography.Title level={4}>凭据仅管理员或操作员可查看</Typography.Title>
         <Button onClick={() => navigate("/hosts")}>返回主机列表</Button>
       </Card>
     );
@@ -87,9 +88,11 @@ export default function Credentials() {
         title="凭据"
         subtitle={`共 ${data.length} 个`}
         extra={
-          <Button type="primary" onClick={openCreate}>
-            新增凭据
-          </Button>
+          canManage ? (
+            <Button type="primary" onClick={openCreate}>
+              新增凭据
+            </Button>
+          ) : undefined
         }
       />
       <Table<Credential>
@@ -111,25 +114,29 @@ export default function Credentials() {
             render: (value: boolean) => (value ? "有" : "无"),
           },
           { title: "描述", dataIndex: "description" },
-          {
-            title: "操作",
-            width: 130,
-            render: (_, record) => (
-              <RowActions
-                inline={2}
-                actions={[
-                  { key: "edit", label: "编辑", onClick: () => openEdit(record) },
-                  {
-                    key: "delete",
-                    label: "删除",
-                    danger: true,
-                    onClick: () => remove.mutate(record.id),
-                    confirm: { title: "确认删除该凭据？", description: "被主机引用时无法删除。" },
-                  },
-                ]}
-              />
-            ),
-          },
+          ...(canManage
+            ? [
+                {
+                  title: "操作",
+                  width: 130,
+                  render: (_: unknown, record: Credential) => (
+                    <RowActions
+                      inline={2}
+                      actions={[
+                        { key: "edit", label: "编辑", onClick: () => openEdit(record) },
+                        {
+                          key: "delete",
+                          label: "删除",
+                          danger: true,
+                          onClick: () => remove.mutate(record.id),
+                          confirm: { title: "确认删除该凭据？", description: "被主机引用时无法删除。" },
+                        },
+                      ]}
+                    />
+                  ),
+                },
+              ]
+            : []),
         ]}
       />
 

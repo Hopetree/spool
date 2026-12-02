@@ -11,7 +11,7 @@
 - `mcp_tokens` 表：Token 绑定平台用户，scope 为 `read` / `execute` / `admin`，SHA-256 哈希存储、可设过期时间、可吊销，记录最近使用时间/IP/客户端。
 - `mcp_idempotency` 表：执行类工具可选传 `idempotency_key`，同一 Token 重复提交返回第一次的 `execution_id`。
 - `POST /mcp`：Streamable HTTP + JSON-RPC 2.0，支持 `initialize`、`ping`、`tools/list`、`tools/call`、通知；无状态，不建立会话。
-- Token 认证：`Authorization: Bearer <token>`；权限 = 用户角色 ∩ Token scope；admin scope 且用户为 admin 才能调用审计/用户工具。
+- Token 认证：`Authorization: Bearer <token>`；权限 = 用户角色 ∩ Token scope；admin scope 且用户为 admin 才能调用审计/用户工具以及主机/凭据管理工具。
 - 已实现 60 个工具，按平台功能分类。只读工具 23 个（21 个常规 + 2 个 admin 专用；凭据元数据、通知渠道列表需操作员及以上）：
   - 平台概览：`spool_overview`
   - 主机与凭据：`hosts_list`、`hosts_get`、`host_groups_list`、`credentials_list`
@@ -21,19 +21,22 @@
   - 执行：`executions_list`、`executions_get`、`executions_events`、`executions_log`
   - 传输：`transfers_list`、`transfers_get`
   - 管理只读：`audit_list`、`users_list`（需 admin 角色 + admin scope）
-- 执行类工具（8 个，需 `execute` scope + operator/admin 角色）：
-  - `hosts_test`：主机连通性测试
+- 执行类工具（8 个，需 `execute` scope + operator/admin 角色；其中 `hosts_test` 需 admin scope + 管理员角色）：
+  - `hosts_test`：主机连通性测试（仅管理员）
   - `tools_run`、`flows_run`、`adhoc_run`：发起工具/流程/临时命令执行
   - `executions_wait`：等待执行进入终态，超时返回当前状态
   - `executions_cancel`：取消整个执行或单台主机
   - `executions_rerun`：按历史执行重跑
   - `schedules_run`：立即触发定时任务
-- 运维资产管理工具（29 个，需 `execute` scope + operator/admin 角色）：
-  - 主机与凭据：`hosts_create`、`hosts_update`、`hosts_delete`、`hosts_import`、`hosts_fingerprint_update`、`host_groups_create`、`host_groups_update`、`host_groups_delete`、`credentials_create`、`credentials_update`、`credentials_delete`
+- 操作员资产管理工具（18 个，需 `execute` scope + operator/admin 角色）：
   - 工具管理：`tools_create`、`tools_update`、`tools_delete`、`tools_copy`、`tools_enable`、`tools_rollback`、`tools_version_delete`
   - 流程管理：`flows_create`、`flows_update`、`flows_delete`、`flows_copy`、`flows_enable`
   - 定时任务：`schedules_create`、`schedules_update`、`schedules_delete`、`schedules_enable`、`schedules_preview`
   - 文件传输：`transfers_cancel`
+- 管理员主机与凭据工具（11 个，需 `admin` scope + 管理员角色）：
+  - 主机：`hosts_create`、`hosts_update`、`hosts_delete`、`hosts_import`、`hosts_fingerprint_update`
+  - 分组：`host_groups_create`、`host_groups_update`、`host_groups_delete`
+  - 凭据：`credentials_create`、`credentials_update`、`credentials_delete`
 - 执行类工具支持可选幂等键；敏感参数/输入按加密通道注入，审计不记录参数内容。
 - 每次 `tools/call` 写审计：action `mcp.call`，记录真实用户、工具名、客户端、结果与执行 ID，不记录参数内容。
 - 接入页 `/mcp`：Token 管理、接入地址、Claude Desktop/Cursor/Cline 配置片段、按分类查看的能力清单。
@@ -87,14 +90,14 @@ M6-1 只读接入、M6-2 核心执行与 M6-3 运维资产管理已实现；限�
 | `executions_rerun` | 重跑历史执行 | operator |
 | `executions_wait` | 在限定时间内等待执行结束并返回摘要（可选，避免 Agent 自行轮询） | operator |
 | `schedules_run` | 手动触发定时任务 | operator |
-| `hosts_test` | SSH 连通性与环境探测 | operator |
+| `hosts_test` | SSH 连通性与环境探测 | admin |
 | `tools_create` / `tools_update` / `tools_copy` | 创建/更新版本/克隆工具 | operator |
 | `tools_enable` / `tools_delete` / `tools_rollback` / `tools_version_delete` | 启停/删除/回滚工具、删除版本 | operator |
 | `flows_create` / `flows_update` / `flows_copy` / `flows_enable` / `flows_delete` | 流程管理 | operator |
 | `schedules_create` / `schedules_update` / `schedules_enable` / `schedules_delete` / `schedules_preview` | 定时任务管理与 cron 预览 | operator |
-| `hosts_create` / `hosts_update` / `hosts_delete` / `hosts_import` / `hosts_fingerprint_update` | 主机管理（凭据只引用 ID） | operator |
-| `host_groups_create` / `host_groups_update` / `host_groups_delete` | 主机分组管理 | operator |
-| `credentials_create` / `credentials_update` / `credentials_delete` | 凭据管理（密钥只写不读） | operator |
+| `hosts_create` / `hosts_update` / `hosts_delete` / `hosts_import` / `hosts_fingerprint_update` | 主机管理（凭据只引用 ID） | admin |
+| `host_groups_create` / `host_groups_update` / `host_groups_delete` | 主机分组管理 | admin |
+| `credentials_create` / `credentials_update` / `credentials_delete` | 凭据管理（密钥只写不读） | admin |
 | `transfers_cancel` | 取消文件传输 | operator |
 | `transfers_upload` / `transfers_download` | 文件分发/下载（二进制流，MCP 不实现，使用 Web 控制台） | operator |
 

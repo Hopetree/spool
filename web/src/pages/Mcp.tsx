@@ -393,7 +393,7 @@ export default function McpAccess() {
           type="success"
           showIcon
           style={{ marginBottom: 12 }}
-          message="已开放只读查询、执行与运维资产管理：主机、分组、凭据、工具、流程、定时任务均可按 Token 权限创建、编辑和删除；用户、环境变量、通知渠道、审计、Token 等系统配置仍仅管理员可用。"
+          message="已开放只读查询、执行与运维资产管理：工具、流程、定时任务可按 Token 权限创建、编辑和删除；主机、分组、凭据以及用户、环境变量、通知渠道、审计、Token 等仅管理员 Token 可管理。"
         />
         <Alert
           type="info"
@@ -492,8 +492,8 @@ export default function McpAccess() {
             <Checkbox.Group
               options={[
                 { value: "read", label: "只读：查询主机、工具、流程、执行等" },
-                { value: "execute", label: "执行与管理：发起执行，增删改主机/凭据/工具/流程/定时任务" },
-                { value: "admin", label: "系统管理：审计、用户（需管理员角色）" },
+                { value: "execute", label: "执行与管理：发起执行，增删改工具/流程/定时任务" },
+                { value: "admin", label: "管理：主机、凭据与系统配置（需管理员角色）" },
               ]}
             />
           </Form.Item>

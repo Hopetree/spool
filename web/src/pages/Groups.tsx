@@ -14,13 +14,13 @@ import {
 import PageHeader from "../components/PageHeader";
 import RowActions from "../components/RowActions";
 import { useAuthStore } from "../stores/auth";
-import { canManageAssets } from "../utils/permissions";
+import { canManageSensitiveAssets } from "../utils/permissions";
 
 export default function Groups() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const user = useAuthStore((state) => state.user);
-  const canManage = canManageAssets(user?.role);
+  const canManage = canManageSensitiveAssets(user?.role);
   const { message } = AntApp.useApp();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<HostGroup | null>(null);
@@ -64,7 +64,7 @@ export default function Groups() {
   if (!canManage) {
     return (
       <Card>
-        <Typography.Title level={4}>分组管理仅管理员或操作员可用</Typography.Title>
+        <Typography.Title level={4}>分组管理仅管理员可用</Typography.Title>
         <Button onClick={() => navigate("/hosts")}>返回主机列表</Button>
       </Card>
     );
@@ -93,7 +93,7 @@ export default function Groups() {
           {
             title: "操作",
             width: 120,
-            render: (_, record) => (
+            render: (_: unknown, record: HostGroup) => (
               <RowActions
                 inline={2}
                 actions={[

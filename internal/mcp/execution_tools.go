@@ -35,7 +35,7 @@ func stringMapProp(description string) map[string]any {
 func (s *Service) executionToolDefs() []toolDefinition {
 	return []toolDefinition{
 		{
-			Name: "hosts_test", Category: "主机与凭据", Title: "主机连通性测试", scope: "execute", role: "operator",
+			Name: "hosts_test", Category: "主机与凭据", Title: "主机连通性测试", scope: "admin", role: "admin",
 			Description: "测试主机 SSH 连通性并刷新环境能力探测结果。",
 			InputSchema: schema(map[string]any{"id": strProp("主机 ID")}, "id"),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {

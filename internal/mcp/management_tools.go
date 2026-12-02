@@ -42,7 +42,7 @@ func decodeArg(args map[string]any, key string, out any) error {
 func (s *Service) managementToolDefs() []toolDefinition {
 	return []toolDefinition{
 		{
-			Name: "hosts_create", Category: "主机与凭据", Title: "新增主机", scope: "execute", role: "operator",
+			Name: "hosts_create", Category: "主机与凭据", Title: "新增主机", scope: "admin", role: "admin",
 			Description: "新增一台主机。需要凭据 ID；可设置分组、端口、标签、备注和启用状态。",
 			InputSchema: schema(map[string]any{
 				"name": strProp("主机名称"), "address": strProp("地址"), "port": intProp("SSH 端口，默认 22"),
@@ -63,7 +63,7 @@ func (s *Service) managementToolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "hosts_update", Category: "主机与凭据", Title: "编辑主机", scope: "execute", role: "operator",
+			Name: "hosts_update", Category: "主机与凭据", Title: "编辑主机", scope: "admin", role: "admin",
 			Description: "更新主机信息、凭据引用、分组、标签、备注和启用状态。",
 			InputSchema: schema(map[string]any{
 				"id": strProp("主机 ID"), "name": strProp("主机名称"), "address": strProp("地址"),
@@ -107,7 +107,7 @@ func (s *Service) managementToolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "hosts_delete", Category: "主机与凭据", Title: "删除主机", scope: "execute", role: "operator",
+			Name: "hosts_delete", Category: "主机与凭据", Title: "删除主机", scope: "admin", role: "admin",
 			Description: "删除主机。执行历史中的主机快照保留。",
 			InputSchema: schema(map[string]any{"id": strProp("主机 ID")}, "id"),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
@@ -122,7 +122,7 @@ func (s *Service) managementToolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "hosts_import", Category: "主机与凭据", Title: "批量导入主机", scope: "execute", role: "operator",
+			Name: "hosts_import", Category: "主机与凭据", Title: "批量导入主机", scope: "admin", role: "admin",
 			Description: "按 JSON 行批量创建主机；逐行返回成功和失败结果。",
 			InputSchema: schema(map[string]any{
 				"rows": objectArrayProp("主机行，字段同 hosts_create"),
@@ -151,7 +151,7 @@ func (s *Service) managementToolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "hosts_fingerprint_update", Category: "主机与凭据", Title: "更新主机指纹", scope: "execute", role: "operator",
+			Name: "hosts_fingerprint_update", Category: "主机与凭据", Title: "更新主机指纹", scope: "admin", role: "admin",
 			Description: "在确认指纹变化后更新主机可信指纹。",
 			InputSchema: schema(map[string]any{
 				"id": strProp("主机 ID"), "fingerprint": strProp("指纹"), "key_type": strProp("密钥类型"),
@@ -169,7 +169,7 @@ func (s *Service) managementToolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "host_groups_create", Category: "主机与凭据", Title: "新增主机分组", scope: "execute", role: "operator",
+			Name: "host_groups_create", Category: "主机与凭据", Title: "新增主机分组", scope: "admin", role: "admin",
 			Description: "新增主机分组。", InputSchema: schema(map[string]any{
 				"name": strProp("分组名称"), "description": strProp("说明"),
 			}, "name"),
@@ -178,7 +178,7 @@ func (s *Service) managementToolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "host_groups_update", Category: "主机与凭据", Title: "编辑主机分组", scope: "execute", role: "operator",
+			Name: "host_groups_update", Category: "主机与凭据", Title: "编辑主机分组", scope: "admin", role: "admin",
 			Description: "更新主机分组名称或说明。", InputSchema: schema(map[string]any{
 				"id": strProp("分组 ID"), "name": strProp("分组名称"), "description": strProp("说明"),
 			}, "id", "name"),
@@ -191,7 +191,7 @@ func (s *Service) managementToolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "host_groups_delete", Category: "主机与凭据", Title: "删除主机分组", scope: "execute", role: "operator",
+			Name: "host_groups_delete", Category: "主机与凭据", Title: "删除主机分组", scope: "admin", role: "admin",
 			Description: "删除主机分组；组内主机会变为未分组。", InputSchema: schema(map[string]any{"id": strProp("分组 ID")}, "id"),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
 				id := argString(args, "id")
@@ -205,7 +205,7 @@ func (s *Service) managementToolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "credentials_create", Category: "主机与凭据", Title: "新增凭据", scope: "execute", role: "operator",
+			Name: "credentials_create", Category: "主机与凭据", Title: "新增凭据", scope: "admin", role: "admin",
 			Description: "新增密码或私钥凭据。密钥只写入，不会在响应中返回。",
 			InputSchema: schema(map[string]any{
 				"name": strProp("凭据名称"), "auth_type": enumProp("认证方式", "password", "private_key"),
@@ -224,7 +224,7 @@ func (s *Service) managementToolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "credentials_update", Category: "主机与凭据", Title: "编辑凭据", scope: "execute", role: "operator",
+			Name: "credentials_update", Category: "主机与凭据", Title: "编辑凭据", scope: "admin", role: "admin",
 			Description: "更新凭据元数据；secret/passphrase 留空表示保持原值。",
 			InputSchema: schema(map[string]any{
 				"id": strProp("凭据 ID"), "name": strProp("凭据名称"), "auth_type": enumProp("认证方式", "password", "private_key"),
@@ -247,7 +247,7 @@ func (s *Service) managementToolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "credentials_delete", Category: "主机与凭据", Title: "删除凭据", scope: "execute", role: "operator",
+			Name: "credentials_delete", Category: "主机与凭据", Title: "删除凭据", scope: "admin", role: "admin",
 			Description: "删除未被主机引用的凭据。", InputSchema: schema(map[string]any{"id": strProp("凭据 ID")}, "id"),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
 				id := argString(args, "id")
