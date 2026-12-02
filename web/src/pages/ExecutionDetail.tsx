@@ -217,26 +217,40 @@ export default function ExecutionDetail() {
     });
   }, [displayGraph, data?.kind, nodeStatuses]);
 
+  const backTarget = data?.schedule_id
+    ? "/schedules/executions"
+    : data?.kind === "flow"
+      ? "/flows/executions"
+      : data?.kind === "adhoc"
+        ? "/adhoc"
+        : "/tools/executions";
+  const crumbs = data?.schedule_id
+    ? [
+        { title: "自动化", to: "/schedules" },
+        { title: "任务历史", to: "/schedules/executions" },
+        { title: "执行详情" },
+      ]
+    : data?.kind === "tool"
+      ? [
+          { title: "工具", to: "/tools" },
+          { title: "工具历史", to: "/tools/executions" },
+          { title: "执行详情" },
+        ]
+      : data?.kind === "flow"
+        ? [
+            { title: "流程", to: "/flows" },
+            { title: "流程历史", to: "/flows/executions" },
+            { title: "执行详情" },
+          ]
+        : [{ title: "临时命令", to: "/adhoc" }, { title: "执行详情" }];
+
   return (
     <div>
       <PageHeader
+        back={data ? { label: "返回列表", onClick: () => navigate(backTarget) } : undefined}
         title={data?.name || "执行详情"}
         subtitle={data ? <ExecutionStatusTag status={data.status} /> : undefined}
-        crumbs={
-          data?.kind === "tool"
-            ? [
-                { title: "工具", to: "/tools" },
-                { title: "工具历史", to: "/tools/executions" },
-                { title: "执行详情" },
-              ]
-            : data?.kind === "flow"
-              ? [
-                  { title: "流程", to: "/flows" },
-                  { title: "流程历史", to: "/flows/executions" },
-                  { title: "执行详情" },
-                ]
-              : [{ title: "临时命令", to: "/adhoc" }, { title: "执行详情" }]
-        }
+        crumbs={crumbs}
         extra={
           <>
             {active && (
