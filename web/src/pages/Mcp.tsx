@@ -434,7 +434,7 @@ export default function McpAccess() {
                   width: 110,
                   render: (_, item) => item.category || "未分类",
                 },
-                { title: "用途", dataIndex: "description" },
+                { title: "用途", dataIndex: "description", width: 380, ellipsis: { showTitle: true } },
                 {
                   title: "权限",
                   width: 90,

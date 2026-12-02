@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -140,6 +141,12 @@ func TestProtocolInitializeAndToolsList(t *testing.T) {
 	if result["protocolVersion"] != "2024-11-05" {
 		t.Fatalf("version = %v", result["protocolVersion"])
 	}
+	instructions, _ := result["instructions"].(string)
+	for _, want := range []string{"spool_overview", "tools_list", "tools_run", "executions_wait", "文件传输"} {
+		if !strings.Contains(instructions, want) {
+			t.Fatalf("initialize instructions missing %q: %s", want, instructions)
+		}
+	}
 
 	resp, has = svc.HandleRPC(ctx, viewer, []byte(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`), CallMeta{})
 	if !has || resp.Error != nil {
@@ -251,6 +258,45 @@ func TestToolAnnotationsReflectWriteTools(t *testing.T) {
 	for _, name := range []string{"hosts_create", "hosts_delete", "tools_run", "schedules_update"} {
 		if found[name].Annotations["readOnlyHint"] != false || found[name].Annotations["destructiveHint"] != true {
 			t.Fatalf("%s should be a write tool: %v", name, found[name].Annotations)
+		}
+	}
+}
+
+func TestEveryToolHasAgentGuide(t *testing.T) {
+	svc, _, _, _ := newMCPTestService(t)
+	defs := svc.toolDefs()
+	if len(defs) != len(toolGuides) {
+		t.Fatalf("tool guides = %d, tools = %d", len(toolGuides), len(defs))
+	}
+	seen := map[string]bool{}
+	for _, def := range defs {
+		if seen[def.Name] {
+			t.Fatalf("duplicate tool %s", def.Name)
+		}
+		seen[def.Name] = true
+		guide, ok := toolGuides[def.Name]
+		if !ok {
+			t.Fatalf("tool %s has no agent guide", def.Name)
+		}
+		if len([]rune(def.Description)) < 30 {
+			t.Fatalf("tool %s description is too short: %q", def.Name, def.Description)
+		}
+		props, _ := def.InputSchema["properties"].(map[string]any)
+		for name := range guide.Params {
+			prop, ok := props[name].(map[string]any)
+			if !ok {
+				t.Fatalf("tool %s guide documents unknown param %s", def.Name, name)
+			}
+			if prop["description"] != guide.Params[name] {
+				t.Fatalf("tool %s param %s guide was not applied", def.Name, name)
+			}
+		}
+		required, _ := def.InputSchema["required"].([]string)
+		for _, name := range required {
+			prop, _ := props[name].(map[string]any)
+			if strings.TrimSpace(fmt.Sprint(prop["description"])) == "" {
+				t.Fatalf("tool %s required param %s has no description", def.Name, name)
+			}
 		}
 	}
 }

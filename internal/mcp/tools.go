@@ -504,7 +504,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			},
 		},
 	}
-	return append(append(defs, s.executionToolDefs()...), s.managementToolDefs()...)
+	return applyToolGuides(append(append(defs, s.executionToolDefs()...), s.managementToolDefs()...))
 }
 
 func hostView(item host.Host) map[string]any {

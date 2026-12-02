@@ -12,6 +12,7 @@
 - `mcp_idempotency` 表：执行类工具可选传 `idempotency_key`，同一 Token 重复提交返回第一次的 `execution_id`。
 - `POST /mcp`：Streamable HTTP + JSON-RPC 2.0，支持 `initialize`、`ping`、`tools/list`、`tools/call`、通知；无状态，不建立会话。
 - Token 认证：`Authorization: Bearer <token>`；权限 = 用户角色 ∩ Token scope；admin scope 且用户为 admin 才能调用审计/用户工具以及主机/凭据管理工具。
+- Agent 工具文档：`internal/mcp/tool_guides.go` 统一维护每个工具的用途、适用场景、返回结果、下一步工具和参数来源；`initialize.instructions` 提供从概览到查找、执行、等待、看日志的推荐工作流。
 - 已实现 59 个工具，按平台功能分类。只读工具 23 个（21 个常规 + 2 个 admin 专用；凭据元数据、通知渠道列表需操作员及以上）：
   - 平台概览：`spool_overview`
   - 主机与凭据：`hosts_list`、`hosts_get`、`host_groups_list`、`credentials_list`

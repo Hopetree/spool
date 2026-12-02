@@ -87,6 +87,7 @@
 - 独立 Bearer Token：绑定平台用户，scope 为 `read`/`execute`/`admin`，支持过期与吊销，只在创建时显示一次
 - `/mcp`：Streamable HTTP + JSON-RPC 2.0，支持 `initialize`、`tools/list`、`tools/call`
 - 59 个工具，按平台功能分类；`tools/list` 按 Token scope 与用户角色过滤
+- 每个工具描述包含用途、适用场景、返回结果、下一步工具和参数来源；`initialize` 返回推荐工作流，便于 Agent 按场景选择工具
 - 23 个只读工具：21 个常规只读（含凭据元数据、通知渠道列表，需操作员及以上）；审计、用户查询为 admin 专用
 - 7 个执行工具：工具/流程/临时命令执行、等待、取消、重跑、立即触发定时任务；支持可选 `idempotency_key`
 - 17 个运维资产管理工具：工具/流程/定时任务的新增、编辑、克隆、启停、回滚、删除，cron 预览
