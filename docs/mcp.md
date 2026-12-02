@@ -1,0 +1,79 @@
+# MCP 接入
+
+Spool 提供 MCP（Model Context Protocol）接入，让 Claude Desktop、Cursor、Cline 等支持 MCP 的 Agent 在权限范围内查询、执行和管理平台资源。
+
+## 端点与协议
+
+- 端点：`POST /mcp`
+- 传输：Streamable HTTP + JSON-RPC 2.0，无状态，不建立 MCP 会话
+- 方法：`initialize`、`ping`、`tools/list`、`tools/call`、通知
+- 认证：`Authorization: Bearer <MCP Token>`
+- 接入页：系统管理 → MCP 接入（`/mcp`），提供 Token 管理、端点、客户端配置片段和按分类查看的能力清单
+
+`initialize.instructions` 会返回推荐工作流：
+
+1. `spool_overview` 确认当前用户、角色、资源规模和可用工具；
+2. 用 `*_list` 按名称/关键字查找目标 ID；
+3. 用 `*_get` 读取详情、参数定义和默认主机；
+4. 用 `tools_run`、`flows_run`、`adhoc_run` 或 `schedules_run` 发起执行；
+5. 用 `executions_wait` 等待终态，用 `executions_get` / `executions_events` / `executions_log` 查看结果。
+
+每个工具的用途、适用场景、返回结果、下一步工具和参数来源都由 `internal/mcp/tool_guides.go` 统一维护，并随 `tools/list` 返回。
+
+## Token 与权限
+
+MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token scope**。
+
+| scope | 效果 |
+|---|---|
+| `read` | 操作员/管理员可调用 21 个常规只读工具（包含凭据元数据和通知渠道列表）；只读用户可调用 19 个 |
+| `execute` | 操作员/管理员可调用 24 个执行与管理工具：工具/流程/定时任务增删改、克隆、启停、回滚、版本删除、cron 预览、发起执行、等待、取消、重跑、立即触发定时任务 |
+| `admin` | 管理员可调用全部 59 个工具，包括 12 个主机/分组/凭据管理与主机测试工具、审计和用户查询 |
+
+- 主机、分组、凭据的写操作和主机测试仅管理员可用；操作员的 `execute` Token 不能修改主机或凭据。
+- 文件传输 MCP 只提供 `transfers_list` / `transfers_get` 查询；上传、下载、取消在 Web 控制台。
+- 系统配置（用户、平台环境变量、通知渠道管理、审计、Token）不通过 MCP 开放写能力。
+- 管理员可以创建、编辑名称/权限/有效期、轮换密钥、吊销和删除 Token；明文只在创建或轮换时显示一次。
+- 每次 `tools/call` 按真实用户写审计（`mcp.call`），记录工具名、客户端、结果和执行 ID，不记录参数内容。
+
+## 工具目录
+
+当前共 59 个工具，按平台功能分类。
+
+| 分类 | 数量 | 工具 |
+|---|---:|---|
+| 平台概览 | 1 | `spool_overview` |
+| 主机与凭据 | 16 | `hosts_list`、`hosts_get`、`host_groups_list`、`credentials_list`、`hosts_test`、`hosts_create`、`hosts_update`、`hosts_delete`、`hosts_import`、`hosts_fingerprint_update`、`host_groups_create`、`host_groups_update`、`host_groups_delete`、`credentials_create`、`credentials_update`、`credentials_delete` |
+| 工具管理 | 12 | `tools_list`、`tools_get`、`tools_versions_list`、`tools_references`、`tools_run`、`tools_create`、`tools_update`、`tools_delete`、`tools_copy`、`tools_enable`、`tools_rollback`、`tools_version_delete` |
+| 流程管理 | 8 | `flows_list`、`flows_get`、`flows_run`、`flows_create`、`flows_update`、`flows_delete`、`flows_copy`、`flows_enable` |
+| 定时任务 | 10 | `schedules_list`、`schedules_get`、`schedules_next_runs`、`notify_channels_list`、`schedules_run`、`schedules_create`、`schedules_update`、`schedules_delete`、`schedules_enable`、`schedules_preview` |
+| 执行管理 | 8 | `executions_list`、`executions_get`、`executions_events`、`executions_log`、`adhoc_run`、`executions_cancel`、`executions_rerun`、`executions_wait` |
+| 文件传输 | 2 | `transfers_list`、`transfers_get` |
+| 系统管理 | 2 | `audit_list`、`users_list`（admin scope + 管理员角色） |
+
+### 操作员覆盖范围
+
+| 模块 | 查询 | 写操作 | 执行/操作 |
+|---|---|---|---|
+| 工具 | 列表、详情、版本、引用 | 创建、更新、删除、克隆、启停、回滚、删除版本 | `tools_run`，可省略主机使用工具默认主机 |
+| 流程 | 列表、详情 | 创建、更新、删除、克隆、启停 | `flows_run` |
+| 定时任务 | 列表、详情、下次运行、通知渠道 | 创建、更新、删除、启停 | `schedules_preview`、`schedules_run` |
+| 临时命令 | 执行历史、详情、事件、日志 | — | `adhoc_run`，取消/重跑/等待复用 `executions_*` |
+| 文件传输 | 历史、详情 | — | — |
+| 执行记录 | 历史、详情、事件、日志 | 取消、重跑 | `executions_wait` |
+
+分类不是独立资源，通过列表的 `category` 字段和过滤参数覆盖；执行历史通过 `kind`、`ref_id`、`schedule_id` 过滤。
+
+## 执行与幂等
+
+- `tools_run`、`flows_run`、`adhoc_run`、`schedules_run` 返回 `execution_id`，执行结果通过执行查询工具获取。
+- 执行类工具支持可选 `idempotency_key`；同一 Token 使用相同 key 重试会返回第一次的 `execution_id`。
+- 工具/流程的敏感参数可以传入，服务端加密保存，审计不记录参数内容。
+- 文件上传/下载是二进制流，不适合作为 JSON-RPC 工具参数，因此文件传输未开放 MCP 写操作。
+
+## 安全边界
+
+- 凭据密码、私钥、平台敏感环境变量值、工具敏感参数值不会通过 MCP 响应或审计摘要返回。
+- 只读 Token 不能调用执行或管理工具；viewer 角色即使持有 `execute` scope 也不能执行。
+- Token 使用 SHA-256 哈希存储，可设置过期时间，可随时吊销、轮换或删除。
+- 管理员 Token 的 `admin` scope 仍受管理员角色限制，不能跨角色提权。
