@@ -147,12 +147,13 @@ func TestProtocolInitializeAndToolsList(t *testing.T) {
 	if !strings.Contains(string(body), "hosts_list") {
 		t.Fatalf("tools = %s", body)
 	}
-	if strings.Contains(string(body), "audit_list") {
+	if strings.Contains(string(body), "audit_list") || strings.Contains(string(body), "credentials_list") {
 		t.Fatalf("viewer saw admin tool: %s", body)
 	}
 
 	resp, has = svc.HandleRPC(ctx, admin, []byte(`{"jsonrpc":"2.0","id":3,"method":"tools/list"}`), CallMeta{})
-	if !has || !strings.Contains(mustJSON(t, resp.Result), "audit_list") {
+	adminBody := mustJSON(t, resp.Result)
+	if !has || !strings.Contains(adminBody, "audit_list") || !strings.Contains(adminBody, "credentials_list") {
 		t.Fatalf("admin tools = %+v", resp)
 	}
 
