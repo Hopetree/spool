@@ -45,7 +45,7 @@ interface TokenForm {
 
 const scopeLabels: Record<string, string> = { read: "只读", execute: "执行", admin: "管理" };
 const scopeColors: Record<string, string> = { read: "blue", execute: "orange", admin: "red" };
-const roleLabels: Record<string, string> = { viewer: "只读", admin: "管理员" };
+const roleLabels: Record<string, string> = { viewer: "只读", operator: "操作员", admin: "管理员" };
 
 function ConfigBlock({ text }: { text: string }) {
   const { message } = AntApp.useApp();
@@ -228,7 +228,7 @@ export default function McpAccess() {
     <div>
       <PageHeader
         title="MCP 接入"
-        subtitle="通过独立 Token 让 Agent 查询平台资源（当前只读）"
+        subtitle="通过独立 Token 让 Agent 查询并执行平台任务"
         crumbs={[{ title: "系统管理", to: "/users" }, { title: "MCP 接入" }]}
         extra={
           <Button
@@ -270,7 +270,7 @@ export default function McpAccess() {
             </span>
             <span>
               <Typography.Text type="secondary">当前能力：</Typography.Text>
-              只读查询
+              只读查询 + 执行操作
             </span>
           </Space>
           <Alert
@@ -393,7 +393,7 @@ export default function McpAccess() {
           type="warning"
           showIcon
           style={{ marginBottom: 12 }}
-          message="当前阶段仅开放只读查询；执行、管理写操作将在后续阶段开放。"
+          message="当前开放只读查询与执行操作；管理写操作将在后续阶段开放。"
         />
         <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
           <CategoryTree
@@ -433,7 +433,7 @@ export default function McpAccess() {
                   title: "权限",
                   width: 90,
                   render: (_, item) => (
-                    <Tag color={item.scope === "admin" ? "red" : "blue"}>{scopeLabels[item.scope] ?? item.scope}</Tag>
+                    <Tag color={scopeColors[item.scope] ?? "default"}>{scopeLabels[item.scope] ?? item.scope}</Tag>
                   ),
                 },
                 {
@@ -481,20 +481,12 @@ export default function McpAccess() {
           <Form.Item
             name="scopes"
             label="权限"
-            rules={[
-              { required: true, message: "请选择至少一个权限" },
-              {
-                validator: (_, value: string[]) =>
-                  value?.includes("read") || value?.includes("admin")
-                    ? Promise.resolve()
-                    : Promise.reject(new Error("至少需要只读或管理权限")),
-              },
-            ]}
+            rules={[{ required: true, message: "请选择至少一个权限" }]}
           >
             <Checkbox.Group
               options={[
                 { value: "read", label: "只读：查询主机、工具、流程、执行等" },
-                { value: "execute", label: "执行：后续开放" },
+                { value: "execute", label: "执行：发起工具/流程/临时命令，取消/重跑" },
                 { value: "admin", label: "管理：审计、用户及后续写操作" },
               ]}
             />

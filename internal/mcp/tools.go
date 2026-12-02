@@ -95,7 +95,7 @@ func pagedSchema(props map[string]any, required ...string) map[string]any {
 }
 
 func (s *Service) toolDefs() []toolDefinition {
-	return []toolDefinition{
+	defs := []toolDefinition{
 		{
 			Name: "spool_overview", Category: "平台概览", Title: "平台概览", scope: "read", role: "viewer",
 			Description: "查询平台版本、当前用户、资源总数与可用 MCP 工具。",
@@ -483,6 +483,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			},
 		},
 	}
+	return append(defs, s.executionToolDefs()...)
 }
 
 func hostView(item host.Host) map[string]any {

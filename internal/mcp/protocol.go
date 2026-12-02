@@ -65,8 +65,8 @@ func (s *Service) HandleRPC(ctx context.Context, info *AuthInfo, body []byte, me
 	case "ping":
 		return successResponse(req.ID, map[string]any{}), true
 	case "tools/list":
-		if !canRead(info) {
-			return errorResponse(req.ID, -32003, "Token 缺少 read 权限", nil), true
+		if !canList(info) {
+			return errorResponse(req.ID, -32003, "Token 缺少 read 或 execute 权限", nil), true
 		}
 		defs := s.toolDefs()
 		tools := make([]toolDefinition, 0, len(defs))
@@ -141,7 +141,7 @@ func (s *Service) handleToolCall(ctx context.Context, info *AuthInfo, req rpcReq
 		return errorResponse(req.ID, -32602, "未知工具 "+params.Name, nil)
 	}
 	if !canAccess(info, *def) {
-		s.auditCall(ctx, info, params.Name, meta, false)
+		s.auditCall(ctx, info, params.Name, meta, false, "")
 		return errorResponse(req.ID, -32003, "Token 或用户权限不足", nil)
 	}
 	args := map[string]any{}
@@ -151,25 +151,37 @@ func (s *Service) handleToolCall(ctx context.Context, info *AuthInfo, req rpcReq
 		}
 	}
 	result, err := def.handler(ctx, info, args)
-	s.auditCall(ctx, info, params.Name, meta, err == nil)
+	s.auditCall(ctx, info, params.Name, meta, err == nil, executionIDOf(result))
 	if err != nil {
 		return successResponse(req.ID, toolErrorResult(err))
 	}
 	return successResponse(req.ID, toolSuccessResult(result))
 }
 
-func (s *Service) auditCall(ctx context.Context, info *AuthInfo, toolName string, meta CallMeta, ok bool) {
+func (s *Service) auditCall(ctx context.Context, info *AuthInfo, toolName string, meta CallMeta, ok bool, executionID string) {
 	if s.audit == nil || info == nil {
 		return
+	}
+	summary := map[string]any{
+		"source": "mcp", "tool": toolName, "client": meta.Client, "ok": ok,
+	}
+	if executionID != "" {
+		summary["execution_id"] = executionID
 	}
 	_ = s.audit.Write(ctx, audit.Entry{
 		ActorID: info.User.ID, ActorName: info.User.Username,
 		Action: "mcp.call", ResourceType: "mcp", ResourceName: toolName,
-		Summary: map[string]any{
-			"source": "mcp", "tool": toolName, "client": meta.Client, "ok": ok,
-		},
-		IP: meta.IP,
+		Summary: summary, IP: meta.IP,
 	})
+}
+
+func executionIDOf(result any) string {
+	if m, ok := result.(map[string]any); ok {
+		if id, ok := m["id"].(string); ok {
+			return id
+		}
+	}
+	return ""
 }
 
 type toolContent struct {
@@ -215,17 +227,29 @@ func canRead(info *AuthInfo) bool {
 	return info != nil && (info.Scopes["read"] || info.Scopes["admin"])
 }
 
+func canExecute(info *AuthInfo) bool {
+	if info == nil || (info.User.Role != "admin" && info.User.Role != "operator") {
+		return false
+	}
+	return info.Scopes["execute"] || info.Scopes["admin"]
+}
+
+func canList(info *AuthInfo) bool {
+	return canRead(info) || canExecute(info)
+}
+
 func canAccess(info *AuthInfo, def toolDefinition) bool {
 	if info == nil {
 		return false
 	}
-	if def.role == "admin" {
+	switch def.scope {
+	case "admin":
 		return info.User.Role == "admin" && info.Scopes["admin"]
+	case "execute":
+		return canExecute(info)
+	default:
+		return canRead(info)
 	}
-	if def.scope == "admin" {
-		return info.User.Role == "admin" && info.Scopes["admin"]
-	}
-	return canRead(info)
 }
 
 func argString(args map[string]any, key string) string {
@@ -271,6 +295,48 @@ func argInt64(args map[string]any, key string, fallback int64) int64 {
 		return i
 	}
 	return fallback
+}
+
+func argStrings(args map[string]any, key string) []string {
+	v, ok := args[key]
+	if !ok || v == nil {
+		return nil
+	}
+	raw, ok := v.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(raw))
+	for _, item := range raw {
+		if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
+			out = append(out, strings.TrimSpace(s))
+		}
+	}
+	return out
+}
+
+func argStringMap(args map[string]any, key string) map[string]string {
+	v, ok := args[key]
+	if !ok || v == nil {
+		return map[string]string{}
+	}
+	raw, ok := v.(map[string]any)
+	if !ok {
+		return map[string]string{}
+	}
+	out := make(map[string]string, len(raw))
+	for k, value := range raw {
+		if value == nil {
+			out[k] = ""
+			continue
+		}
+		if s, ok := value.(string); ok {
+			out[k] = s
+			continue
+		}
+		out[k] = fmt.Sprint(value)
+	}
+	return out
 }
 
 func argBool(args map[string]any, key string) (bool, bool) {

@@ -22,6 +22,7 @@ import (
 	"github.com/Hopetree/spool/internal/host"
 	"github.com/Hopetree/spool/internal/mcp"
 	"github.com/Hopetree/spool/internal/notify"
+	"github.com/Hopetree/spool/internal/runner"
 	"github.com/Hopetree/spool/internal/schedule"
 	"github.com/Hopetree/spool/internal/sshx"
 	"github.com/Hopetree/spool/internal/store"
@@ -78,8 +79,8 @@ func newTestEnv(t *testing.T) *testEnv {
 	}}
 	toolSvc := tool.NewService(st.DB)
 	flowSvc := flow.NewService(st.DB, toolSvc)
-	runner := &stubRunner{out: "hello\n"}
-	engine := exec.New(st.DB, credSvc, &stubFactory{r: runner}, exec.Config{
+	stubRun := &stubRunner{out: "hello\n"}
+	engine := exec.New(st.DB, credSvc, &stubFactory{r: stubRun}, exec.Config{
 		LogsDir:               filepath.Join(cfg.DataDir, "logs"),
 		MaxConcurrentSteps:    2,
 		MaxConcurrentHostRuns: 2,
@@ -103,8 +104,9 @@ func newTestEnv(t *testing.T) *testEnv {
 		t.Fatalf("schedule start: %v", err)
 	}
 	t.Cleanup(scheduleSvc.Stop)
+	runnerSvc := runner.New(toolSvc, flowSvc, engine)
 	mcpSvc := mcp.NewService(st.DB, authSvc, auditSvc, hostSvc, toolSvc, flowSvc, scheduleSvc,
-		engine, transferSvc, credSvc, "test", "")
+		engine, runnerSvc, transferSvc, credSvc, "test", "")
 	env := &testEnv{
 		router: NewRouter(Deps{
 			Cfg:         &cfg,
@@ -126,7 +128,7 @@ func newTestEnv(t *testing.T) *testEnv {
 		store:    st,
 		auth:     authSvc,
 		prober:   prober,
-		runner:   runner,
+		runner:   stubRun,
 		engine:   engine,
 		password: pw,
 	}

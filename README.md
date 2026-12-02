@@ -2,7 +2,7 @@
 
 内网 Linux 运维平台：无 Agent、SSH 直连，把日常操作沉淀为带版本的脚本工具，支持多主机批量执行、实时输出、DAG 流程编排与定时任务。
 
-> 当前状态：**M0–M5 核心功能完成**，并在其上完成 DAG 流程图编排、工具/流程分类、主机批量导入、执行历史增强与界面统一；MCP 只读接入（M6-1）已完成。设计文档见 [docs/superpowers/specs](docs/superpowers/specs/2026-11-26-spool-design.md)，待办需求见 [docs/backlog.md](docs/backlog.md)。
+> 当前状态：**M0–M5 核心功能完成**，并在其上完成 DAG 流程图编排、工具/流程分类、主机批量导入、执行历史增强与界面统一；MCP 只读接入（M6-1）与核心执行操作（M6-2）已完成。设计文档见 [docs/superpowers/specs](docs/superpowers/specs/2026-11-26-spool-design.md)，待办需求见 [docs/backlog.md](docs/backlog.md)。
 
 ## 功能概览
 
@@ -82,11 +82,12 @@
 - 列表支持搜索、状态与时间范围过滤、分页；不同资产的执行历史分开查看
 - 支持亮色/暗色主题切换，入口在侧边栏底部用户菜单；偏好保存在浏览器本地，日志与代码编辑器保持深色
 
-### MCP 接入（M6-1）
+### MCP 接入（M6-1 / M6-2 核心）
 
 - 独立 Bearer Token：绑定平台用户，scope 为 `read`/`execute`/`admin`，支持过期与吊销，只在创建时显示一次
 - `/mcp`：Streamable HTTP + JSON-RPC 2.0，支持 `initialize`、`tools/list`、`tools/call`
 - 22 个只读工具：19 个常规只读（主机/分组、工具/版本/引用、流程、定时任务、执行、传输）；凭据元数据、审计、用户查询为 admin 专用
+- 8 个执行工具：主机测试、工具/流程/临时命令执行、等待、取消、重跑、立即触发定时任务；支持可选 `idempotency_key`
 - `/mcp` 接入页：Token 管理、端点、Claude Desktop/Cursor/Cline 配置片段、按分类查看的能力清单；所有调用按真实用户写审计
 
 ## 技术栈
@@ -226,13 +227,14 @@ deploy/                  systemd 单元
 
 ## 待办需求
 
-### MCP 接入（M6-1 已完成）
+### MCP 接入（M6-1 已完成 / M6-2 核心已完成）
 
-任意支持 MCP 的 Agent 可通过独立 Bearer Token 接入 `/mcp`（Streamable HTTP + JSON-RPC 2.0），当前开放只读查询：平台概览、主机与分组、工具/版本/引用、流程、定时任务、执行历史/事件/日志、传输记录；凭据元数据、审计与用户查询仅 admin 角色 + admin scope 可用。
+任意支持 MCP 的 Agent 可通过独立 Bearer Token 接入 `/mcp`（Streamable HTTP + JSON-RPC 2.0），当前开放只读查询与执行操作：平台概览、主机与分组、工具/版本/引用、流程、定时任务、执行历史/事件/日志、传输记录；凭据元数据、审计与用户查询仅 admin 角色 + admin scope 可用。
 
 - Token 绑定平台用户，scope 为 `read`/`execute`/`admin`，可设有效期、可吊销，记录最近使用；所有 `tools/call` 按真实用户写审计
-- 接入页 `/mcp`：Token 管理、接入地址、Claude Desktop/Cursor/Cline 配置片段、能力清单
-- 执行类工具、管理写工具、限流/幂等、客户端真实联调仍待后续阶段
+- 执行工具：主机测试、工具/流程/临时命令执行、等待、取消、重跑、立即触发定时任务；可选幂等键
+- 接入页 `/mcp`：Token 管理、接入地址、Claude Desktop/Cursor/Cline 配置片段、按分类查看的能力清单
+- 管理写工具、限流、客户端真实联调仍待后续阶段
 - 详细能力清单与阶段计划见 [docs/backlog.md](docs/backlog.md)
 
 **对当前开发的要求**：新增能力优先放在 service 层并保持与 HTTP/UI 解耦，参数校验、权限、审计、稳定 JSON DTO 可被 MCP 层复用；长任务保持“创建返回 ID + 查询状态/日志”的模式。
@@ -254,6 +256,7 @@ deploy/                  systemd 单元
 | M5（已完成） | 临时命令、文件分发/下载、用户管理、审计页面、打包 |
 | M5+（已完成） | 工具/流程分类、批量导入、执行历史隔离与增强、界面统一 |
 | M6-1（已完成） | MCP Token、Streamable HTTP JSON-RPC、22 个只读工具、接入页 |
-| M6-2+（待排期） | 执行类/管理写工具、限流与幂等、客户端真实联调 |
+| M6-2（核心已完成） | 8 个执行工具、等待/取消/重跑、幂等键；限流与客户端联调待补 |
+| M6-3+（待排期） | 管理写工具、限流、客户端真实联调 |
 | 待排期 | 工具版本导入导出 |
 | 收尾（待排期） | 执行记录自动清理、运行时设置页、前端分包与日志虚拟滚动 |

@@ -4,11 +4,12 @@
 
 ## MCP 接入
 
-**状态：M6-1 已完成（2026-12-02）；M6-2 起待排期**
+**状态：M6-1 已完成（2026-12-02）；M6-2 核心已完成（执行工具/幂等），限流与客户端联调待补**
 
-### 当前实现（M6-1）
+### 当前实现（M6-1 / M6-2 核心）
 
 - `mcp_tokens` 表：Token 绑定平台用户，scope 为 `read` / `execute` / `admin`，SHA-256 哈希存储、可设过期时间、可吊销，记录最近使用时间/IP/客户端。
+- `mcp_idempotency` 表：执行类工具可选传 `idempotency_key`，同一 Token 重复提交返回第一次的 `execution_id`。
 - `POST /mcp`：Streamable HTTP + JSON-RPC 2.0，支持 `initialize`、`ping`、`tools/list`、`tools/call`、通知；无状态，不建立会话。
 - Token 认证：`Authorization: Bearer <token>`；权限 = 用户角色 ∩ Token scope；admin scope 且用户为 admin 才能调用审计/用户工具。
 - 已实现 22 个只读工具（19 个常规 + 3 个 admin 专用）：
@@ -20,9 +21,17 @@
   - 执行：`executions_list`、`executions_get`、`executions_events`、`executions_log`
   - 传输：`transfers_list`、`transfers_get`
   - 管理只读：`credentials_list`、`audit_list`、`users_list`（需 admin 角色 + admin scope）
-- 每次 `tools/call` 写审计：action `mcp.call`，记录真实用户、工具名、客户端与结果，不记录参数内容。
+- 执行类工具（8 个，需 `execute` scope + operator/admin 角色）：
+  - `hosts_test`：主机连通性测试
+  - `tools_run`、`flows_run`、`adhoc_run`：发起工具/流程/临时命令执行
+  - `executions_wait`：等待执行进入终态，超时返回当前状态
+  - `executions_cancel`：取消整个执行或单台主机
+  - `executions_rerun`：按历史执行重跑
+  - `schedules_run`：立即触发定时任务
+- 执行类工具支持可选幂等键；敏感参数/输入按加密通道注入，审计不记录参数内容。
+- 每次 `tools/call` 写审计：action `mcp.call`，记录真实用户、工具名、客户端、结果与执行 ID，不记录参数内容。
 - 接入页 `/mcp`：Token 管理、接入地址、Claude Desktop/Cursor/Cline 配置片段、按分类查看的能力清单。
-- 执行类工具、管理写工具、限流/幂等、客户端真实联调尚未实现。
+- 管理写工具、限流、客户端真实联调尚未实现。
 
 ### 背景与目标
 
@@ -35,7 +44,7 @@
 
 同时平台需要一个“MCP 接入”页面，展示接入配置与已实现能力，配置可直接复制，能力说明与 MCP Server 实际暴露的 `tools/list` 保持一致，相当于一份可交互的接入文档。
 
-M6-1 已实现只读接入；执行类和管理写工具仍按后续阶段推进。
+M6-1 只读接入与 M6-2 核心执行已实现；管理写工具仍按后续阶段推进。
 
 ### 范围（暂定）
 
@@ -138,7 +147,7 @@ MCP 尚未实现，但后续接入不应重写业务逻辑。当前功能开发�
 |---|---|---|
 | M6-0（已完成） | 设计约束与 service 层可复用要求 | 新功能满足 service 层复用要求 |
 | M6-1（已完成，2026-12-02） | Token、MCP Server 骨架、只读工具、审计、接入页文档 | Agent 可初始化、发现并查询主机/工具/流程/执行 |
-| M6-2（待排期） | 执行类工具、状态/日志跟踪、取消/重跑、幂等与限流 | Agent 可发起执行并获取完整结果，审计可追溯 |
+| M6-2（核心已完成，2026-12-02） | 执行类工具、状态/日志跟踪、取消/重跑、幂等；限流待补 | Agent 可发起执行并获取完整结果，审计可追溯 |
 | M6-3 | 管理类写工具、文件分发、危险操作注解与权限细化 | 权限矩阵测试通过 |
 | M6-4 | 客户端兼容性、协议一致性测试、文档与示例完善 | Claude Desktop/Cursor/Cline 至少各完成一次真实联调 |
 
