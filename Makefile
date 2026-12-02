@@ -1,6 +1,6 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: build web-build go-build test test-go test-web dev-api dev-web seed clean
+.PHONY: build web-build go-build test test-go test-web dev-api dev-web seed clean docker-build docker-up docker-down docker-logs docker-config
 
 build: web-build go-build
 
@@ -22,6 +22,21 @@ test-go:
 
 test-web:
 	cd web && npm test
+
+docker-build:
+	docker compose build
+
+docker-up:
+	docker compose up -d --build
+
+docker-down:
+	docker compose down
+
+docker-logs:
+	docker compose logs -f spool
+
+docker-config:
+	docker compose config
 
 dev-api:
 	go run ./cmd/spool -config config.yaml

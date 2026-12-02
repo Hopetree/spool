@@ -120,6 +120,9 @@ func applyEnv(c *Config) {
 	if v := os.Getenv("SPOOL_TIMEZONE"); v != "" {
 		c.Timezone = v
 	}
+	if v := strings.TrimSpace(os.Getenv("SPOOL_COOKIE_SECURE")); v != "" {
+		c.Server.CookieSecure = strings.EqualFold(v, "true") || v == "1"
+	}
 }
 
 // Validate checks required fields and enumerations.

@@ -25,5 +25,6 @@ master.key
 .vscode/
 
 # Local config
+/.env
 /config.yaml
 !config.example.yaml

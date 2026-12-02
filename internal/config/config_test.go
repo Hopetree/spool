@@ -43,11 +43,12 @@ func TestLoadYAMLOverridesDefaults(t *testing.T) {
 func TestLoadEnvOverride(t *testing.T) {
 	t.Setenv("SPOOL_LISTEN", ":7070")
 	t.Setenv("SPOOL_LOG_LEVEL", "debug")
+	t.Setenv("SPOOL_COOKIE_SECURE", "true")
 	cfg, err := Load("")
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.Server.Listen != ":7070" || cfg.Logging.Level != "debug" {
+	if cfg.Server.Listen != ":7070" || cfg.Logging.Level != "debug" || !cfg.Server.CookieSecure {
 		t.Fatalf("env override not applied: %+v", cfg)
 	}
 }

@@ -99,7 +99,7 @@
 - 后端：Go 1.26、Gin、sqlx、goose、SQLite（modernc，纯 Go，无 CGO）、bcrypt、log/slog、robfig/cron、x/crypto/ssh、pkg/sftp
 - 加密：AES-256-GCM；凭据与敏感参数使用独立主密钥 `master.key`（0600）
 - 前端：React 18、TypeScript、Vite、Ant Design 5、TanStack Query、Zustand、React Router、CodeMirror 6、@xyflow/react
-- 交付：前端构建产物 `go:embed` 进二进制，单文件部署
+- 交付：前端构建产物 `go:embed` 进二进制，单文件运行；优先使用 Docker Compose 部署
 
 ## 本地开发
 
@@ -138,6 +138,69 @@ make test           # go test ./... + 前端 vitest
 
 ## 部署
 
+### Docker Compose（推荐）
+
+需要 Docker 20.10+ 与 Compose v2。首次部署：
+
+```bash
+cp .env.example .env
+# 按需修改 SPOOL_BASE_URL、SPOOL_PORT、SPOOL_TIMEZONE
+# HTTPS 反向代理部署时设置 SPOOL_COOKIE_SECURE=true
+docker compose up -d --build
+docker compose logs -f spool
+```
+
+启动日志会打印初始管理员账号与随机密码：
+
+```bash
+docker compose logs spool | grep "Initial password"
+```
+
+默认访问 `http://<host>:8080`。`SPOOL_PORT` 只修改宿主机端口，容器内始终监听 8080。
+
+升级：
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+数据保存在命名卷 `spool-data` 中，包含 `spool.db`、`master.key`、`logs/` 和 `tmp/`。卷名可通过 `SPOOL_VOLUME` 修改；若修改了卷名，请同步替换下面备份/恢复命令中的 `spool-data`。备份建议先停止容器，确保 SQLite 一致性：
+
+```bash
+docker compose stop spool
+mkdir -p backup
+docker run --rm -v spool-data:/data -v "$PWD/backup":/backup alpine \
+  tar czf /backup/spool-data-$(date +%F-%H%M).tar.gz -C /data .
+docker compose start spool
+```
+
+恢复时同样先停止容器，将归档解压回卷（会覆盖现有数据，请先确认）：
+
+```bash
+docker compose stop spool
+docker run --rm -v spool-data:/data -v "$PWD/backup":/backup alpine \
+  sh -c 'rm -rf /data/* && tar xzf /backup/spool-data-YYYY-MM-DD-HHMM.tar.gz -C /data'
+docker compose start spool
+```
+
+如果必须让数据落在宿主机目录，可把 `docker-compose.yml` 中的 `spool-data:/data` 改为 `./data:/data`，并确保目录对容器内 UID 10001 可写：
+
+```bash
+mkdir -p data && sudo chown -R 10001:10001 data
+docker compose up -d --build
+```
+
+如需配置文件（例如直接启用 TLS），可将 `config.example.yaml` 复制为 `config.yaml`，并在 `docker-compose.yml` 的 `volumes` 下增加：
+
+```yaml
+      - ./config.yaml:/app/config.yaml:ro
+```
+
+环境变量会覆盖文件中的对应值。
+
+### systemd（可选）
+
 ```bash
 useradd --system --home /var/lib/spool --shell /usr/sbin/nologin spool
 install -d -o spool -g spool -m 0755 /opt/spool /var/lib/spool /etc/spool
@@ -155,7 +218,9 @@ journalctl -u spool -n 50 | grep "Initial password"
 
 首次登录后必须修改密码。
 
-数据目录默认 `/var/lib/spool`：
+### 数据目录
+
+Docker 部署的数据目录是卷内 `/data`；systemd 部署默认 `/var/lib/spool`：
 
 ```
 spool.db      SQLite（WAL）
@@ -165,13 +230,13 @@ tmp/          传输暂存
 spool.lock    单实例锁
 ```
 
-备份：使用 `sqlite3 /var/lib/spool/spool.db ".backup '/backup/spool.db'"`，并复制 `logs/` 与 `master.key`。**丢失 `master.key` 会导致所有已存凭据与敏感参数作废**，需与数据库一并妥善备份。
+systemd 备份：使用 `sqlite3 /var/lib/spool/spool.db ".backup '/backup/spool.db'"`，并复制 `logs/` 与 `master.key`。**丢失 `master.key` 会导致所有已存凭据与敏感参数作废**，需与数据库一并妥善备份。
 
 > 数据库 schema 已收敛为单一基线迁移，不再兼容旧版本数据库。从旧版本升级时请先备份，再清空 `spool.db` 后重新初始化。
 
 ## 配置
 
-完整示例见 [config.example.yaml](config.example.yaml)。
+完整示例见 [config.example.yaml](config.example.yaml)；Docker Compose 的环境变量模板见 [.env.example](.env.example)。
 
 | 键 | 默认 | 说明 |
 |---|---|---|
@@ -195,7 +260,7 @@ spool.lock    单实例锁
 | `transfer.max_download_mb` | `200` | 单次下载文件大小上限 |
 | `transfer.concurrency` | `10` | 分发并发数 |
 
-环境变量可覆盖：`SPOOL_LISTEN`、`SPOOL_BASE_URL`、`SPOOL_DATA_DIR`、`SPOOL_LOG_LEVEL`、`SPOOL_TIMEZONE`。
+环境变量可覆盖：`SPOOL_LISTEN`、`SPOOL_BASE_URL`、`SPOOL_DATA_DIR`、`SPOOL_LOG_LEVEL`、`SPOOL_TIMEZONE`、`SPOOL_COOKIE_SECURE`。
 
 ## 安全说明
 
@@ -227,6 +292,9 @@ internal/web             前端产物嵌入
 web/                     React 应用
 docs/                    设计文档、调研与待办
 deploy/                  systemd 单元
+Dockerfile               多阶段构建镜像
+docker-compose.yml       推荐部署方式
+.env.example             Compose 环境变量模板
 ```
 
 ## 待办需求

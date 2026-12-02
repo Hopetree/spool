@@ -1,0 +1,34 @@
+services:
+  spool:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VERSION: ${SPOOL_VERSION:-latest}
+    image: spool:${SPOOL_VERSION:-latest}
+    restart: unless-stopped
+    init: true
+    ports:
+      - "${SPOOL_PORT:-8080}:8080"
+    environment:
+      SPOOL_DATA_DIR: /data
+      SPOOL_LISTEN: ":8080"
+      SPOOL_BASE_URL: ${SPOOL_BASE_URL:-http://localhost:8080}
+      SPOOL_TIMEZONE: ${SPOOL_TIMEZONE:-Asia/Shanghai}
+      SPOOL_LOG_LEVEL: ${SPOOL_LOG_LEVEL:-info}
+      SPOOL_COOKIE_SECURE: ${SPOOL_COOKIE_SECURE:-false}
+      TZ: ${SPOOL_TIMEZONE:-Asia/Shanghai}
+    volumes:
+      - spool-data:/data
+    stop_grace_period: 40s
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  spool-data:
+    name: ${SPOOL_VOLUME:-spool-data}
