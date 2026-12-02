@@ -84,7 +84,7 @@
 
 ### MCP 接入（M6-1 / M6-2 / M6-3）
 
-- 独立 Bearer Token：绑定平台用户，scope 为 `read`/`execute`/`admin`，支持过期与吊销，只在创建时显示一次
+- 独立 Bearer Token：绑定平台用户，scope 为 `read`/`execute`/`admin`，支持编辑名称/权限/有效期、轮换密钥、吊销和删除，明文只在创建或轮换时显示一次
 - `/mcp`：Streamable HTTP + JSON-RPC 2.0，支持 `initialize`、`tools/list`、`tools/call`
 - 59 个工具，按平台功能分类；`tools/list` 按 Token scope 与用户角色过滤
 - 每个工具描述包含用途、适用场景、返回结果、下一步工具和参数来源；`initialize` 返回推荐工作流，便于 Agent 按场景选择工具

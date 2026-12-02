@@ -19,6 +19,12 @@ type mcpTokenInput struct {
 	ExpiresInDays int      `json:"expires_in_days"`
 }
 
+type mcpTokenUpdateInput struct {
+	Name      string   `json:"name"`
+	Scopes    []string `json:"scopes"`
+	ExpiresAt *int64   `json:"expires_at"`
+}
+
 func writeMCPError(c *gin.Context, err error) {
 	var ve *mcp.ValidationError
 	switch {
@@ -63,6 +69,69 @@ func createMCPTokenHandler(d Deps) gin.HandlerFunc {
 			Summary: map[string]any{"user": token.Username, "scopes": token.Scopes},
 		})
 		c.JSON(http.StatusCreated, gin.H{"token": plaintext, "item": token})
+	}
+}
+
+func updateMCPTokenHandler(d Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var in mcpTokenUpdateInput
+		if err := c.ShouldBindJSON(&in); err != nil {
+			fail(c, http.StatusBadRequest, "validation_failed", "请求格式不正确", nil)
+			return
+		}
+		token, err := d.MCP.UpdateToken(c.Request.Context(), c.Param("id"), mcp.TokenUpdateInput{
+			Name: in.Name, Scopes: in.Scopes, ExpiresAt: in.ExpiresAt,
+		})
+		if err != nil {
+			writeMCPError(c, err)
+			return
+		}
+		u := currentUser(c)
+		writeAudit(c, d, audit.Entry{
+			ActorID: u.ID, ActorName: u.Username, Action: "mcp.token.update",
+			ResourceType: "mcp_token", ResourceID: token.ID, ResourceName: token.Name,
+			Summary: map[string]any{"scopes": token.Scopes, "expires_at": token.ExpiresAt},
+		})
+		ok(c, gin.H{"item": token})
+	}
+}
+
+func rotateMCPTokenHandler(d Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		token, plaintext, err := d.MCP.RotateToken(c.Request.Context(), c.Param("id"))
+		if err != nil {
+			writeMCPError(c, err)
+			return
+		}
+		u := currentUser(c)
+		writeAudit(c, d, audit.Entry{
+			ActorID: u.ID, ActorName: u.Username, Action: "mcp.token.rotate",
+			ResourceType: "mcp_token", ResourceID: token.ID, ResourceName: token.Name,
+			Summary: map[string]any{"scopes": token.Scopes},
+		})
+		ok(c, gin.H{"token": plaintext, "item": token})
+	}
+}
+
+func deleteMCPTokenHandler(d Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := c.Param("id")
+		token, err := d.MCP.Token(c.Request.Context(), id)
+		if err != nil {
+			writeMCPError(c, err)
+			return
+		}
+		if err := d.MCP.DeleteToken(c.Request.Context(), id); err != nil {
+			writeMCPError(c, err)
+			return
+		}
+		u := currentUser(c)
+		writeAudit(c, d, audit.Entry{
+			ActorID: u.ID, ActorName: u.Username, Action: "mcp.token.delete",
+			ResourceType: "mcp_token", ResourceID: id, ResourceName: token.Name,
+			Summary: map[string]any{"user": token.Username, "revoked": token.Revoked},
+		})
+		c.Status(http.StatusNoContent)
 	}
 }
 

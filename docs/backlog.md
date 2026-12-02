@@ -8,7 +8,7 @@
 
 ### 当前实现（M6-1 / M6-2 / M6-3）
 
-- `mcp_tokens` 表：Token 绑定平台用户，scope 为 `read` / `execute` / `admin`，SHA-256 哈希存储、可设过期时间、可吊销，记录最近使用时间/IP/客户端。
+- `mcp_tokens` 表：Token 绑定平台用户，scope 为 `read` / `execute` / `admin`，SHA-256 哈希存储；管理员可编辑名称/权限/有效期、轮换密钥、吊销或删除，记录最近使用时间/IP/客户端。
 - `mcp_idempotency` 表：执行类工具可选传 `idempotency_key`，同一 Token 重复提交返回第一次的 `execution_id`。
 - `POST /mcp`：Streamable HTTP + JSON-RPC 2.0，支持 `initialize`、`ping`、`tools/list`、`tools/call`、通知；无状态，不建立会话。
 - Token 认证：`Authorization: Bearer <token>`；权限 = 用户角色 ∩ Token scope；admin scope 且用户为 admin 才能调用审计/用户工具以及主机/凭据管理工具。

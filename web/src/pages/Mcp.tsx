@@ -5,11 +5,11 @@ import {
   Button,
   Card,
   Checkbox,
+  DatePicker,
   Form,
   Input,
   InputNumber,
   Modal,
-  Popconfirm,
   Select,
   Space,
   Table,
@@ -20,20 +20,25 @@ import {
 } from "antd";
 import { CopyOutlined, PlusOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import dayjs from "dayjs";
+import dayjs, { type Dayjs } from "dayjs";
 import { useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import {
   createMCPToken,
+  deleteMCPToken,
   listMCPCapabilities,
   listMCPTokens,
   revokeMCPToken,
+  rotateMCPToken,
+  updateMCPToken,
   type MCPToken,
   type MCPTokenCreated,
+  type MCPTokenUpdateInput,
 } from "../api/mcp";
 import { listUsers } from "../api/users";
 import CategoryTree, { type CategoryItem } from "../components/CategoryTree";
 import PageHeader from "../components/PageHeader";
+import RowActions from "../components/RowActions";
 import { useAuthStore } from "../stores/auth";
 
 interface TokenForm {
@@ -41,6 +46,22 @@ interface TokenForm {
   user_id: string;
   scopes: string[];
   expires_in_days: number;
+}
+
+interface TokenEditForm {
+  name: string;
+  scopes: string[];
+  expires_at: Dayjs | null;
+}
+
+const scopeOptions = [
+  { value: "read", label: "只读：查询主机、工具、流程、执行等" },
+  { value: "execute", label: "执行与管理：发起执行，增删改工具/流程/定时任务" },
+  { value: "admin", label: "管理：主机、凭据与系统配置（需管理员角色）" },
+];
+
+function tokenExpired(token: MCPToken): boolean {
+  return token.expires_at ? token.expires_at < Date.now() : false;
 }
 
 const scopeLabels: Record<string, string> = { read: "只读", execute: "执行", admin: "管理" };
@@ -90,9 +111,13 @@ export default function McpAccess() {
   const me = useAuthStore((state) => state.user);
   const isAdmin = me?.role === "admin";
   const [createOpen, setCreateOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editing, setEditing] = useState<MCPToken | null>(null);
   const [created, setCreated] = useState<MCPTokenCreated | null>(null);
+  const [secretTitle, setSecretTitle] = useState("Token 已创建");
   const [capCategory, setCapCategory] = useState("all");
   const [form] = Form.useForm<TokenForm>();
+  const [editForm] = Form.useForm<TokenEditForm>();
 
   const { data: tokenData, isLoading } = useQuery({
     queryKey: ["mcp-tokens"],
@@ -189,11 +214,42 @@ export default function McpAccess() {
     mutationFn: createMCPToken,
     onSuccess: (data) => {
       setCreateOpen(false);
+      setSecretTitle("Token 已创建");
       setCreated(data);
       form.resetFields();
       invalidate();
     },
     onError: (err) => message.error(err instanceof ApiError ? err.message : "创建失败"),
+  });
+
+  const edit = useMutation({
+    mutationFn: ({ id, values }: { id: string; values: MCPTokenUpdateInput }) => updateMCPToken(id, values),
+    onSuccess: () => {
+      message.success("Token 已更新");
+      setEditOpen(false);
+      setEditing(null);
+      invalidate();
+    },
+    onError: (err) => message.error(err instanceof ApiError ? err.message : "更新失败"),
+  });
+
+  const rotate = useMutation({
+    mutationFn: rotateMCPToken,
+    onSuccess: (data) => {
+      setSecretTitle("Token 已轮换");
+      setCreated(data);
+      invalidate();
+    },
+    onError: (err) => message.error(err instanceof ApiError ? err.message : "轮换失败"),
+  });
+
+  const remove = useMutation({
+    mutationFn: deleteMCPToken,
+    onSuccess: () => {
+      message.success("Token 已删除");
+      invalidate();
+    },
+    onError: (err) => message.error(err instanceof ApiError ? err.message : "删除失败"),
   });
 
   const revoke = useMutation({
@@ -204,6 +260,16 @@ export default function McpAccess() {
     },
     onError: (err) => message.error(err instanceof ApiError ? err.message : "吊销失败"),
   });
+
+  const openEdit = (token: MCPToken) => {
+    setEditing(token);
+    editForm.setFieldsValue({
+      name: token.name,
+      scopes: token.scopes,
+      expires_at: token.expires_at ? dayjs(token.expires_at) : null,
+    });
+    setEditOpen(true);
+  };
 
   const copyToken = async () => {
     if (!created) return;
@@ -288,7 +354,7 @@ export default function McpAccess() {
           loading={isLoading}
           dataSource={tokens}
           pagination={false}
-          scroll={{ x: 1080 }}
+          scroll={{ x: 1140 }}
           columns={[
             { title: "名称", dataIndex: "name", width: 150, ellipsis: true },
             {
@@ -344,31 +410,61 @@ export default function McpAccess() {
               title: "状态",
               width: 100,
               render: (_, token) => {
-                const expired = token.expires_at ? token.expires_at < Date.now() : false;
                 if (token.revoked) return <Tag>已吊销</Tag>;
-                if (expired) return <Tag color="orange">已过期</Tag>;
+                if (tokenExpired(token)) return <Tag color="orange">已过期</Tag>;
                 return <Tag color="green">有效</Tag>;
               },
             },
             {
               title: "操作",
-              width: 90,
+              width: 160,
               fixed: "right",
-              render: (_, token) =>
-                token.revoked ? (
-                  "—"
-                ) : (
-                  <Popconfirm
-                    title="吊销后使用该 Token 的客户端将立即无法访问，确认吊销？"
-                    okText="吊销"
-                    okButtonProps={{ danger: true }}
-                    onConfirm={() => revoke.mutate(token.id)}
-                  >
-                    <Button type="link" size="small" danger style={{ paddingInline: 0 }}>
-                      吊销
-                    </Button>
-                  </Popconfirm>
-                ),
+              render: (_, token) => {
+                const expired = tokenExpired(token);
+                const actions = [
+                  ...(!token.revoked
+                    ? [
+                        { key: "edit", label: "编辑", onClick: () => openEdit(token) },
+                      ]
+                    : []),
+                  ...(!token.revoked && !expired
+                    ? [
+                        {
+                          key: "rotate",
+                          label: "轮换",
+                          onClick: () => rotate.mutate(token.id),
+                          confirm: {
+                            title: "确认轮换该 Token？",
+                            description: "旧 Token 会立即失效，新 Token 只显示一次，请立即复制保存。",
+                          },
+                        },
+                        {
+                          key: "revoke",
+                          label: "吊销",
+                          danger: true,
+                          onClick: () => revoke.mutate(token.id),
+                          confirm: {
+                            title: "确认吊销该 Token？",
+                            description: "使用该 Token 的客户端将立即无法访问，操作不可撤销。",
+                          },
+                        },
+                      ]
+                    : []),
+                  {
+                    key: "delete",
+                    label: "删除",
+                    danger: true,
+                    onClick: () => remove.mutate(token.id),
+                    confirm: {
+                      title: "确认删除该 Token 记录？",
+                      description: token.revoked
+                        ? "删除后记录不可恢复。"
+                        : "该 Token 会立即失效，且记录不可恢复。",
+                    },
+                  },
+                ];
+                return <RowActions actions={actions} inline={2} />;
+              },
             },
           ]}
         />
@@ -483,13 +579,7 @@ export default function McpAccess() {
             label="权限"
             rules={[{ required: true, message: "请选择至少一个权限" }]}
           >
-            <Checkbox.Group
-              options={[
-                { value: "read", label: "只读：查询主机、工具、流程、执行等" },
-                { value: "execute", label: "执行与管理：发起执行，增删改工具/流程/定时任务" },
-                { value: "admin", label: "管理：主机、凭据与系统配置（需管理员角色）" },
-              ]}
-            />
+            <Checkbox.Group options={scopeOptions} />
           </Form.Item>
           <Form.Item
             name="expires_in_days"
@@ -503,8 +593,61 @@ export default function McpAccess() {
       </Modal>
 
       <Modal
+        open={editOpen}
+        title={editing ? `编辑 Token：${editing.name}` : "编辑 Token"}
+        okText="保存"
+        cancelText="取消"
+        confirmLoading={edit.isPending}
+        onOk={() => editForm.submit()}
+        onCancel={() => {
+          setEditOpen(false);
+          setEditing(null);
+        }}
+        destroyOnClose
+      >
+        <Form<TokenEditForm>
+          form={editForm}
+          layout="vertical"
+          onFinish={(values) => {
+            if (!editing) return;
+            edit.mutate({
+              id: editing.id,
+              values: {
+                name: values.name,
+                scopes: values.scopes,
+                expires_at: values.expires_at ? values.expires_at.valueOf() : null,
+              },
+            });
+          }}
+        >
+          <Form.Item
+            name="name"
+            label="名称"
+            rules={[{ required: true, message: "请输入 Token 名称" }]}
+          >
+            <Input maxLength={64} />
+          </Form.Item>
+          <Form.Item
+            name="scopes"
+            label="权限"
+            rules={[{ required: true, message: "请选择至少一个权限" }]}
+          >
+            <Checkbox.Group options={scopeOptions} />
+          </Form.Item>
+          <Form.Item name="expires_at" label="有效期" extra="留空表示永不过期；只能设置未来时间。">
+            <DatePicker
+              showTime
+              style={{ width: "100%" }}
+              format="YYYY-MM-DD HH:mm"
+              disabledDate={(current) => current.isBefore(dayjs().startOf("day"))}
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
         open={!!created}
-        title="Token 已创建"
+        title={secretTitle}
         onCancel={() => setCreated(null)}
         footer={
           <Button type="primary" onClick={() => setCreated(null)}>

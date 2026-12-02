@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func mcpRequest(t *testing.T, e *testEnv, token string, body any) *httptest.ResponseRecorder {
@@ -86,12 +87,72 @@ func TestMCPTokenAndReadOnlyEndpoint(t *testing.T) {
 		t.Fatalf("mcp.call audit = %d", n)
 	}
 
+	operator := ensureOperator(t, e)
+	if w := e.do(t, http.MethodPut, "/api/v1/mcp/tokens/"+created.Item.ID, map[string]any{
+		"name": "should-fail", "scopes": []string{"read"}, "expires_at": time.Now().Add(time.Hour).UnixMilli(),
+	}, operator); w.Code != http.StatusForbidden {
+		t.Fatalf("operator update token status = %d, want 403", w.Code)
+	}
+
+	expiresAt := time.Now().Add(24 * time.Hour).UnixMilli()
+	w = e.do(t, http.MethodPut, "/api/v1/mcp/tokens/"+created.Item.ID, map[string]any{
+		"name": "api-test-edited", "scopes": []string{"read", "execute"}, "expires_at": expiresAt,
+	}, admin)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "api-test-edited") || !strings.Contains(w.Body.String(), "execute") {
+		t.Fatalf("update token: status=%d body=%s", w.Code, w.Body.String())
+	}
+	if w = mcpRequest(t, e, created.Token, init); w.Code != http.StatusOK {
+		t.Fatalf("token should survive metadata update: status=%d", w.Code)
+	}
+
+	w = e.do(t, http.MethodPost, "/api/v1/mcp/tokens/"+created.Item.ID+"/rotate", nil, admin)
+	if w.Code != http.StatusOK {
+		t.Fatalf("rotate token: status=%d body=%s", w.Code, w.Body.String())
+	}
+	var rotated struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &rotated); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(rotated.Token, "spool_mcp_") || rotated.Token == created.Token {
+		t.Fatalf("rotated token = %+v", rotated)
+	}
+	if w = mcpRequest(t, e, created.Token, init); w.Code != http.StatusUnauthorized {
+		t.Fatalf("old token should be invalid after rotate: status=%d", w.Code)
+	}
+	if w = mcpRequest(t, e, rotated.Token, init); w.Code != http.StatusOK {
+		t.Fatalf("new token should work after rotate: status=%d body=%s", w.Code, w.Body.String())
+	}
+
 	w = e.do(t, http.MethodPost, "/api/v1/mcp/tokens/"+created.Item.ID+"/revoke", nil, admin)
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("revoke: status=%d body=%s", w.Code, w.Body.String())
 	}
-	w = mcpRequest(t, e, created.Token, init)
+	w = mcpRequest(t, e, rotated.Token, init)
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("revoked token status=%d body=%s", w.Code, w.Body.String())
+	}
+	if w = e.do(t, http.MethodPut, "/api/v1/mcp/tokens/"+created.Item.ID, map[string]any{
+		"name": "revoked-edit", "scopes": []string{"read"}, "expires_at": nil,
+	}, admin); w.Code != http.StatusBadRequest {
+		t.Fatalf("revoked token update status=%d, want 400", w.Code)
+	}
+	if w = e.do(t, http.MethodPost, "/api/v1/mcp/tokens/"+created.Item.ID+"/rotate", nil, admin); w.Code != http.StatusBadRequest {
+		t.Fatalf("revoked token rotate status=%d, want 400", w.Code)
+	}
+
+	w = e.do(t, http.MethodDelete, "/api/v1/mcp/tokens/"+created.Item.ID, nil, admin)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("delete token: status=%d body=%s", w.Code, w.Body.String())
+	}
+	w = e.do(t, http.MethodGet, "/api/v1/mcp/tokens", nil, admin)
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "api-test-edited") {
+		t.Fatalf("deleted token still listed: %s", w.Body.String())
+	}
+	for _, action := range []string{"mcp.token.update", "mcp.token.rotate", "mcp.token.delete"} {
+		if n := e.auditCount(t, action); n != 1 {
+			t.Fatalf("%s audit = %d", action, n)
+		}
 	}
 }

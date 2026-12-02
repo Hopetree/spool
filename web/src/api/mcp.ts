@@ -49,6 +49,24 @@ export function createMCPToken(input: MCPTokenInput): Promise<MCPTokenCreated> {
   return request("POST", "/mcp/tokens", input);
 }
 
+export interface MCPTokenUpdateInput {
+  name: string;
+  scopes: string[];
+  expires_at: number | null;
+}
+
+export function updateMCPToken(id: string, input: MCPTokenUpdateInput): Promise<{ item: MCPToken }> {
+  return request("PUT", `/mcp/tokens/${id}`, input);
+}
+
+export function rotateMCPToken(id: string): Promise<MCPTokenCreated> {
+  return request("POST", `/mcp/tokens/${id}/rotate`);
+}
+
+export function deleteMCPToken(id: string): Promise<void> {
+  return request("DELETE", `/mcp/tokens/${id}`);
+}
+
 export function revokeMCPToken(id: string): Promise<void> {
   return request("POST", `/mcp/tokens/${id}/revoke`);
 }

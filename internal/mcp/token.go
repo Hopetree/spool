@@ -222,6 +222,93 @@ func (s *Service) ListTokens(ctx context.Context) ([]Token, error) {
 	return out, nil
 }
 
+// TokenUpdateInput carries editable token metadata. A nil ExpiresAt means the
+// token never expires.
+type TokenUpdateInput struct {
+	Name      string
+	Scopes    []string
+	ExpiresAt *int64
+}
+
+// UpdateToken edits name, scopes and expiry without changing the token secret.
+func (s *Service) UpdateToken(ctx context.Context, id string, in TokenUpdateInput) (*Token, error) {
+	current, err := s.Token(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if current.Revoked {
+		return nil, invalid("已吊销的 Token 不能编辑")
+	}
+	in.Name = strings.TrimSpace(in.Name)
+	if in.Name == "" || len(in.Name) > 64 {
+		return nil, invalid("Token 名称不能为空且不能超过 64 个字符")
+	}
+	scopes, err := normalizeScopes(in.Scopes)
+	if err != nil {
+		return nil, err
+	}
+	if in.ExpiresAt != nil && *in.ExpiresAt <= s.now().UnixMilli() {
+		return nil, invalid("有效期必须晚于当前时间")
+	}
+	scopesJSON, _ := json.Marshal(scopes)
+	res, err := s.db.ExecContext(ctx, `UPDATE mcp_tokens
+		SET name = ?, scopes_json = ?, expires_at = ? WHERE id = ? AND revoked_at IS NULL`,
+		in.Name, string(scopesJSON), in.ExpiresAt, id)
+	if err != nil {
+		return nil, fmt.Errorf("update MCP token: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil, invalid("已吊销的 Token 不能编辑")
+	}
+	return s.Token(ctx, id)
+}
+
+// RotateToken replaces the token secret and returns the new plaintext once.
+func (s *Service) RotateToken(ctx context.Context, id string) (*Token, string, error) {
+	current, err := s.Token(ctx, id)
+	if err != nil {
+		return nil, "", err
+	}
+	if current.Revoked {
+		return nil, "", invalid("已吊销的 Token 不能轮换")
+	}
+	if current.ExpiresAt != nil && *current.ExpiresAt <= s.now().UnixMilli() {
+		return nil, "", invalid("Token 已过期，请先编辑有效期")
+	}
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return nil, "", fmt.Errorf("generate token: %w", err)
+	}
+	plaintext := "spool_mcp_" + base64.RawURLEncoding.EncodeToString(raw)
+	res, err := s.db.ExecContext(ctx, `UPDATE mcp_tokens
+		SET token_hash = ?, last_used_at = NULL, last_used_ip = '', last_used_client = ''
+		WHERE id = ? AND revoked_at IS NULL`, tokenHash(plaintext), id)
+	if err != nil {
+		return nil, "", fmt.Errorf("rotate MCP token: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil, "", invalid("已吊销的 Token 不能轮换")
+	}
+	token, err := s.Token(ctx, id)
+	if err != nil {
+		return nil, "", err
+	}
+	return token, plaintext, nil
+}
+
+// DeleteToken removes a token record. Deleting an active token invalidates it
+// immediately; revoked tokens can be removed for cleanup.
+func (s *Service) DeleteToken(ctx context.Context, id string) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM mcp_tokens WHERE id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("delete MCP token: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrTokenNotFound
+	}
+	return nil
+}
+
 // RevokeToken disables a token. Revocation is idempotent.
 func (s *Service) RevokeToken(ctx context.Context, id string) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE mcp_tokens SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ?`,
