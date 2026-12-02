@@ -183,3 +183,29 @@ func mustJSON(t *testing.T, v any) string {
 	}
 	return string(b)
 }
+
+func TestCatalogUsesFunctionalCategories(t *testing.T) {
+	svc, _, _, _ := newMCPTestService(t)
+	counts := map[string]int{}
+	for _, tool := range svc.Catalog() {
+		counts[tool.Category]++
+	}
+	want := map[string]int{
+		"平台概览":  1,
+		"主机与凭据": 5,
+		"工具管理":  5,
+		"流程管理":  3,
+		"定时任务":  4,
+		"执行管理":  8,
+		"文件传输":  2,
+		"系统管理":  2,
+	}
+	for category, n := range want {
+		if counts[category] != n {
+			t.Fatalf("category %q count = %d, want %d (all=%v)", category, counts[category], n, counts)
+		}
+	}
+	if _, ok := counts["执行操作"]; ok {
+		t.Fatalf("execution tools must use functional categories, got %v", counts)
+	}
+}

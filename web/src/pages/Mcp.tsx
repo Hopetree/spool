@@ -270,7 +270,7 @@ export default function McpAccess() {
             </span>
             <span>
               <Typography.Text type="secondary">当前能力：</Typography.Text>
-              只读查询 + 执行操作
+              只读查询 + 执行工具
             </span>
           </Space>
           <Alert
@@ -393,7 +393,7 @@ export default function McpAccess() {
           type="warning"
           showIcon
           style={{ marginBottom: 12 }}
-          message="当前开放只读查询与执行操作；管理写操作将在后续阶段开放。"
+          message="当前开放只读查询与执行工具；管理写操作将在后续阶段开放。"
         />
         <Alert
           type="info"

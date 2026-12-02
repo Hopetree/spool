@@ -33,7 +33,7 @@ func stringMapProp(description string) map[string]any {
 func (s *Service) executionToolDefs() []toolDefinition {
 	return []toolDefinition{
 		{
-			Name: "hosts_test", Category: "执行操作", Title: "主机连通性测试", scope: "execute", role: "operator",
+			Name: "hosts_test", Category: "主机与凭据", Title: "主机连通性测试", scope: "execute", role: "operator",
 			Description: "测试主机 SSH 连通性并刷新环境能力探测结果。",
 			InputSchema: schema(map[string]any{"id": strProp("主机 ID")}, "id"),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
@@ -49,7 +49,7 @@ func (s *Service) executionToolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "tools_run", Category: "执行操作", Title: "执行工具", scope: "execute", role: "operator",
+			Name: "tools_run", Category: "工具管理", Title: "执行工具", scope: "execute", role: "operator",
 			Description: "在指定主机上执行工具当前版本，返回 execution_id；可用 executions_wait 等待结果。敏感参数通过 params 传入，审计不记录参数内容。",
 			InputSchema: schema(map[string]any{
 				"tool_id":         strProp("工具 ID"),
@@ -76,7 +76,7 @@ func (s *Service) executionToolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "flows_run", Category: "执行操作", Title: "执行流程", scope: "execute", role: "operator",
+			Name: "flows_run", Category: "流程管理", Title: "执行流程", scope: "execute", role: "operator",
 			Description: "执行流程，节点执行主机按流程内配置解析；返回 execution_id，可用 executions_wait 等待结果。敏感输入通过 params 传入，审计不记录输入内容。",
 			InputSchema: schema(map[string]any{
 				"flow_id":         strProp("流程 ID"),
@@ -101,7 +101,7 @@ func (s *Service) executionToolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "adhoc_run", Category: "执行操作", Title: "临时命令", scope: "execute", role: "operator",
+			Name: "adhoc_run", Category: "执行管理", Title: "临时命令", scope: "execute", role: "operator",
 			Description: "在指定主机上执行一段 shell 命令，返回 execution_id；命令内容会写入执行记录。",
 			InputSchema: schema(map[string]any{
 				"command":         strProp("shell 命令"),
@@ -130,7 +130,7 @@ func (s *Service) executionToolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "executions_cancel", Category: "执行操作", Title: "取消执行", scope: "execute", role: "operator",
+			Name: "executions_cancel", Category: "执行管理", Title: "取消执行", scope: "execute", role: "operator",
 			Description: "取消整个执行，或只取消一台主机的执行。取消是异步的，可用 executions_wait 等待终态。",
 			InputSchema: schema(map[string]any{
 				"execution_id": strProp("执行 ID"),
@@ -163,7 +163,7 @@ func (s *Service) executionToolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "executions_rerun", Category: "执行操作", Title: "重跑执行", scope: "execute", role: "operator",
+			Name: "executions_rerun", Category: "执行管理", Title: "重跑执行", scope: "execute", role: "operator",
 			Description: "按历史执行的目标主机与参数重新提交执行（工具/流程使用当前版本）。",
 			InputSchema: schema(map[string]any{
 				"execution_id":    strProp("原执行 ID"),
@@ -184,7 +184,7 @@ func (s *Service) executionToolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "executions_wait", Category: "执行操作", Title: "等待执行结束", scope: "execute", role: "operator",
+			Name: "executions_wait", Category: "执行管理", Title: "等待执行结束", scope: "execute", role: "operator",
 			Description: "在指定时间内等待执行进入终态并返回摘要；超时返回当前状态。",
 			InputSchema: schema(map[string]any{
 				"execution_id": strProp("执行 ID"),
@@ -226,7 +226,7 @@ func (s *Service) executionToolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "schedules_run", Category: "执行操作", Title: "立即执行定时任务", scope: "execute", role: "operator",
+			Name: "schedules_run", Category: "定时任务", Title: "立即执行定时任务", scope: "execute", role: "operator",
 			Description: "手动触发一个定时任务，返回 execution_id；不会修改任务的 cron 或上次运行时间。",
 			InputSchema: schema(map[string]any{
 				"schedule_id":     strProp("定时任务 ID"),
