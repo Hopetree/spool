@@ -10,7 +10,7 @@ export default function ToolExecutions() {
         subtitle="仅显示直接执行工具产生的记录；流程中使用工具的运行记录属于流程历史"
       />
       <Card>
-        <ExecutionTable kind="tool" showFilters />
+        <ExecutionTable kind="tool" showFilters showScheduledFilter />
       </Card>
     </div>
   );

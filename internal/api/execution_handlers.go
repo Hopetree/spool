@@ -167,8 +167,13 @@ func listExecutionsHandler(d Deps) gin.HandlerFunc {
 			where = append(where, "e.schedule_id = ?")
 			args = append(args, v)
 		}
-		if v := c.Query("scheduled"); v == "true" || v == "1" {
-			where = append(where, "e.schedule_id <> ''")
+		if v := c.Query("scheduled"); v != "" {
+			switch v {
+			case "true", "1":
+				where = append(where, "e.schedule_id <> ''")
+			case "false", "0":
+				where = append(where, "e.schedule_id = ''")
+			}
 		}
 		if v := c.Query("created_by"); v != "" {
 			where = append(where, "e.created_by = ?")

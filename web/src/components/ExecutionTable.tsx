@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Input, Select, Space, Table } from "antd";
+import { Checkbox, Input, Select, Space, Table, Tooltip } from "antd";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
@@ -14,6 +14,7 @@ interface Props {
   scheduledOnly?: boolean;
   showSchedule?: boolean;
   showFilters?: boolean;
+  showScheduledFilter?: boolean;
   showKind?: boolean;
   showKindFilter?: boolean;
   showVersion?: boolean;
@@ -53,6 +54,7 @@ export default function ExecutionTable({
   scheduledOnly,
   showSchedule,
   showFilters,
+  showScheduledFilter,
   showKind,
   showKindFilter,
   showVersion,
@@ -63,6 +65,7 @@ export default function ExecutionTable({
   const withVersion = showVersion ?? kind === "tool";
   const [status, setStatus] = useState<string>();
   const [kindFilter, setKindFilter] = useState<string>();
+  const [includeScheduled, setIncludeScheduled] = useState(false);
   const [keyword, setKeyword] = useState("");
   const [range, setRange] = useState("all");
   const [page, setPage] = useState(1);
@@ -81,7 +84,7 @@ export default function ExecutionTable({
       effectiveKind ?? "",
       refID ?? "",
       scheduleID ?? "",
-      scheduledOnly ? "scheduled" : "",
+      scheduledOnly ? "scheduled" : showScheduledFilter ? (includeScheduled ? "include-scheduled" : "exclude-scheduled") : "",
       status,
       keyword,
       range,
@@ -92,7 +95,7 @@ export default function ExecutionTable({
         kind: effectiveKind,
         ref_id: refID,
         schedule_id: scheduleID,
-        scheduled: scheduledOnly,
+        scheduled: scheduledOnly ? true : showScheduledFilter ? (includeScheduled ? undefined : false) : undefined,
         status,
         keyword,
         from: range === "all" ? undefined : dayjs().subtract(Number(range), "hour").valueOf(),
@@ -161,6 +164,19 @@ export default function ExecutionTable({
                   resetPage();
                 }}
               />
+              {showScheduledFilter && (
+                <Tooltip title="勾选后显示定时任务触发的执行记录">
+                  <Checkbox
+                    checked={includeScheduled}
+                    onChange={(e) => {
+                      setIncludeScheduled(e.target.checked);
+                      resetPage();
+                    }}
+                  >
+                    定时任务
+                  </Checkbox>
+                </Tooltip>
+              )}
             </>
           )}
         </Space>
