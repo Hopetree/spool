@@ -2,7 +2,7 @@
 
 内网 Linux 运维平台：无 Agent、SSH 直连，把日常操作沉淀为带版本的脚本工具，支持多主机批量执行、实时输出、DAG 流程编排与定时任务。
 
-> 当前状态：**M0–M5 核心功能完成**，并在其上完成 DAG 流程图编排、工具/流程分类、主机批量导入、执行历史增强与界面统一。设计文档见 [docs/superpowers/specs](docs/superpowers/specs/2026-11-26-spool-design.md)，待办需求见 [docs/backlog.md](docs/backlog.md)。
+> 当前状态：**M0–M5 核心功能完成**，并在其上完成 DAG 流程图编排、工具/流程分类、主机批量导入、执行历史增强与界面统一；MCP 只读接入（M6-1）已完成。设计文档见 [docs/superpowers/specs](docs/superpowers/specs/2026-11-26-spool-design.md)，待办需求见 [docs/backlog.md](docs/backlog.md)。
 
 ## 功能概览
 
@@ -81,6 +81,13 @@
 - 统一 PageHeader（面包屑/标题/操作）、表格行内文字链 + “更多”菜单、浅色状态标签
 - 列表支持搜索、状态与时间范围过滤、分页；不同资产的执行历史分开查看
 - 支持亮色/暗色主题切换，入口在侧边栏底部用户菜单；偏好保存在浏览器本地，日志与代码编辑器保持深色
+
+### MCP 接入（M6-1）
+
+- 独立 Bearer Token：绑定平台用户，scope 为 `read`/`execute`/`admin`，支持过期与吊销，只在创建时显示一次
+- `/mcp`：Streamable HTTP + JSON-RPC 2.0，支持 `initialize`、`tools/list`、`tools/call`
+- 22 个只读工具：主机/分组/凭据元数据、工具/版本/引用、流程、定时任务、执行历史/事件/日志、传输；审计与用户查询需 admin
+- `/mcp` 接入页：Token 管理、端点、Claude Desktop/Cursor/Cline 配置片段、能力清单；所有调用按真实用户写审计
 
 ## 技术栈
 
@@ -219,21 +226,16 @@ deploy/                  systemd 单元
 
 ## 待办需求
 
-### MCP 接入（暂不实施）
+### MCP 接入（M6-1 已完成）
 
-目标：把平台大部分能力以 MCP 工具暴露，任意支持 MCP 的 Agent 接入后能自助发现并理解平台能力；页面提供“接入配置 + 已实现能力”文档，配置可直接复制。
+任意支持 MCP 的 Agent 可通过独立 Bearer Token 接入 `/mcp`（Streamable HTTP + JSON-RPC 2.0），当前开放只读查询：平台概览、主机与分组、凭据元数据、工具/版本/引用、流程、定时任务、执行历史/事件/日志、传输记录；admin 角色 + admin scope 还可查询审计与用户。
 
-暂定范围：
+- Token 绑定平台用户，scope 为 `read`/`execute`/`admin`，可设有效期、可吊销，记录最近使用；所有 `tools/call` 按真实用户写审计
+- 接入页 `/mcp`：Token 管理、接入地址、Claude Desktop/Cursor/Cline 配置片段、能力清单
+- 执行类工具、管理写工具、限流/幂等、客户端真实联调仍待后续阶段
+- 详细能力清单与阶段计划见 [docs/backlog.md](docs/backlog.md)
 
-- MCP Server（Streamable HTTP + JSON-RPC），提供 `initialize`、`tools/list`、`tools/call`，并给出平台说明与工具级 JSON Schema
-- 能力覆盖主机查询、工具/版本/参数查询、工具执行与状态/日志跟踪、流程查询与执行、定时任务查询/触发/历史、执行历史/取消/重跑、临时命令等；写操作按角色与 scope 限制
-- 独立访问 Token（绑定用户与角色、只显示一次、可吊销、记录最近使用），所有 MCP 调用按真实用户写审计
-- 页面：接入地址与 Token 管理、Claude Desktop/Cursor/Cline 等可直接复制的配置、能力清单（名称/用途/权限/参数/示例）与联调状态
-- 工具描述遵循 MCP 注解（只读/破坏性提示），敏感字段永不返回
-
-当前不做实现，仅作为待办；详细设计、能力矩阵与分阶段验收见 [docs/backlog.md](docs/backlog.md)。
-
-**对当前开发的要求**：新增能力优先放在 service 层并保持与 HTTP/UI 解耦，参数校验、权限、审计、稳定 JSON DTO 可被未来的 MCP 层复用；长任务保持“创建返回 ID + 查询状态/日志”的模式。
+**对当前开发的要求**：新增能力优先放在 service 层并保持与 HTTP/UI 解耦，参数校验、权限、审计、稳定 JSON DTO 可被 MCP 层复用；长任务保持“创建返回 ID + 查询状态/日志”的模式。
 
 ### 工具版本导入导出（暂不实施）
 
@@ -251,6 +253,7 @@ deploy/                  systemd 单元
 | M4（已完成） | 定时任务（cron、并发策略）、通知渠道 |
 | M5（已完成） | 临时命令、文件分发/下载、用户管理、审计页面、打包 |
 | M5+（已完成） | 工具/流程分类、批量导入、执行历史隔离与增强、界面统一 |
-| M6（待排期） | MCP Server、能力清单、接入配置页 |
+| M6-1（已完成） | MCP Token、Streamable HTTP JSON-RPC、22 个只读工具、接入页 |
+| M6-2+（待排期） | 执行类/管理写工具、限流与幂等、客户端真实联调 |
 | 待排期 | 工具版本导入导出 |
 | 收尾（待排期） | 执行记录自动清理、运行时设置页、前端分包与日志虚拟滚动 |

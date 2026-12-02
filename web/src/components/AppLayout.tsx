@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  ApiOutlined,
   ApartmentOutlined,
   BellOutlined,
   ClockCircleOutlined,
@@ -55,6 +56,7 @@ function selectedKey(pathname: string): string {
     "/files",
     "/users",
     "/envars",
+    "/mcp",
     "/channels",
     "/audit",
     "/password",
@@ -114,7 +116,7 @@ export default function AppLayout() {
 
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("spool.sidebar.collapsed") === "true");
   const current = selectedKey(location.pathname);
-  const systemActive = ["/users", "/envars", "/channels", "/audit"].includes(current);
+  const systemActive = ["/users", "/envars", "/mcp", "/channels", "/audit"].includes(current);
   const [systemOpen, setSystemOpen] = useState(systemActive);
 
   useEffect(() => {
@@ -183,6 +185,7 @@ export default function AppLayout() {
     items: [
       { to: "/users", label: "用户", icon: <TeamOutlined style={{ color: "#a5b4fc" }} /> },
       { to: "/envars", label: "环境变量", icon: <SettingOutlined style={{ color: "#67e8f9" }} /> },
+      { to: "/mcp", label: "MCP 接入", icon: <ApiOutlined style={{ color: "#38bdf8" }} /> },
       { to: "/channels", label: "通知渠道", icon: <BellOutlined style={{ color: "#fda4af" }} /> },
       { to: "/audit", label: "审计日志", icon: <FileSearchOutlined style={{ color: "#cbd5e1" }} /> },
     ],

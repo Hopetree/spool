@@ -61,6 +61,9 @@ const actionLabels: Record<string, string> = {
   "envar.update": "编辑环境变量",
   "envar.delete": "删除环境变量",
   "envar.reveal": "查看环境变量值",
+  "mcp.token.create": "创建 MCP Token",
+  "mcp.token.revoke": "吊销 MCP Token",
+  "mcp.call": "MCP 调用",
 };
 
 const actionOptions = Object.entries(actionLabels)
@@ -81,6 +84,8 @@ const resourceLabels: Record<string, string> = {
   user: "用户",
   transfer: "传输",
   platform_env: "环境变量",
+  mcp_token: "MCP Token",
+  mcp: "MCP",
 };
 
 const summaryLabels: Record<string, string> = {
@@ -120,6 +125,9 @@ const summaryLabels: Record<string, string> = {
   step_run: "步骤执行",
   elapsed_ms: "耗时",
   error: "错误",
+  tool: "工具",
+  client: "客户端",
+  scopes: "权限",
 };
 
 const summaryOrder = [
@@ -127,6 +135,9 @@ const summaryOrder = [
   "created",
   "failed",
   "error",
+  "tool",
+  "client",
+  "scopes",
   "kind",
   "target_kind",
   "type",

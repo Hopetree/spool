@@ -23,6 +23,7 @@ import (
 	"github.com/Hopetree/spool/internal/flow"
 	"github.com/Hopetree/spool/internal/host"
 	"github.com/Hopetree/spool/internal/lockfile"
+	"github.com/Hopetree/spool/internal/mcp"
 	"github.com/Hopetree/spool/internal/notify"
 	"github.com/Hopetree/spool/internal/schedule"
 	"github.com/Hopetree/spool/internal/sshx"
@@ -116,6 +117,8 @@ func run() error {
 		return err
 	}
 	scheduleSvc := schedule.NewService(st.DB, toolSvc, flowSvc, credSvc, engine, notifySvc, loc)
+	mcpSvc := mcp.NewService(st.DB, authSvc, auditSvc, hostSvc, toolSvc, flowSvc, scheduleSvc,
+		engine, transferSvc, credSvc, version, cfg.Server.BaseURL)
 	engine.SetOnFinish(func(id string) { scheduleSvc.HandleExecutionFinished(context.Background(), id) })
 	if err := scheduleSvc.Start(context.Background()); err != nil {
 		return err
@@ -142,6 +145,7 @@ func run() error {
 		Flows:       flowSvc,
 		Engine:      engine,
 		Schedules:   scheduleSvc,
+		MCP:         mcpSvc,
 		Notify:      notifySvc,
 		Transfers:   transferSvc,
 		Version:     version,

@@ -20,6 +20,7 @@ import (
 	"github.com/Hopetree/spool/internal/exec"
 	"github.com/Hopetree/spool/internal/flow"
 	"github.com/Hopetree/spool/internal/host"
+	"github.com/Hopetree/spool/internal/mcp"
 	"github.com/Hopetree/spool/internal/notify"
 	"github.com/Hopetree/spool/internal/schedule"
 	"github.com/Hopetree/spool/internal/sshx"
@@ -89,6 +90,8 @@ func newTestEnv(t *testing.T) *testEnv {
 	}
 	t.Cleanup(engine.Stop)
 	notifySvc := notify.NewService(st.DB, credSvc, "")
+	auditSvc := audit.NewService(st.DB)
+	hostSvc := host.NewService(st.DB, credSvc, prober, "tofu")
 	transferSvc := transfer.NewService(st.DB, credSvc, "tofu", transfer.Config{
 		TempDir:          filepath.Join(cfg.DataDir, "tmp"),
 		MaxUploadBytes:   10 * 1024 * 1024,
@@ -100,19 +103,22 @@ func newTestEnv(t *testing.T) *testEnv {
 		t.Fatalf("schedule start: %v", err)
 	}
 	t.Cleanup(scheduleSvc.Stop)
+	mcpSvc := mcp.NewService(st.DB, authSvc, auditSvc, hostSvc, toolSvc, flowSvc, scheduleSvc,
+		engine, transferSvc, credSvc, "test", "")
 	env := &testEnv{
 		router: NewRouter(Deps{
 			Cfg:         &cfg,
 			Store:       st,
 			Auth:        authSvc,
-			Audit:       audit.NewService(st.DB),
+			Audit:       auditSvc,
 			Credentials: credSvc,
 			Envars:      envSvc,
-			Hosts:       host.NewService(st.DB, credSvc, prober, "tofu"),
+			Hosts:       hostSvc,
 			Tools:       toolSvc,
 			Flows:       flowSvc,
 			Engine:      engine,
 			Schedules:   scheduleSvc,
+			MCP:         mcpSvc,
 			Notify:      notifySvc,
 			Transfers:   transferSvc,
 			Version:     "test",

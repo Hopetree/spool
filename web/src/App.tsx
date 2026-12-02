@@ -16,6 +16,7 @@ import Groups from "./pages/Groups";
 import Home from "./pages/Home";
 import Hosts from "./pages/Hosts";
 import Login from "./pages/Login";
+import Mcp from "./pages/Mcp";
 import Password from "./pages/Password";
 import ScheduleDetail from "./pages/ScheduleDetail";
 import ScheduleEditor from "./pages/ScheduleEditor";
@@ -61,6 +62,7 @@ const router = createBrowserRouter([
           { path: "channels", element: <Channels /> },
           { path: "files", element: <Files /> },
           { path: "envars", element: <EnVars /> },
+          { path: "mcp", element: <Mcp /> },
           { path: "users", element: <Users /> },
           { path: "audit", element: <Audit /> },
           { path: "password", element: <Password /> },

@@ -1,0 +1,502 @@
+import { useState } from "react";
+import {
+  Alert,
+  App as AntApp,
+  Button,
+  Card,
+  Checkbox,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Popconfirm,
+  Select,
+  Space,
+  Table,
+  Tabs,
+  Tag,
+  Tooltip,
+  Typography,
+} from "antd";
+import { CopyOutlined, PlusOutlined } from "@ant-design/icons";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import dayjs from "dayjs";
+import { useNavigate } from "react-router-dom";
+import { ApiError } from "../api/client";
+import {
+  createMCPToken,
+  listMCPCapabilities,
+  listMCPTokens,
+  revokeMCPToken,
+  type MCPToken,
+  type MCPTokenCreated,
+} from "../api/mcp";
+import { listUsers } from "../api/users";
+import PageHeader from "../components/PageHeader";
+import { useAuthStore } from "../stores/auth";
+
+interface TokenForm {
+  name: string;
+  user_id: string;
+  scopes: string[];
+  expires_in_days: number;
+}
+
+const scopeLabels: Record<string, string> = { read: "只读", execute: "执行", admin: "管理" };
+const scopeColors: Record<string, string> = { read: "blue", execute: "orange", admin: "red" };
+const roleLabels: Record<string, string> = { viewer: "只读", admin: "管理员" };
+
+function ConfigBlock({ text }: { text: string }) {
+  const { message } = AntApp.useApp();
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      message.success("已复制配置");
+    } catch {
+      message.error("复制失败");
+    }
+  };
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+        <Button size="small" icon={<CopyOutlined />} onClick={copy}>
+          复制
+        </Button>
+      </div>
+      <pre
+        style={{
+          margin: 0,
+          padding: 12,
+          overflowX: "auto",
+          borderRadius: 6,
+          background: "var(--app-surface-muted)",
+          color: "var(--app-text)",
+          fontFamily: "Menlo, Consolas, monospace",
+          fontSize: 12,
+          lineHeight: 1.6,
+        }}
+      >
+        {text}
+      </pre>
+    </div>
+  );
+}
+
+export default function McpAccess() {
+  const navigate = useNavigate();
+  const { message } = AntApp.useApp();
+  const qc = useQueryClient();
+  const me = useAuthStore((state) => state.user);
+  const isAdmin = me?.role === "admin";
+  const [createOpen, setCreateOpen] = useState(false);
+  const [created, setCreated] = useState<MCPTokenCreated | null>(null);
+  const [form] = Form.useForm<TokenForm>();
+
+  const { data: tokenData, isLoading } = useQuery({
+    queryKey: ["mcp-tokens"],
+    queryFn: listMCPTokens,
+    enabled: isAdmin,
+  });
+  const { data: capabilities } = useQuery({
+    queryKey: ["mcp-capabilities"],
+    queryFn: listMCPCapabilities,
+    enabled: isAdmin,
+  });
+  const { data: users = [] } = useQuery({
+    queryKey: ["users"],
+    queryFn: listUsers,
+    enabled: isAdmin,
+  });
+
+  const tokens = tokenData?.items ?? [];
+  const endpoint = `${window.location.origin}/mcp`;
+  const tokenPlaceholder = "<YOUR_MCP_TOKEN>";
+  const configs = {
+    generic: JSON.stringify(
+      {
+        mcpServers: {
+          spool: {
+            url: endpoint,
+            headers: { Authorization: `Bearer ${tokenPlaceholder}` },
+          },
+        },
+      },
+      null,
+      2,
+    ),
+    claude: JSON.stringify(
+      {
+        mcpServers: {
+          spool: {
+            type: "http",
+            url: endpoint,
+            headers: { Authorization: `Bearer ${tokenPlaceholder}` },
+          },
+        },
+      },
+      null,
+      2,
+    ),
+    cursor: JSON.stringify(
+      {
+        mcpServers: {
+          spool: {
+            url: endpoint,
+            headers: { Authorization: "Bearer ${env:SPOOL_MCP_TOKEN}" },
+          },
+        },
+      },
+      null,
+      2,
+    ),
+    cline: JSON.stringify(
+      {
+        mcpServers: {
+          spool: {
+            type: "streamableHttp",
+            url: endpoint,
+            headers: { Authorization: "Bearer ${env:SPOOL_MCP_TOKEN}" },
+          },
+        },
+      },
+      null,
+      2,
+    ),
+  };
+
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: ["mcp-tokens"] });
+  };
+
+  const create = useMutation({
+    mutationFn: createMCPToken,
+    onSuccess: (data) => {
+      setCreateOpen(false);
+      setCreated(data);
+      form.resetFields();
+      invalidate();
+    },
+    onError: (err) => message.error(err instanceof ApiError ? err.message : "创建失败"),
+  });
+
+  const revoke = useMutation({
+    mutationFn: revokeMCPToken,
+    onSuccess: () => {
+      message.success("Token 已吊销");
+      invalidate();
+    },
+    onError: (err) => message.error(err instanceof ApiError ? err.message : "吊销失败"),
+  });
+
+  const copyToken = async () => {
+    if (!created) return;
+    try {
+      await navigator.clipboard.writeText(created.token);
+      message.success("Token 已复制");
+    } catch {
+      message.error("复制失败");
+    }
+  };
+
+  if (!isAdmin) {
+    return (
+      <Card>
+        <Typography.Title level={4}>MCP 接入仅管理员可配置</Typography.Title>
+        <Button onClick={() => navigate("/")}>返回工作台</Button>
+      </Card>
+    );
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="MCP 接入"
+        subtitle="通过独立 Token 让 Agent 查询平台资源（当前只读）"
+        crumbs={[{ title: "系统管理", to: "/users" }, { title: "MCP 接入" }]}
+        extra={
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => {
+              form.setFieldsValue({
+                name: "",
+                user_id: me?.id ?? "",
+                scopes: ["read"],
+                expires_in_days: 90,
+              });
+              setCreateOpen(true);
+            }}
+          >
+            创建 Token
+          </Button>
+        }
+      />
+
+      <Card title="接入信息" style={{ marginBottom: 16 }}>
+        <Space direction="vertical" size={10} style={{ width: "100%" }}>
+          <div>
+            <Typography.Text type="secondary">MCP 端点</Typography.Text>
+            <div style={{ marginTop: 4 }}>
+              <Typography.Text code copyable={{ text: endpoint }}>
+                {endpoint}
+              </Typography.Text>
+            </div>
+          </div>
+          <Space size={24} wrap>
+            <span>
+              <Typography.Text type="secondary">协议版本：</Typography.Text>
+              {capabilities?.protocol_version ?? "2025-03-26"}
+            </span>
+            <span>
+              <Typography.Text type="secondary">认证方式：</Typography.Text>
+              <Typography.Text code>Authorization: Bearer &lt;Token&gt;</Typography.Text>
+            </span>
+            <span>
+              <Typography.Text type="secondary">当前能力：</Typography.Text>
+              只读查询
+            </span>
+          </Space>
+          <Alert
+            type="info"
+            showIcon
+            message="每个 Token 绑定一个平台用户，权限 = 用户角色 + Token scope；每次 MCP 调用按真实用户写入审计。"
+          />
+        </Space>
+      </Card>
+
+      <Card title={`访问令牌（${tokens.length}）`} style={{ marginBottom: 16 }}>
+        <Table<MCPToken>
+          rowKey="id"
+          size="small"
+          loading={isLoading}
+          dataSource={tokens}
+          pagination={false}
+          scroll={{ x: 1080 }}
+          columns={[
+            { title: "名称", dataIndex: "name", width: 150, ellipsis: true },
+            {
+              title: "所属用户",
+              width: 170,
+              render: (_, token) => (
+                <Space direction="vertical" size={0}>
+                  <span>{token.display_name || token.username}</span>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {token.username}
+                  </Typography.Text>
+                </Space>
+              ),
+            },
+            {
+              title: "权限",
+              width: 160,
+              render: (_, token) => (
+                <Space size={4} wrap>
+                  {token.scopes.map((scope) => (
+                    <Tag key={scope} color={scopeColors[scope] ?? "default"}>
+                      {scopeLabels[scope] ?? scope}
+                    </Tag>
+                  ))}
+                </Space>
+              ),
+            },
+            {
+              title: "创建时间",
+              dataIndex: "created_at",
+              width: 160,
+              render: (v: number) => dayjs(v).format("YYYY-MM-DD HH:mm"),
+            },
+            {
+              title: "最近使用",
+              width: 190,
+              render: (_, token) => {
+                if (!token.last_used_at) return "—";
+                const line = dayjs(token.last_used_at).format("YYYY-MM-DD HH:mm");
+                return (
+                  <Tooltip title={`${token.last_used_ip || "未知 IP"} · ${token.last_used_client || "未知客户端"}`}>
+                    <span>{line}</span>
+                  </Tooltip>
+                );
+              },
+            },
+            {
+              title: "有效期",
+              width: 150,
+              render: (_, token) => (token.expires_at ? dayjs(token.expires_at).format("YYYY-MM-DD") : "永不过期"),
+            },
+            {
+              title: "状态",
+              width: 100,
+              render: (_, token) => {
+                const expired = token.expires_at ? token.expires_at < Date.now() : false;
+                if (token.revoked) return <Tag>已吊销</Tag>;
+                if (expired) return <Tag color="orange">已过期</Tag>;
+                return <Tag color="green">有效</Tag>;
+              },
+            },
+            {
+              title: "操作",
+              width: 90,
+              fixed: "right",
+              render: (_, token) =>
+                token.revoked ? (
+                  "—"
+                ) : (
+                  <Popconfirm
+                    title="吊销后使用该 Token 的客户端将立即无法访问，确认吊销？"
+                    okText="吊销"
+                    okButtonProps={{ danger: true }}
+                    onConfirm={() => revoke.mutate(token.id)}
+                  >
+                    <Button type="link" size="small" danger style={{ paddingInline: 0 }}>
+                      吊销
+                    </Button>
+                  </Popconfirm>
+                ),
+            },
+          ]}
+        />
+      </Card>
+
+      <Card title="接入配置" style={{ marginBottom: 16 }}>
+        <Tabs
+          items={[
+            { key: "generic", label: "通用 JSON", children: <ConfigBlock text={configs.generic} /> },
+            { key: "claude", label: "Claude Desktop", children: <ConfigBlock text={configs.claude} /> },
+            { key: "cursor", label: "Cursor", children: <ConfigBlock text={configs.cursor} /> },
+            { key: "cline", label: "Cline", children: <ConfigBlock text={configs.cline} /> },
+          ]}
+        />
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          客户端配置字段可能随版本变化，请按客户端文档调整；Token 建议通过环境变量传入，不要提交到代码仓库。
+        </Typography.Text>
+      </Card>
+
+      <Card title={`能力清单（${capabilities?.tools.length ?? 0}）`}>
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="当前阶段仅开放只读查询；执行、管理写操作将在后续阶段开放。"
+        />
+        <Table
+          rowKey="name"
+          size="small"
+          dataSource={capabilities?.tools ?? []}
+          pagination={false}
+          scroll={{ x: 900 }}
+          columns={[
+            {
+              title: "工具",
+              width: 240,
+              render: (_, item) => (
+                <Space direction="vertical" size={0}>
+                  <Typography.Text code>{item.name}</Typography.Text>
+                  {item.title && <Typography.Text type="secondary">{item.title}</Typography.Text>}
+                </Space>
+              ),
+            },
+            { title: "用途", dataIndex: "description" },
+            {
+              title: "权限",
+              width: 100,
+              render: (_, item) => (
+                <Tag color={item.scope === "admin" ? "red" : "blue"}>{scopeLabels[item.scope] ?? item.scope}</Tag>
+              ),
+            },
+            {
+              title: "最低角色",
+              width: 110,
+              render: (_, item) => roleLabels[item.role] ?? item.role,
+            },
+          ]}
+        />
+      </Card>
+
+      <Modal
+        open={createOpen}
+        title="创建 MCP Token"
+        okText="创建"
+        cancelText="取消"
+        confirmLoading={create.isPending}
+        onOk={() => form.submit()}
+        onCancel={() => setCreateOpen(false)}
+        destroyOnClose
+      >
+        <Form<TokenForm> form={form} layout="vertical" onFinish={(values) => create.mutate(values)}>
+          <Form.Item
+            name="name"
+            label="名称"
+            rules={[{ required: true, message: "请输入 Token 名称" }]}
+          >
+            <Input placeholder="如：本地 Claude Desktop" maxLength={64} />
+          </Form.Item>
+          <Form.Item name="user_id" label="所属用户" rules={[{ required: true, message: "请选择用户" }]}>
+            <Select
+              showSearch
+              optionFilterProp="label"
+              options={users.map((user) => ({
+                value: user.id,
+                label: `${user.display_name || user.username}（${user.username}）${
+                  user.must_change_password ? " · 需先改密" : ""
+                }`,
+                disabled: !user.enabled || user.must_change_password,
+              }))}
+            />
+          </Form.Item>
+          <Form.Item
+            name="scopes"
+            label="权限"
+            rules={[
+              { required: true, message: "请选择至少一个权限" },
+              {
+                validator: (_, value: string[]) =>
+                  value?.includes("read") || value?.includes("admin")
+                    ? Promise.resolve()
+                    : Promise.reject(new Error("至少需要只读或管理权限")),
+              },
+            ]}
+          >
+            <Checkbox.Group
+              options={[
+                { value: "read", label: "只读：查询主机、工具、流程、执行等" },
+                { value: "execute", label: "执行：后续开放" },
+                { value: "admin", label: "管理：审计、用户及后续写操作" },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item
+            name="expires_in_days"
+            label="有效期（天）"
+            extra="0 表示永不过期；建议设置有效期。"
+            rules={[{ required: true, message: "请输入有效期" }]}
+          >
+            <InputNumber min={0} max={3650} style={{ width: "100%" }} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        open={!!created}
+        title="Token 已创建"
+        onCancel={() => setCreated(null)}
+        footer={
+          <Button type="primary" onClick={() => setCreated(null)}>
+            我已保存
+          </Button>
+        }
+        maskClosable={false}
+      >
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="Token 只显示这一次，关闭后无法再次查看。请立即复制并妥善保存。"
+        />
+        <Input.TextArea value={created?.token} readOnly autoSize={{ minRows: 2, maxRows: 4 }} />
+        <Button icon={<CopyOutlined />} style={{ marginTop: 12 }} onClick={copyToken}>
+          复制 Token
+        </Button>
+      </Modal>
+    </div>
+  );
+}

@@ -1,10 +1,28 @@
 # 待办需求
 
-本文件记录尚未排期、但已明确方向的需求。当前只做设计约束，不实现。
+本文件记录需求状态。MCP 接入 M6-1 已实现；其余内容仍作为待办和设计约束。
 
 ## MCP 接入
 
-**状态：待排期（等平台核心功能完善后再实施）**
+**状态：M6-1 已完成（2026-12-02）；M6-2 起待排期**
+
+### 当前实现（M6-1）
+
+- `mcp_tokens` 表：Token 绑定平台用户，scope 为 `read` / `execute` / `admin`，SHA-256 哈希存储、可设过期时间、可吊销，记录最近使用时间/IP/客户端。
+- `POST /mcp`：Streamable HTTP + JSON-RPC 2.0，支持 `initialize`、`ping`、`tools/list`、`tools/call`、通知；无状态，不建立会话。
+- Token 认证：`Authorization: Bearer <token>`；权限 = 用户角色 ∩ Token scope；admin scope 且用户为 admin 才能调用审计/用户工具。
+- 已实现 22 个只读工具：
+  - 平台概览：`spool_overview`
+  - 主机与凭据：`hosts_list`、`hosts_get`、`host_groups_list`、`credentials_list`
+  - 工具：`tools_list`、`tools_get`、`tools_versions_list`、`tools_references`
+  - 流程：`flows_list`、`flows_get`
+  - 定时任务：`schedules_list`、`schedules_get`、`schedules_next_runs`
+  - 执行：`executions_list`、`executions_get`、`executions_events`、`executions_log`
+  - 传输：`transfers_list`、`transfers_get`
+  - 管理只读：`audit_list`、`users_list`（需 admin 角色 + admin scope）
+- 每次 `tools/call` 写审计：action `mcp.call`，记录真实用户、工具名、客户端与结果，不记录参数内容。
+- 接入页 `/mcp`：Token 管理、接入地址、Claude Desktop/Cursor/Cline 配置片段、能力清单。
+- 执行类工具、管理写工具、限流/幂等、客户端真实联调尚未实现。
 
 ### 背景与目标
 
@@ -17,7 +35,7 @@
 
 同时平台需要一个“MCP 接入”页面，展示接入配置与已实现能力，配置可直接复制，能力说明与 MCP Server 实际暴露的 `tools/list` 保持一致，相当于一份可交互的接入文档。
 
-MCP 功能本身暂不实现；当前开发只需保证后续能平滑接入。
+M6-1 已实现只读接入；执行类和管理写工具仍按后续阶段推进。
 
 ### 范围（暂定）
 
@@ -84,7 +102,7 @@ MCP 功能本身暂不实现；当前开发只需保证后续能平滑接入。
 
 ### 接入页面
 
-位置：系统管理 → MCP 接入（暂定）。
+位置：系统管理 → MCP 接入（`/mcp`）。M6-1 已提供端点、Token 管理、配置片段与能力清单；总开关、健康检查和全量吊销为后续优化。
 
 内容：
 
@@ -114,13 +132,13 @@ MCP 尚未实现，但后续接入不应重写业务逻辑。当前功能开发�
 - 不允许 MCP 读取凭据明文或会话 Token；
 - 不在本期实现多租户或跨平台联邦。
 
-### 分阶段实施（未来）
+### 分阶段实施
 
 | 阶段 | 内容 | 验收 |
 |---|---|---|
-| M6-0（现在） | 仅保留设计与开发约束，不写 MCP 代码 | 新功能满足 service 层复用要求 |
-| M6-1 | Token、MCP Server 骨架、只读工具、审计、接入页文档 | Agent 可初始化、发现并查询主机/工具/流程/执行 |
-| M6-2 | 执行类工具、状态/日志跟踪、取消/重跑、幂等与限流 | Agent 可发起执行并获取完整结果，审计可追溯 |
+| M6-0（已完成） | 设计约束与 service 层可复用要求 | 新功能满足 service 层复用要求 |
+| M6-1（已完成，2026-12-02） | Token、MCP Server 骨架、只读工具、审计、接入页文档 | Agent 可初始化、发现并查询主机/工具/流程/执行 |
+| M6-2（待排期） | 执行类工具、状态/日志跟踪、取消/重跑、幂等与限流 | Agent 可发起执行并获取完整结果，审计可追溯 |
 | M6-3 | 管理类写工具、文件分发、危险操作注解与权限细化 | 权限矩阵测试通过 |
 | M6-4 | 客户端兼容性、协议一致性测试、文档与示例完善 | Claude Desktop/Cursor/Cline 至少各完成一次真实联调 |
 

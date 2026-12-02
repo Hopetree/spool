@@ -1,0 +1,184 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Hopetree/spool/internal/auth"
+	"github.com/Hopetree/spool/internal/store"
+)
+
+func newMCPTestService(t *testing.T) (*Service, *store.Store, string, string) {
+	t.Helper()
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	adminID := store.NewULID()
+	viewerID := store.NewULID()
+	now := time.Now().UnixMilli()
+	for _, user := range []struct {
+		id, username, role string
+		mustChange         bool
+	}{
+		{adminID, "admin", "admin", false},
+		{viewerID, "viewer", "viewer", false},
+	} {
+		_, err := st.DB.Exec(`INSERT INTO users
+			(id, username, display_name, password_hash, role, enabled, must_change_password, created_at, updated_at)
+			VALUES (?, ?, ?, 'x', ?, 1, ?, ?, ?)`,
+			user.id, user.username, user.username, user.role, user.mustChange, now, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	svc := &Service{db: st.DB, version: "test", nowFn: func() time.Time { return time.UnixMilli(now) }}
+	return svc, st, adminID, viewerID
+}
+
+func TestTokenLifecycleAndAuthentication(t *testing.T) {
+	svc, st, adminID, _ := newMCPTestService(t)
+	ctx := context.Background()
+	token, plaintext, err := svc.CreateToken(ctx, TokenInput{
+		Name: "desktop", UserID: adminID, Scopes: []string{"read"}, ExpiresInDays: 30,
+	}, adminID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(plaintext, "spool_mcp_") || token.Name != "desktop" {
+		t.Fatalf("token = %+v plaintext=%q", token, plaintext)
+	}
+	var stored string
+	if err := st.DB.Get(&stored, `SELECT token_hash FROM mcp_tokens WHERE id = ?`, token.ID); err != nil {
+		t.Fatal(err)
+	}
+	if stored == plaintext || stored == "" {
+		t.Fatal("token was not hashed")
+	}
+	info, err := svc.Authenticate(ctx, plaintext, "127.0.0.1", "test-client")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.User.ID != adminID || !info.Scopes["read"] {
+		t.Fatalf("info = %+v", info)
+	}
+	items, err := svc.ListTokens(ctx)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("items=%+v err=%v", items, err)
+	}
+	if info, err := svc.Authenticate(ctx, plaintext, "127.0.0.1", "test-client"); err != nil || info.User.Username != "admin" {
+		t.Fatalf("auth after use: %+v %v", info, err)
+	}
+	var lastUsed *int64
+	if err := st.DB.Get(&lastUsed, `SELECT last_used_at FROM mcp_tokens WHERE id = ?`, token.ID); err != nil {
+		t.Fatal(err)
+	}
+	if lastUsed == nil {
+		t.Fatal("last_used_at was not updated")
+	}
+	if err := svc.RevokeToken(ctx, token.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Authenticate(ctx, plaintext, "", ""); err != ErrUnauthorized {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestTokenExpiryAndValidation(t *testing.T) {
+	svc, st, adminID, _ := newMCPTestService(t)
+	ctx := context.Background()
+	now := time.Now()
+	svc.SetNowForTest(func() time.Time { return now })
+	token, plaintext, err := svc.CreateToken(ctx, TokenInput{
+		Name: "short", UserID: adminID, Scopes: []string{"read"}, ExpiresInDays: 1,
+	}, adminID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = token
+	now = now.Add(48 * time.Hour)
+	if _, err := svc.Authenticate(ctx, plaintext, "", ""); err != ErrUnauthorized {
+		t.Fatalf("expired token err = %v", err)
+	}
+	if _, _, err := svc.CreateToken(ctx, TokenInput{
+		Name: "bad-scope", UserID: adminID, Scopes: []string{"root"},
+	}, adminID); err == nil {
+		t.Fatal("expected invalid scope")
+	}
+	disabledID := store.NewULID()
+	_, _ = st.DB.Exec(`INSERT INTO users
+		(id, username, display_name, password_hash, role, enabled, must_change_password, created_at, updated_at)
+		VALUES (?, 'locked', 'locked', 'x', 'viewer', 1, 1, 1, 1)`, disabledID)
+	if _, _, err := svc.CreateToken(ctx, TokenInput{Name: "locked", UserID: disabledID}, adminID); err == nil {
+		t.Fatal("expected must-change-password user to be rejected")
+	}
+}
+
+func TestProtocolInitializeAndToolsList(t *testing.T) {
+	svc, _, adminID, viewerID := newMCPTestService(t)
+	ctx := context.Background()
+	viewer := &AuthInfo{User: auth.User{ID: viewerID, Username: "viewer", Role: "viewer"},
+		Scopes: map[string]bool{"read": true}}
+	admin := &AuthInfo{User: auth.User{ID: adminID, Username: "admin", Role: "admin"},
+		Scopes: map[string]bool{"read": true, "admin": true}}
+
+	resp, has := svc.HandleRPC(ctx, viewer, []byte(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}`), CallMeta{})
+	if !has || resp.Error != nil {
+		t.Fatalf("initialize = %+v", resp)
+	}
+	result := resp.Result.(map[string]any)
+	if result["protocolVersion"] != "2024-11-05" {
+		t.Fatalf("version = %v", result["protocolVersion"])
+	}
+
+	resp, has = svc.HandleRPC(ctx, viewer, []byte(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`), CallMeta{})
+	if !has || resp.Error != nil {
+		t.Fatalf("tools/list = %+v", resp)
+	}
+	body, _ := json.Marshal(resp.Result)
+	if !strings.Contains(string(body), "hosts_list") {
+		t.Fatalf("tools = %s", body)
+	}
+	if strings.Contains(string(body), "audit_list") {
+		t.Fatalf("viewer saw admin tool: %s", body)
+	}
+
+	resp, has = svc.HandleRPC(ctx, admin, []byte(`{"jsonrpc":"2.0","id":3,"method":"tools/list"}`), CallMeta{})
+	if !has || !strings.Contains(mustJSON(t, resp.Result), "audit_list") {
+		t.Fatalf("admin tools = %+v", resp)
+	}
+
+	resp, has = svc.HandleRPC(ctx, viewer, []byte(`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"audit_list","arguments":{}}}`), CallMeta{})
+	if !has || resp.Error == nil || resp.Error.Code != -32003 {
+		t.Fatalf("admin call as viewer = %+v", resp)
+	}
+
+	resp, has = svc.HandleRPC(ctx, admin, []byte(`{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"spool_overview","arguments":{}}}`), CallMeta{})
+	if !has || resp.Error != nil {
+		t.Fatalf("overview = %+v", resp)
+	}
+	call, ok := resp.Result.(toolCallResult)
+	if !ok || call.IsError {
+		t.Fatalf("overview result = %#v", resp.Result)
+	}
+	if _, has := svc.HandleRPC(ctx, viewer, []byte(`{"jsonrpc":"2.0","method":"notifications/initialized"}`), CallMeta{}); has {
+		t.Fatal("notification should not have a response")
+	}
+}
+
+func mustJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}

@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -14,6 +15,7 @@ import (
 	"github.com/Hopetree/spool/internal/exec"
 	"github.com/Hopetree/spool/internal/flow"
 	"github.com/Hopetree/spool/internal/host"
+	"github.com/Hopetree/spool/internal/mcp"
 	"github.com/Hopetree/spool/internal/notify"
 	"github.com/Hopetree/spool/internal/schedule"
 	"github.com/Hopetree/spool/internal/store"
@@ -34,6 +36,7 @@ type Deps struct {
 	Flows       *flow.Service
 	Engine      *exec.Engine
 	Schedules   *schedule.Service
+	MCP         *mcp.Service
 	Notify      *notify.Service
 	Transfers   *transfer.Service
 	Version     string
@@ -46,6 +49,18 @@ func NewRouter(d Deps) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(gin.Recovery(), SecurityHeaders(), OriginCheck(d.Cfg), requestLog())
+
+	r.POST("/mcp", mcpEndpointHandler(d))
+	r.GET("/mcp", func(c *gin.Context) {
+		// The SPA uses /mcp as its access page while MCP clients POST JSON-RPC
+		// to the same path. Browsers get HTML; protocol clients get 405.
+		if strings.Contains(c.GetHeader("Accept"), "text/html") && d.WebHandler != nil {
+			d.WebHandler.ServeHTTP(c.Writer, c.Request)
+			return
+		}
+		c.Header("Allow", http.MethodPost)
+		c.Status(http.StatusMethodNotAllowed)
+	})
 
 	v1 := r.Group("/api/v1")
 	v1.GET("/version", func(c *gin.Context) {
@@ -112,6 +127,10 @@ func NewRouter(d Deps) *gin.Engine {
 	admin.POST("/users/:id/reset-password", resetUserPasswordHandler(d))
 	admin.POST("/users/:id/logout-all", logoutAllSessionsHandler(d))
 	admin.GET("/audit", listAuditHandler(d))
+	admin.GET("/mcp/tokens", listMCPTokensHandler(d))
+	admin.POST("/mcp/tokens", createMCPTokenHandler(d))
+	admin.POST("/mcp/tokens/:id/revoke", revokeMCPTokenHandler(d))
+	admin.GET("/mcp/capabilities", mcpCapabilitiesHandler(d))
 
 	authed.GET("/hosts", listHostsHandler(d))
 	authed.GET("/hosts/:id", getHostHandler(d))
