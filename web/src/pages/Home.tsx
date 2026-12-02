@@ -18,6 +18,7 @@ import { listExecutions, type Execution } from "../api/executions";
 import ExecutionTable from "../components/ExecutionTable";
 import PageHeader from "../components/PageHeader";
 import { useAuthStore } from "../stores/auth";
+import { canManageAssets } from "../utils/permissions";
 
 const trendDays = 7;
 
@@ -59,7 +60,7 @@ function buildTrend(items: Execution[]): { buckets: DayBucket[]; total: number; 
 export default function Home() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
-  const canWrite = user?.role === "admin";
+  const canWrite = canManageAssets(user?.role);
 
   const { data: hostPage } = useQuery({
     queryKey: ["hosts", "home"],

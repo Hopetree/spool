@@ -10,6 +10,7 @@ import {
   Select,
   Space,
   Switch,
+  Typography,
 } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
@@ -28,6 +29,7 @@ import CodeEditor from "../components/CodeEditor";
 import PageHeader from "../components/PageHeader";
 import { UnsavedChangesModal, useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import { useAuthStore } from "../stores/auth";
+import { canManageAssets } from "../utils/permissions";
 
 interface ParamForm {
   name: string;
@@ -68,7 +70,7 @@ export default function ToolEditor() {
   const navigate = useNavigate();
   const { message } = AntApp.useApp();
   const user = useAuthStore((s) => s.user);
-  const isAdmin = user?.role === "admin";
+  const canManage = canManageAssets(user?.role);
 
   const [form] = Form.useForm<FormValues>();
   const [dirty, setDirty] = useState(false);
@@ -84,7 +86,7 @@ export default function ToolEditor() {
   const { data: categories = [] } = useQuery({
     queryKey: ["tool-categories"],
     queryFn: listToolCategories,
-    enabled: isAdmin,
+    enabled: canManage,
   });
   const { data: hostPage } = useQuery({
     queryKey: ["hosts", "tool-editor"],
@@ -154,6 +156,15 @@ export default function ToolEditor() {
 
   const categoryOptions = categories.filter((c) => c.path).map((c) => ({ value: c.path }));
 
+  if (!canManage) {
+    return (
+      <Card>
+        <Typography.Title level={4}>工具编辑仅管理员或操作员可用</Typography.Title>
+        <Button onClick={() => navigate(isNew ? "/tools" : `/tools/${id}`)}>返回</Button>
+      </Card>
+    );
+  }
+
   return (
     <div>
       <PageHeader
@@ -171,7 +182,7 @@ export default function ToolEditor() {
       <Form<FormValues>
         form={form}
         layout="vertical"
-        disabled={!isAdmin}
+        disabled={!canManage}
         onValuesChange={() => setDirty(true)}
         onFinish={(values) => save.mutate(values)}
         initialValues={{
@@ -230,7 +241,7 @@ export default function ToolEditor() {
           <Form.Item name="content" label="脚本内容" rules={[{ required: true, message: "请输入脚本内容" }]}>
             <CodeEditor
               language={scriptType}
-              readOnly={!isAdmin}
+              readOnly={!canManage}
               downloadName={
                 toolName ? `${toolName}.${scriptType === "python" ? "py" : "sh"}` : undefined
               }
@@ -268,7 +279,7 @@ export default function ToolEditor() {
                     title={`参数 ${name + 1}`}
                     style={{ marginBottom: 12 }}
                     extra={
-                      isAdmin && (
+                      canManage && (
                         <Button
                           size="small"
                           danger
@@ -312,7 +323,7 @@ export default function ToolEditor() {
                     </Space>
                   </Card>
                 ))}
-                {isAdmin && (
+                {canManage && (
                   <Button
                     block
                     onClick={() => {

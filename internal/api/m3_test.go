@@ -96,10 +96,10 @@ func TestFlowCRUDApi(t *testing.T) {
 	}
 
 	operator := ensureOperator(t, e)
-	if w := e.do(t, http.MethodPost, "/api/v1/flows", flowBody("x", "a", "b"), operator); w.Code != http.StatusForbidden {
-		t.Fatalf("operator create status = %d", w.Code)
+	if w := e.do(t, http.MethodPost, "/api/v1/flows", flowBody("operator-flow", toolA, toolB), operator); w.Code != http.StatusCreated {
+		t.Fatalf("operator create status = %d, body = %s", w.Code, w.Body.String())
 	}
-	if e.auditCount(t, "flow.create") != 1 || e.auditCount(t, "flow.update") != 1 || e.auditCount(t, "flow.copy") != 1 {
+	if e.auditCount(t, "flow.create") != 2 || e.auditCount(t, "flow.update") != 1 || e.auditCount(t, "flow.copy") != 1 {
 		t.Fatal("flow audit entries missing")
 	}
 }

@@ -56,6 +56,7 @@ import FlowParamEditor from "../components/FlowParamEditor";
 import { inputConflicts } from "../utils/flowParams";
 import PageHeader from "../components/PageHeader";
 import { useAuthStore } from "../stores/auth";
+import { canManageAssets } from "../utils/permissions";
 import { useThemeStore } from "../stores/theme";
 
 interface FormValues {
@@ -91,7 +92,7 @@ export default function FlowEditor() {
   const { message } = AntApp.useApp();
   const user = useAuthStore((s) => s.user);
   const themeMode = useThemeStore((s) => s.theme);
-  const isAdmin = user?.role === "admin";
+  const canManage = canManageAssets(user?.role);
 
   const [form] = Form.useForm<FormValues>();
   const [nodes, setNodes] = useState<FlowRFNode[]>([]);
@@ -342,10 +343,10 @@ export default function FlowEditor() {
   const nodeCount = useMemo(() => nodes.length, [nodes]);
   const edgeCount = useMemo(() => edges.length, [edges]);
 
-  if (!isAdmin) {
+  if (!canManage) {
     return (
       <Card>
-        <Typography.Title level={4}>流程定义仅管理员可编辑</Typography.Title>
+        <Typography.Title level={4}>流程定义仅管理员或操作员可编辑</Typography.Title>
         <Button onClick={() => navigate("/flows")}>返回列表</Button>
       </Card>
     );

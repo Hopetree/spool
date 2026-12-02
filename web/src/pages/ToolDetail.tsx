@@ -38,6 +38,7 @@ import ExecutionTable from "../components/ExecutionTable";
 import PageHeader from "../components/PageHeader";
 import { recordRecentItem } from "../utils/recent";
 import { useAuthStore } from "../stores/auth";
+import { canManageAssets } from "../utils/permissions";
 
 export default function ToolDetail() {
   const { id } = useParams();
@@ -45,8 +46,8 @@ export default function ToolDetail() {
   const qc = useQueryClient();
   const { message, modal } = AntApp.useApp();
   const user = useAuthStore((s) => s.user);
-  const isAdmin = user?.role === "admin";
-  const canRun = isAdmin || user?.role === "operator";
+  const canManage = canManageAssets(user?.role);
+  const canRun = canManage;
 
   const [execOpen, setExecOpen] = useState(false);
 
@@ -173,7 +174,7 @@ export default function ToolDetail() {
               >
                 对比
               </Button>
-              {isAdmin && (
+              {canManage && (
                 <Popconfirm
                   title={`回滚到 v${r.version_no}？`}
                   onConfirm={() => rollback.mutate(r.version_no)}
@@ -184,7 +185,7 @@ export default function ToolDetail() {
                   </Button>
                 </Popconfirm>
               )}
-              {isAdmin && (
+              {canManage && (
                 <Popconfirm
                   title={`删除版本 v${r.version_no}？`}
                   description="当前版本或有执行历史的版本不能删除。"
@@ -325,8 +326,8 @@ export default function ToolDetail() {
                 执行
               </Button>
             )}
-            {isAdmin && <Button onClick={() => navigate(`/tools/${id}/edit`)}>编辑</Button>}
-            {isAdmin && (
+            {canManage && <Button onClick={() => navigate(`/tools/${id}/edit`)}>编辑</Button>}
+            {canManage && (
               <Dropdown
                 trigger={["click"]}
                 menu={{

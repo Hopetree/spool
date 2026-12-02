@@ -140,7 +140,7 @@ export default function AppLayout() {
   const hostItems: NavItem[] = [
     { to: "/hosts", label: "主机列表", icon: <ClusterOutlined style={{ color: "#22d3ee" }} /> },
   ];
-  if (isAdmin) {
+  if (isAdmin || user?.role === "operator") {
     hostItems.push({ to: "/credentials", label: "凭据", icon: <KeyOutlined style={{ color: "#fbbf24" }} /> });
   }
 

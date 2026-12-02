@@ -12,15 +12,15 @@
 - `mcp_idempotency` 表：执行类工具可选传 `idempotency_key`，同一 Token 重复提交返回第一次的 `execution_id`。
 - `POST /mcp`：Streamable HTTP + JSON-RPC 2.0，支持 `initialize`、`ping`、`tools/list`、`tools/call`、通知；无状态，不建立会话。
 - Token 认证：`Authorization: Bearer <token>`；权限 = 用户角色 ∩ Token scope；admin scope 且用户为 admin 才能调用审计/用户工具。
-- 已实现 22 个只读工具（19 个常规 + 3 个 admin 专用）：
+- 已实现 22 个只读工具（20 个常规 + 2 个 admin 专用；凭据元数据需操作员及以上）：
   - 平台概览：`spool_overview`
-  - 主机：`hosts_list`、`hosts_get`、`host_groups_list`
+  - 主机与凭据：`hosts_list`、`hosts_get`、`host_groups_list`、`credentials_list`
   - 工具：`tools_list`、`tools_get`、`tools_versions_list`、`tools_references`
   - 流程：`flows_list`、`flows_get`
   - 定时任务：`schedules_list`、`schedules_get`、`schedules_next_runs`
   - 执行：`executions_list`、`executions_get`、`executions_events`、`executions_log`
   - 传输：`transfers_list`、`transfers_get`
-  - 管理只读：`credentials_list`、`audit_list`、`users_list`（需 admin 角色 + admin scope）
+  - 管理只读：`audit_list`、`users_list`（需 admin 角色 + admin scope）
 - 执行类工具（8 个，需 `execute` scope + operator/admin 角色）：
   - `hosts_test`：主机连通性测试
   - `tools_run`、`flows_run`、`adhoc_run`：发起工具/流程/临时命令执行
@@ -55,7 +55,7 @@ M6-1 只读接入与 M6-2 核心执行已实现；管理写工具仍按后续阶
 | `spool_overview` | 平台概览、当前用户、可用能力摘要 | viewer |
 | `hosts_list` / `hosts_get` | 主机、分组、标签、状态、环境能力；不含凭据明文 | viewer |
 | `host_groups_list` | 主机分组与数量 | viewer |
-| `credentials_list` | 凭据元数据（名称、用户名、类型），绝不含密码/私钥 | admin |
+| `credentials_list` | 凭据元数据（名称、用户名、类型），绝不含密码/私钥 | operator |
 | `tools_list` / `tools_get` | 工具、分类、参数定义、当前版本 | viewer |
 | `tools_versions_list` | 版本列表与版本内容（敏感参数定义脱敏） | viewer |
 | `tools_references` | 工具被哪些流程/定时任务引用 | viewer |

@@ -20,14 +20,15 @@ import RecentAccess from "../components/RecentAccess";
 import RowActions from "../components/RowActions";
 import { loadRecentItems } from "../utils/recent";
 import { useAuthStore } from "../stores/auth";
+import { canManageAssets } from "../utils/permissions";
 
 export default function Flows() {
   const qc = useQueryClient();
   const { message } = AntApp.useApp();
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
-  const isAdmin = user?.role === "admin";
-  const canRun = isAdmin || user?.role === "operator";
+  const canManage = canManageAssets(user?.role);
+  const canRun = canManage;
 
   const [keyword, setKeyword] = useState("");
   const [enabled, setEnabled] = useState<string>();
@@ -97,7 +98,7 @@ export default function Flows() {
         title="流程列表"
         subtitle={`共 ${flows.length} 个`}
         extra={
-          isAdmin && (
+          canManage && (
             <Button type="primary" onClick={() => navigate("/flows/new")}>
               新建流程
             </Button>
@@ -154,7 +155,7 @@ export default function Flows() {
             render: (v: boolean, r) => (
               <Switch
                 checked={v}
-                disabled={!isAdmin}
+                disabled={!canManage}
                 loading={toggle.isPending && toggle.variables?.id === r.id}
                 onChange={(value) => toggle.mutate({ id: r.id, value })}
               />
@@ -174,10 +175,10 @@ export default function Flows() {
                 inline={2}
                 actions={[
                   ...(canRun ? [{ key: "run", label: "执行", onClick: () => setExecFlow(r) }] : []),
-                  ...(isAdmin
+                  ...(canManage
                     ? [{ key: "edit", label: "编辑", onClick: () => navigate(`/flows/${r.id}/edit`) }]
                     : []),
-                  ...(isAdmin
+                  ...(canManage
                     ? [
                         { key: "copy", label: "复制", onClick: () => copy.mutate(r.id) },
                         {

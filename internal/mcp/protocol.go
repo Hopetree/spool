@@ -248,7 +248,13 @@ func canAccess(info *AuthInfo, def toolDefinition) bool {
 	case "execute":
 		return canExecute(info)
 	default:
-		return canRead(info)
+		if !canRead(info) {
+			return false
+		}
+		if def.role == "operator" {
+			return info.User.Role == "admin" || info.User.Role == "operator"
+		}
+		return true
 	}
 }
 

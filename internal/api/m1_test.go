@@ -97,26 +97,25 @@ func TestCredentialCRUDAsAdmin(t *testing.T) {
 	}
 }
 
-func TestCredentialRequiresAdmin(t *testing.T) {
+func TestCredentialPermissions(t *testing.T) {
 	e := newTestEnv(t)
-	hash, err := e.auth.HashPassword("oper1234")
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now().UnixMilli()
-	_, err = e.store.DB.Exec(`INSERT INTO users (id, username, display_name, password_hash, role, enabled, must_change_password, created_at, updated_at)
-		VALUES (?, 'operator1', 'Operator', ?, 'operator', 1, 0, ?, ?)`, store.NewULID(), hash, now, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cookie := loginAs(t, e, "operator1", "oper1234")
-	if w := e.do(t, http.MethodGet, "/api/v1/credentials", nil, cookie); w.Code != http.StatusForbidden {
-		t.Fatalf("operator list status = %d, want 403", w.Code)
+	operator := ensureOperator(t, e)
+	if w := e.do(t, http.MethodGet, "/api/v1/credentials", nil, operator); w.Code != http.StatusOK {
+		t.Fatalf("operator list status = %d, want 200", w.Code)
 	}
 	if w := e.do(t, http.MethodPost, "/api/v1/credentials", map[string]any{
 		"name": "x", "auth_type": "password", "username": "root", "secret": "y",
-	}, cookie); w.Code != http.StatusForbidden {
-		t.Fatalf("operator create status = %d, want 403", w.Code)
+	}, operator); w.Code != http.StatusCreated {
+		t.Fatalf("operator create status = %d, want 201", w.Code)
+	}
+	viewer := ensureUser(t, e, "viewer1", "viewer")
+	if w := e.do(t, http.MethodGet, "/api/v1/credentials", nil, viewer); w.Code != http.StatusForbidden {
+		t.Fatalf("viewer list status = %d, want 403", w.Code)
+	}
+	if w := e.do(t, http.MethodPost, "/api/v1/credentials", map[string]any{
+		"name": "viewer-cred", "auth_type": "password", "username": "root", "secret": "y",
+	}, viewer); w.Code != http.StatusForbidden {
+		t.Fatalf("viewer create status = %d, want 403", w.Code)
 	}
 }
 

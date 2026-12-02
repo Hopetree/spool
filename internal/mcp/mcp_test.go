@@ -129,6 +129,8 @@ func TestProtocolInitializeAndToolsList(t *testing.T) {
 		Scopes: map[string]bool{"read": true}}
 	admin := &AuthInfo{User: auth.User{ID: adminID, Username: "admin", Role: "admin"},
 		Scopes: map[string]bool{"read": true, "admin": true}}
+	operator := &AuthInfo{User: auth.User{ID: adminID, Username: "operator", Role: "operator"},
+		Scopes: map[string]bool{"read": true}}
 
 	resp, has := svc.HandleRPC(ctx, viewer, []byte(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}`), CallMeta{})
 	if !has || resp.Error != nil {
@@ -149,6 +151,12 @@ func TestProtocolInitializeAndToolsList(t *testing.T) {
 	}
 	if strings.Contains(string(body), "audit_list") || strings.Contains(string(body), "credentials_list") {
 		t.Fatalf("viewer saw admin tool: %s", body)
+	}
+
+	resp, has = svc.HandleRPC(ctx, operator, []byte(`{"jsonrpc":"2.0","id":3,"method":"tools/list"}`), CallMeta{})
+	operatorBody := mustJSON(t, resp.Result)
+	if !has || !strings.Contains(operatorBody, "credentials_list") || strings.Contains(operatorBody, "audit_list") {
+		t.Fatalf("operator tools = %+v", resp)
 	}
 
 	resp, has = svc.HandleRPC(ctx, admin, []byte(`{"jsonrpc":"2.0","id":3,"method":"tools/list"}`), CallMeta{})

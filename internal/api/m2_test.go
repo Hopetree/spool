@@ -156,10 +156,10 @@ func TestToolCRUDAndVersions(t *testing.T) {
 	}
 	if w := e.do(t, http.MethodPost, "/api/v1/tools", map[string]any{
 		"name": "x", "type": "shell", "content": "true",
-	}, operator); w.Code != http.StatusForbidden {
+	}, operator); w.Code != http.StatusCreated {
 		t.Fatalf("operator create status = %d", w.Code)
 	}
-	if e.auditCount(t, "tool.create") != 1 || e.auditCount(t, "tool.update") != 1 || e.auditCount(t, "tool.rollback") != 1 || e.auditCount(t, "tool.copy") != 1 {
+	if e.auditCount(t, "tool.create") != 2 || e.auditCount(t, "tool.update") != 1 || e.auditCount(t, "tool.rollback") != 1 || e.auditCount(t, "tool.copy") != 1 {
 		t.Fatal("tool audit entries missing")
 	}
 }

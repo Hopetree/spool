@@ -38,8 +38,13 @@ func TestNotifyChannelApi(t *testing.T) {
 		t.Fatalf("list status = %d", w.Code)
 	}
 	operator := ensureOperator(t, e)
-	if w := e.do(t, http.MethodGet, "/api/v1/notify-channels", nil, operator); w.Code != http.StatusForbidden {
+	if w := e.do(t, http.MethodGet, "/api/v1/notify-channels", nil, operator); w.Code != http.StatusOK {
 		t.Fatalf("operator list status = %d", w.Code)
+	}
+	if w := e.do(t, http.MethodPost, "/api/v1/notify-channels", map[string]any{
+		"name": "x", "type": "webhook", "url": "http://127.0.0.1:9/hook",
+	}, operator); w.Code != http.StatusForbidden {
+		t.Fatalf("operator channel create status = %d", w.Code)
 	}
 	if w := e.do(t, http.MethodPost, "/api/v1/notify-channels/"+id+"/test", nil, admin); w.Code != http.StatusOK {
 		t.Fatalf("test status = %d, body = %s", w.Code, w.Body.String())
@@ -137,13 +142,17 @@ func TestScheduleApi(t *testing.T) {
 	}
 
 	operator := ensureOperator(t, e)
-	if w := e.do(t, http.MethodPost, "/api/v1/schedules", map[string]any{"name": "x"}, operator); w.Code != http.StatusForbidden {
-		t.Fatalf("operator create status = %d", w.Code)
+	if w := e.do(t, http.MethodPost, "/api/v1/schedules", map[string]any{
+		"name": "operator-nightly", "target_kind": "tool", "target_ref_id": toolBody["id"],
+		"params": map[string]string{"TOKEN": "s3cr3t"}, "host_ids": []string{host["id"].(string)},
+		"cron_expr": "0 0 1 1 *", "concurrency_policy": "skip", "notify_events": "failure", "enabled": true,
+	}, operator); w.Code != http.StatusCreated {
+		t.Fatalf("operator create status = %d, body = %s", w.Code, w.Body.String())
 	}
 	if w := e.do(t, http.MethodDelete, "/api/v1/schedules/"+id, nil, admin); w.Code != http.StatusNoContent {
 		t.Fatalf("delete status = %d", w.Code)
 	}
-	if e.auditCount(t, "schedule.create") != 1 || e.auditCount(t, "schedule.update") != 1 || e.auditCount(t, "schedule.delete") != 1 {
+	if e.auditCount(t, "schedule.create") != 2 || e.auditCount(t, "schedule.update") != 1 || e.auditCount(t, "schedule.delete") != 1 {
 		t.Fatal("schedule audit entries missing")
 	}
 }

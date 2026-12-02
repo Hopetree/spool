@@ -43,7 +43,7 @@ func (in hostInput) toServiceInput() host.Input {
 }
 
 func sanitizeHost(h host.Host, role string) host.Host {
-	if role != "admin" {
+	if role != "admin" && role != "operator" {
 		h.CredentialID = ""
 		h.CredentialName = ""
 	}

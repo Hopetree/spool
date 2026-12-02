@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { App as AntApp, Button, Form, Input, Modal, Table } from "antd";
+import { App as AntApp, Button, Card, Form, Input, Modal, Table, Typography } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import {
   createGroup,
@@ -12,9 +13,14 @@ import {
 } from "../api/groups";
 import PageHeader from "../components/PageHeader";
 import RowActions from "../components/RowActions";
+import { useAuthStore } from "../stores/auth";
+import { canManageAssets } from "../utils/permissions";
 
 export default function Groups() {
+  const navigate = useNavigate();
   const qc = useQueryClient();
+  const user = useAuthStore((state) => state.user);
+  const canManage = canManageAssets(user?.role);
   const { message } = AntApp.useApp();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<HostGroup | null>(null);
@@ -54,6 +60,15 @@ export default function Groups() {
     form.setFieldsValue({ name: group.name, description: group.description });
     setOpen(true);
   };
+
+  if (!canManage) {
+    return (
+      <Card>
+        <Typography.Title level={4}>分组管理仅管理员或操作员可用</Typography.Title>
+        <Button onClick={() => navigate("/hosts")}>返回主机列表</Button>
+      </Card>
+    );
+  }
 
   return (
     <div>

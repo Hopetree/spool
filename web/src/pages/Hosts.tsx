@@ -39,6 +39,7 @@ import HostImportModal from "../components/HostImportModal";
 import PageHeader from "../components/PageHeader";
 import RowActions from "../components/RowActions";
 import { useAuthStore } from "../stores/auth";
+import { canManageAssets } from "../utils/permissions";
 
 interface Filters {
   group_id?: string;
@@ -59,8 +60,8 @@ export default function Hosts() {
   const qc = useQueryClient();
   const { message } = AntApp.useApp();
   const user = useAuthStore((s) => s.user);
-  const isAdmin = user?.role === "admin";
-  const canOperate = user?.role === "admin" || user?.role === "operator";
+  const canManage = canManageAssets(user?.role);
+  const canOperate = canManage;
 
   const [filters, setFilters] = useState<Filters>({});
   const [page, setPage] = useState(1);
@@ -85,7 +86,7 @@ export default function Hosts() {
   const { data: credentials = [] } = useQuery({
     queryKey: ["credentials"],
     queryFn: listCredentials,
-    enabled: isAdmin,
+    enabled: canManage,
   });
 
   const save = useMutation({
@@ -206,17 +207,17 @@ export default function Hosts() {
         subtitle={`共 ${data?.total ?? hosts.length} 台`}
         extra={
           <>
-            {isAdmin && (
+            {canManage && (
               <Button icon={<DownloadOutlined />} onClick={exportCSV}>
                 导出
               </Button>
             )}
-            {isAdmin && (
+            {canManage && (
               <Button icon={<ImportOutlined />} onClick={() => setImportOpen(true)}>
                 导入
               </Button>
             )}
-            {isAdmin && (
+            {canManage && (
               <Button type="primary" onClick={() => openEdit(null)}>
                 新增主机
               </Button>
@@ -368,8 +369,8 @@ export default function Hosts() {
                         },
                       ]
                     : []),
-                  ...(isAdmin ? [{ key: "edit", label: "编辑", onClick: () => openEdit(r) }] : []),
-                  ...(isAdmin
+                  ...(canManage ? [{ key: "edit", label: "编辑", onClick: () => openEdit(r) }] : []),
+                  ...(canManage
                     ? [
                         {
                           key: "delete",
@@ -405,7 +406,7 @@ export default function Hosts() {
                   测试连接
                 </Button>
               )}
-              {isAdmin && (
+              {canManage && (
                 <Button
                   onClick={() => {
                     const host = viewing;
@@ -444,7 +445,7 @@ export default function Hosts() {
                     "—"
                   ),
                 },
-                ...(isAdmin
+                ...(canManage
                   ? [{ key: "credential", label: "登录凭据", children: viewing.credential_name || "—" }]
                   : []),
                 { key: "note", label: "备注", children: viewing.note || "—" },
@@ -646,7 +647,7 @@ export default function Hosts() {
           <Button key="cancel" onClick={() => setKeyIssue(null)}>
             取消
           </Button>,
-          isAdmin ? (
+          canManage ? (
             <Button
               key="trust"
               type="primary"

@@ -24,6 +24,7 @@ import ExecutionTable from "../components/ExecutionTable";
 import PageHeader from "../components/PageHeader";
 import { describeCron } from "../utils/cron";
 import { useAuthStore } from "../stores/auth";
+import { canManageAssets } from "../utils/permissions";
 
 const policyLabel: Record<string, string> = { skip: "上次未完成则跳过", queue: "排队执行" };
 const eventLabel: Record<string, string> = { failure: "仅失败时", always: "每次都通知" };
@@ -34,8 +35,8 @@ export default function ScheduleDetail() {
   const qc = useQueryClient();
   const { message, modal } = AntApp.useApp();
   const user = useAuthStore((s) => s.user);
-  const isAdmin = user?.role === "admin";
-  const canRun = isAdmin || user?.role === "operator";
+  const canManage = canManageAssets(user?.role);
+  const canRun = canManage;
 
   const { data: detail, isLoading } = useQuery({
     queryKey: ["schedule", id],
@@ -49,7 +50,7 @@ export default function ScheduleDetail() {
   const { data: channels = [] } = useQuery({
     queryKey: ["notify-channels"],
     queryFn: listChannels,
-    enabled: isAdmin,
+    enabled: canManage,
   });
 
   const hostName = (hostID: string) =>
@@ -109,8 +110,8 @@ export default function ScheduleDetail() {
                 立即执行
               </Button>
             )}
-            {isAdmin && <Button onClick={() => navigate(`/schedules/${id}/edit`)}>编辑</Button>}
-            {isAdmin && (
+            {canManage && <Button onClick={() => navigate(`/schedules/${id}/edit`)}>编辑</Button>}
+            {canManage && (
               <Dropdown
                 trigger={["click"]}
                 menu={{

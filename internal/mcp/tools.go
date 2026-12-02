@@ -190,7 +190,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "credentials_list", Category: "主机与凭据", Title: "凭据元数据", scope: "admin", role: "admin",
+			Name: "credentials_list", Category: "主机与凭据", Title: "凭据元数据", scope: "read", role: "operator",
 			Description: "查询凭据名称、认证方式、用户名和说明。绝不含密码、私钥或口令。",
 			InputSchema: schema(map[string]any{}),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {

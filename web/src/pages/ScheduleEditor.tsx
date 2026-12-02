@@ -34,6 +34,7 @@ import { getTool, listTools, type ToolParam } from "../api/tools";
 import PageHeader from "../components/PageHeader";
 import { describeCron } from "../utils/cron";
 import { useAuthStore } from "../stores/auth";
+import { canManageAssets } from "../utils/permissions";
 
 interface FormValues {
   name: string;
@@ -121,7 +122,7 @@ export default function ScheduleEditor() {
   const navigate = useNavigate();
   const { message } = AntApp.useApp();
   const user = useAuthStore((s) => s.user);
-  const isAdmin = user?.role === "admin";
+  const canManage = canManageAssets(user?.role);
 
   const [form] = Form.useForm<FormValues>();
   const [times, setTimes] = useState<number[]>([]);
@@ -139,7 +140,7 @@ export default function ScheduleEditor() {
   const { data: toolPage } = useQuery({ queryKey: ["tools", "schedule-editor"], queryFn: () => listTools({ page: 1, page_size: 100 }) });
   const { data: flowPage } = useQuery({ queryKey: ["flows", "schedule-editor"], queryFn: () => listFlows() });
   const { data: hostPage } = useQuery({ queryKey: ["hosts", "schedule-editor"], queryFn: () => listHosts({ page: 1, page_size: 100 }) });
-  const { data: channels = [] } = useQuery({ queryKey: ["notify-channels"], queryFn: listChannels, enabled: isAdmin });
+  const { data: channels = [] } = useQuery({ queryKey: ["notify-channels"], queryFn: listChannels, enabled: canManage });
 
   const kind = Form.useWatch("target_kind", form);
   const targetRef = Form.useWatch("target_ref_id", form);
@@ -230,10 +231,10 @@ export default function ScheduleEditor() {
     onError: (err) => message.error(err instanceof ApiError ? err.message : "保存失败"),
   });
 
-  if (!isAdmin) {
+  if (!canManage) {
     return (
       <Card>
-        <Typography.Title level={4}>定时任务仅管理员可编辑</Typography.Title>
+        <Typography.Title level={4}>定时任务仅管理员或操作员可编辑</Typography.Title>
         <Button onClick={() => navigate(isNew ? "/schedules" : `/schedules/${id}`)}>返回</Button>
       </Card>
     );

@@ -69,11 +69,25 @@ func TestHostCRUDApi(t *testing.T) {
 	if page.Total != 1 || len(page.Items) != 1 {
 		t.Fatalf("page = %+v", page)
 	}
-	if _, ok := page.Items[0]["credential_id"]; ok {
-		t.Fatalf("operator should not see credential_id: %v", page.Items[0])
+	if page.Items[0]["credential_id"] != credID {
+		t.Fatalf("operator should see credential_id: %v", page.Items[0])
 	}
-	if _, ok := page.Items[0]["credential_name"]; ok {
-		t.Fatalf("operator should not see credential_name")
+	if page.Items[0]["credential_name"] != "prod-root" {
+		t.Fatalf("operator should see credential_name: %v", page.Items[0])
+	}
+	viewer := ensureUser(t, e, "viewer1", "viewer")
+	w = e.do(t, http.MethodGet, "/api/v1/hosts?tag=prod", nil, viewer)
+	if w.Code != http.StatusOK {
+		t.Fatalf("viewer list status = %d", w.Code)
+	}
+	var viewerPage struct {
+		Items []map[string]any `json:"items"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &viewerPage); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := viewerPage.Items[0]["credential_id"]; ok {
+		t.Fatalf("viewer should not see credential_id: %v", viewerPage.Items[0])
 	}
 
 	w = e.do(t, http.MethodPut, "/api/v1/hosts/"+hostID, map[string]any{
@@ -91,14 +105,14 @@ func TestHostCRUDApi(t *testing.T) {
 
 	if w := e.do(t, http.MethodPost, "/api/v1/hosts", map[string]any{
 		"name": "x", "address": "1.1.1.1", "credential_id": credID,
-	}, operator); w.Code != http.StatusForbidden {
+	}, operator); w.Code != http.StatusCreated {
 		t.Fatalf("operator create status = %d", w.Code)
 	}
 
 	if w := e.do(t, http.MethodDelete, "/api/v1/hosts/"+hostID, nil, admin); w.Code != http.StatusNoContent {
 		t.Fatalf("delete status = %d", w.Code)
 	}
-	if e.auditCount(t, "host.create") != 1 || e.auditCount(t, "host.update") != 1 || e.auditCount(t, "host.delete") != 1 {
+	if e.auditCount(t, "host.create") != 2 || e.auditCount(t, "host.update") != 1 || e.auditCount(t, "host.delete") != 1 {
 		t.Fatal("host audit entries missing")
 	}
 }
@@ -182,10 +196,10 @@ func TestSetFingerprintApi(t *testing.T) {
 	operator := ensureOperator(t, e)
 	if w := e.do(t, http.MethodPut, "/api/v1/hosts/"+hostID+"/fingerprint", map[string]any{
 		"fingerprint": "SHA256:x", "key_type": "ssh-ed25519",
-	}, operator); w.Code != http.StatusForbidden {
+	}, operator); w.Code != http.StatusOK {
 		t.Fatalf("operator fingerprint status = %d", w.Code)
 	}
-	if e.auditCount(t, "host.fingerprint_update") != 1 {
+	if e.auditCount(t, "host.fingerprint_update") != 2 {
 		t.Fatal("fingerprint audit missing")
 	}
 }
@@ -216,7 +230,7 @@ func TestGroupApi(t *testing.T) {
 		t.Fatal("delete group failed")
 	}
 	operator := ensureOperator(t, e)
-	if w := e.do(t, http.MethodPost, "/api/v1/host-groups", map[string]any{"name": "x"}, operator); w.Code != http.StatusForbidden {
+	if w := e.do(t, http.MethodPost, "/api/v1/host-groups", map[string]any{"name": "x"}, operator); w.Code != http.StatusCreated {
 		t.Fatalf("operator group create status = %d", w.Code)
 	}
 }

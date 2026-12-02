@@ -20,14 +20,15 @@ import { describeCron } from "../utils/cron";
 import { relativeFuture } from "../utils/time";
 import RowActions from "../components/RowActions";
 import { useAuthStore } from "../stores/auth";
+import { canManageAssets } from "../utils/permissions";
 
 export default function Schedules() {
   const qc = useQueryClient();
   const { message } = AntApp.useApp();
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
-  const isAdmin = user?.role === "admin";
-  const canRun = isAdmin || user?.role === "operator";
+  const canManage = canManageAssets(user?.role);
+  const canRun = canManage;
 
   const [keyword, setKeyword] = useState("");
   const [enabled, setEnabled] = useState<string>();
@@ -96,7 +97,7 @@ export default function Schedules() {
         title="定时任务"
         subtitle={`共 ${items.length} 个`}
         extra={
-          isAdmin && (
+          canManage && (
             <Button type="primary" onClick={() => navigate("/schedules/new")}>
               新建定时任务
             </Button>
@@ -219,7 +220,7 @@ export default function Schedules() {
                 render: (v: boolean, r) => (
                   <Switch
                     checked={v}
-                    disabled={!isAdmin}
+                    disabled={!canManage}
                     loading={toggle.isPending && toggle.variables?.id === r.id}
                     onChange={(value) => toggle.mutate({ id: r.id, value })}
                   />
@@ -235,10 +236,10 @@ export default function Schedules() {
                       ...(canRun
                         ? [{ key: "run", label: "立即执行", loading: run.isPending, onClick: () => run.mutate(r.id) }]
                         : []),
-                      ...(isAdmin
+                      ...(canManage
                         ? [{ key: "edit", label: "编辑", onClick: () => navigate(`/schedules/${r.id}/edit`) }]
                         : []),
-                      ...(isAdmin
+                      ...(canManage
                         ? [
                             {
                               key: "delete",

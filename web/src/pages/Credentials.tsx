@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { App as AntApp, Button, Form, Input, Modal, Select, Table, Tag } from "antd";
+import { App as AntApp, Button, Card, Form, Input, Modal, Select, Table, Tag, Typography } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import {
   createCredential,
@@ -13,11 +14,16 @@ import {
 } from "../api/credentials";
 import PageHeader from "../components/PageHeader";
 import RowActions from "../components/RowActions";
+import { useAuthStore } from "../stores/auth";
+import { canManageAssets } from "../utils/permissions";
 
 const typeLabel: Record<AuthType, string> = { password: "密码", private_key: "私钥" };
 
 export default function Credentials() {
+  const navigate = useNavigate();
   const qc = useQueryClient();
+  const user = useAuthStore((state) => state.user);
+  const canManage = canManageAssets(user?.role);
   const { message } = AntApp.useApp();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Credential | null>(null);
@@ -65,6 +71,15 @@ export default function Credentials() {
     });
     setOpen(true);
   };
+
+  if (!canManage) {
+    return (
+      <Card>
+        <Typography.Title level={4}>凭据管理仅管理员或操作员可用</Typography.Title>
+        <Button onClick={() => navigate("/hosts")}>返回主机列表</Button>
+      </Card>
+    );
+  }
 
   return (
     <div>
