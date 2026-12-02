@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Alert,
   App as AntApp,
@@ -32,6 +32,7 @@ import {
   type MCPTokenCreated,
 } from "../api/mcp";
 import { listUsers } from "../api/users";
+import CategoryTree, { type CategoryItem } from "../components/CategoryTree";
 import PageHeader from "../components/PageHeader";
 import { useAuthStore } from "../stores/auth";
 
@@ -90,6 +91,7 @@ export default function McpAccess() {
   const isAdmin = me?.role === "admin";
   const [createOpen, setCreateOpen] = useState(false);
   const [created, setCreated] = useState<MCPTokenCreated | null>(null);
+  const [capCategory, setCapCategory] = useState("all");
   const [form] = Form.useForm<TokenForm>();
 
   const { data: tokenData, isLoading } = useQuery({
@@ -109,6 +111,21 @@ export default function McpAccess() {
   });
 
   const tokens = tokenData?.items ?? [];
+  const capabilityTools = capabilities?.tools ?? [];
+  const capabilityCategories = useMemo<CategoryItem[]>(() => {
+    const counts = new Map<string, number>();
+    capabilityTools.forEach((tool) => {
+      const category = tool.category || "未分类";
+      counts.set(category, (counts.get(category) ?? 0) + 1);
+    });
+    return Array.from(counts, ([path, count]) => ({ path, count })).sort((a, b) =>
+      a.path.localeCompare(b.path, "zh-CN"),
+    );
+  }, [capabilities]);
+  const visibleCapabilityTools =
+    capCategory === "all"
+      ? capabilityTools
+      : capabilityTools.filter((tool) => (tool.category || "未分类") === capCategory);
   const endpoint = `${window.location.origin}/mcp`;
   const tokenPlaceholder = "<YOUR_MCP_TOKEN>";
   const configs = {
@@ -378,38 +395,56 @@ export default function McpAccess() {
           style={{ marginBottom: 12 }}
           message="当前阶段仅开放只读查询；执行、管理写操作将在后续阶段开放。"
         />
-        <Table
-          rowKey="name"
-          size="small"
-          dataSource={capabilities?.tools ?? []}
-          pagination={false}
-          scroll={{ x: 900 }}
-          columns={[
-            {
-              title: "工具",
-              width: 240,
-              render: (_, item) => (
-                <Space direction="vertical" size={0}>
-                  <Typography.Text code>{item.name}</Typography.Text>
-                  {item.title && <Typography.Text type="secondary">{item.title}</Typography.Text>}
-                </Space>
-              ),
-            },
-            { title: "用途", dataIndex: "description" },
-            {
-              title: "权限",
-              width: 100,
-              render: (_, item) => (
-                <Tag color={item.scope === "admin" ? "red" : "blue"}>{scopeLabels[item.scope] ?? item.scope}</Tag>
-              ),
-            },
-            {
-              title: "最低角色",
-              width: 110,
-              render: (_, item) => roleLabels[item.role] ?? item.role,
-            },
-          ]}
-        />
+        <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
+          <CategoryTree
+            title="分类"
+            allLabel="全部能力"
+            items={capabilityCategories}
+            selected={capCategory}
+            onSelect={setCapCategory}
+            width={200}
+            showDefault={false}
+          />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <Table
+              rowKey="name"
+              size="small"
+              dataSource={visibleCapabilityTools}
+              pagination={false}
+              scroll={{ x: 860 }}
+              columns={[
+                {
+                  title: "工具",
+                  width: 220,
+                  render: (_, item) => (
+                    <Space direction="vertical" size={0}>
+                      <Typography.Text code>{item.name}</Typography.Text>
+                      {item.title && <Typography.Text type="secondary">{item.title}</Typography.Text>}
+                    </Space>
+                  ),
+                },
+                {
+                  title: "分类",
+                  width: 110,
+                  render: (_, item) => item.category || "未分类",
+                },
+                { title: "用途", dataIndex: "description" },
+                {
+                  title: "权限",
+                  width: 90,
+                  render: (_, item) => (
+                    <Tag color={item.scope === "admin" ? "red" : "blue"}>{scopeLabels[item.scope] ?? item.scope}</Tag>
+                  ),
+                },
+                {
+                  title: "最低角色",
+                  width: 100,
+                  render: (_, item) => roleLabels[item.role] ?? item.role,
+                },
+              ]}
+            />
+          </div>
+        </div>
       </Card>
 
       <Modal

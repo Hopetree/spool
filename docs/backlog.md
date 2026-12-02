@@ -21,7 +21,7 @@
   - 传输：`transfers_list`、`transfers_get`
   - 管理只读：`credentials_list`、`audit_list`、`users_list`（需 admin 角色 + admin scope）
 - 每次 `tools/call` 写审计：action `mcp.call`，记录真实用户、工具名、客户端与结果，不记录参数内容。
-- 接入页 `/mcp`：Token 管理、接入地址、Claude Desktop/Cursor/Cline 配置片段、能力清单。
+- 接入页 `/mcp`：Token 管理、接入地址、Claude Desktop/Cursor/Cline 配置片段、按分类查看的能力清单。
 - 执行类工具、管理写工具、限流/幂等、客户端真实联调尚未实现。
 
 ### 背景与目标

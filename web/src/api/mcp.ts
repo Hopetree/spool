@@ -23,6 +23,7 @@ export interface MCPTokenCreated {
 export interface MCPTool {
   name: string;
   title?: string;
+  category?: string;
   description: string;
   scope: string;
   role: string;

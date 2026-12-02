@@ -87,7 +87,7 @@
 - 独立 Bearer Token：绑定平台用户，scope 为 `read`/`execute`/`admin`，支持过期与吊销，只在创建时显示一次
 - `/mcp`：Streamable HTTP + JSON-RPC 2.0，支持 `initialize`、`tools/list`、`tools/call`
 - 22 个只读工具：19 个常规只读（主机/分组、工具/版本/引用、流程、定时任务、执行、传输）；凭据元数据、审计、用户查询为 admin 专用
-- `/mcp` 接入页：Token 管理、端点、Claude Desktop/Cursor/Cline 配置片段、能力清单；所有调用按真实用户写审计
+- `/mcp` 接入页：Token 管理、端点、Claude Desktop/Cursor/Cline 配置片段、按分类查看的能力清单；所有调用按真实用户写审计
 
 ## 技术栈
 

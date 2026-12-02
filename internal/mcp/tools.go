@@ -19,6 +19,7 @@ import (
 type toolDefinition struct {
 	Name        string         `json:"name"`
 	Title       string         `json:"title,omitempty"`
+	Category    string         `json:"category,omitempty"`
 	Description string         `json:"description"`
 	InputSchema map[string]any `json:"inputSchema"`
 	Annotations map[string]any `json:"annotations,omitempty"`
@@ -43,6 +44,7 @@ func (d toolDefinition) public() toolDefinition {
 type CatalogTool struct {
 	Name        string `json:"name"`
 	Title       string `json:"title,omitempty"`
+	Category    string `json:"category,omitempty"`
 	Description string `json:"description"`
 	Scope       string `json:"scope"`
 	Role        string `json:"role"`
@@ -55,8 +57,8 @@ func (s *Service) Catalog() []CatalogTool {
 	out := make([]CatalogTool, 0, len(defs))
 	for _, def := range defs {
 		out = append(out, CatalogTool{
-			Name: def.Name, Title: def.Title, Description: def.Description,
-			Scope: def.scope, Role: def.role,
+			Name: def.Name, Title: def.Title, Category: def.Category,
+			Description: def.Description, Scope: def.scope, Role: def.role,
 		})
 	}
 	return out
@@ -95,7 +97,7 @@ func pagedSchema(props map[string]any, required ...string) map[string]any {
 func (s *Service) toolDefs() []toolDefinition {
 	return []toolDefinition{
 		{
-			Name: "spool_overview", Title: "平台概览", scope: "read", role: "viewer",
+			Name: "spool_overview", Category: "平台概览", Title: "平台概览", scope: "read", role: "viewer",
 			Description: "查询平台版本、当前用户、资源总数与可用 MCP 工具。",
 			InputSchema: schema(map[string]any{}),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
@@ -130,7 +132,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "hosts_list", Title: "主机列表", scope: "read", role: "viewer",
+			Name: "hosts_list", Category: "主机与凭据", Title: "主机列表", scope: "read", role: "viewer",
 			Description: "查询主机、分组、标签、启用状态、连通性测试结果与环境能力。不返回凭据 ID 或密钥。",
 			InputSchema: pagedSchema(map[string]any{
 				"keyword":  strProp("按主机名或地址搜索"),
@@ -157,7 +159,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "hosts_get", Title: "主机详情", scope: "read", role: "viewer",
+			Name: "hosts_get", Category: "主机与凭据", Title: "主机详情", scope: "read", role: "viewer",
 			Description: "按 ID 查询一台主机的详情、标签、最近测试结果和环境能力。",
 			InputSchema: schema(map[string]any{"id": strProp("主机 ID")}, "id"),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
@@ -176,7 +178,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "host_groups_list", Title: "主机分组", scope: "read", role: "viewer",
+			Name: "host_groups_list", Category: "主机与凭据", Title: "主机分组", scope: "read", role: "viewer",
 			Description: "查询主机分组及每组主机数量。",
 			InputSchema: schema(map[string]any{}),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
@@ -188,7 +190,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "credentials_list", Title: "凭据元数据", scope: "admin", role: "admin",
+			Name: "credentials_list", Category: "主机与凭据", Title: "凭据元数据", scope: "admin", role: "admin",
 			Description: "查询凭据名称、认证方式、用户名和说明。绝不含密码、私钥或口令。",
 			InputSchema: schema(map[string]any{}),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
@@ -200,7 +202,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "tools_list", Title: "工具列表", scope: "read", role: "viewer",
+			Name: "tools_list", Category: "工具管理", Title: "工具列表", scope: "read", role: "viewer",
 			Description: "查询工具、分类、类型、参数定义、执行主机默认值与当前版本。",
 			InputSchema: pagedSchema(map[string]any{
 				"keyword":       strProp("按名称、描述或脚本内容搜索"),
@@ -227,7 +229,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "tools_get", Title: "工具详情", scope: "read", role: "viewer",
+			Name: "tools_get", Category: "工具管理", Title: "工具详情", scope: "read", role: "viewer",
 			Description: "按 ID 查询工具详情、当前版本脚本、参数定义与执行主机默认值。",
 			InputSchema: schema(map[string]any{"id": strProp("工具 ID")}, "id"),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
@@ -246,7 +248,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "tools_versions_list", Title: "工具版本", scope: "read", role: "viewer",
+			Name: "tools_versions_list", Category: "工具管理", Title: "工具版本", scope: "read", role: "viewer",
 			Description: "查询一个工具的全部不可变版本，包含脚本、参数和变更说明。",
 			InputSchema: schema(map[string]any{"tool_id": strProp("工具 ID")}, "tool_id"),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
@@ -265,7 +267,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "tools_references", Title: "工具引用", scope: "read", role: "viewer",
+			Name: "tools_references", Category: "工具管理", Title: "工具引用", scope: "read", role: "viewer",
 			Description: "查询一个工具被哪些流程节点和定时任务引用。",
 			InputSchema: schema(map[string]any{"id": strProp("工具 ID")}, "id"),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
@@ -284,7 +286,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "flows_list", Title: "流程列表", scope: "read", role: "viewer",
+			Name: "flows_list", Category: "流程管理", Title: "流程列表", scope: "read", role: "viewer",
 			Description: "查询流程、分类、节点数、连线数和执行输入定义。",
 			InputSchema: pagedSchema(map[string]any{
 				"keyword":       strProp("按名称、描述或节点工具名搜索"),
@@ -310,7 +312,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "flows_get", Title: "流程详情", scope: "read", role: "viewer",
+			Name: "flows_get", Category: "流程管理", Title: "流程详情", scope: "read", role: "viewer",
 			Description: "按 ID 查询流程图节点、连线、节点参数来源和流程输入。",
 			InputSchema: schema(map[string]any{"id": strProp("流程 ID")}, "id"),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
@@ -329,7 +331,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "schedules_list", Title: "定时任务列表", scope: "read", role: "viewer",
+			Name: "schedules_list", Category: "定时任务", Title: "定时任务列表", scope: "read", role: "viewer",
 			Description: "查询定时任务、cron、执行对象、分类、启用状态和下次运行时间。",
 			InputSchema: pagedSchema(map[string]any{
 				"keyword":       strProp("任务名称关键字"),
@@ -358,7 +360,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "schedules_get", Title: "定时任务详情", scope: "read", role: "viewer",
+			Name: "schedules_get", Category: "定时任务", Title: "定时任务详情", scope: "read", role: "viewer",
 			Description: "按 ID 查询定时任务详情、cron、目标、参数和下次运行时间。",
 			InputSchema: schema(map[string]any{"id": strProp("定时任务 ID")}, "id"),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
@@ -377,7 +379,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "schedules_next_runs", Title: "下次运行时间", scope: "read", role: "viewer",
+			Name: "schedules_next_runs", Category: "定时任务", Title: "下次运行时间", scope: "read", role: "viewer",
 			Description: "按 ID 预览定时任务接下来的运行时间。",
 			InputSchema: schema(map[string]any{
 				"id": strProp("定时任务 ID"), "count": intProp("预览数量，1-20，默认 5"),
@@ -399,7 +401,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			},
 		},
 		{
-			Name: "executions_list", Title: "执行历史", scope: "read", role: "viewer",
+			Name: "executions_list", Category: "执行管理", Title: "执行历史", scope: "read", role: "viewer",
 			Description: "按类型、状态、资产、时间、关键字和是否定时任务查询执行历史。",
 			InputSchema: pagedSchema(map[string]any{
 				"kind":        enumProp("执行类型", "tool", "flow", "adhoc"),
@@ -415,13 +417,13 @@ func (s *Service) toolDefs() []toolDefinition {
 			handler: s.executionsList,
 		},
 		{
-			Name: "executions_get", Title: "执行详情", scope: "read", role: "viewer",
+			Name: "executions_get", Category: "执行管理", Title: "执行详情", scope: "read", role: "viewer",
 			Description: "按 ID 查询执行详情、主机结果、节点/步骤结果和普通参数（不含敏感值）。",
 			InputSchema: schema(map[string]any{"id": strProp("执行 ID")}, "id"),
 			handler:     s.executionsGet,
 		},
 		{
-			Name: "executions_events", Title: "执行事件", scope: "read", role: "viewer",
+			Name: "executions_events", Category: "执行管理", Title: "执行事件", scope: "read", role: "viewer",
 			Description: "分页读取执行事件，可按主机或步骤过滤；日志事件包含 stdout/stderr 片段。",
 			InputSchema: schema(map[string]any{
 				"id": strProp("执行 ID"), "after_seq": intProp("从该序号之后读取，默认 0"),
@@ -431,7 +433,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			handler: s.executionsEvents,
 		},
 		{
-			Name: "executions_log", Title: "执行日志", scope: "read", role: "viewer",
+			Name: "executions_log", Category: "执行管理", Title: "执行日志", scope: "read", role: "viewer",
 			Description: "读取执行的文本日志，可按主机或步骤过滤；超大日志会截断。",
 			InputSchema: schema(map[string]any{
 				"id": strProp("执行 ID"), "host_run": strProp("主机执行 ID"),
@@ -440,7 +442,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			handler: s.executionsLog,
 		},
 		{
-			Name: "transfers_list", Title: "传输记录", scope: "read", role: "viewer",
+			Name: "transfers_list", Category: "文件传输", Title: "传输记录", scope: "read", role: "viewer",
 			Description: "查询文件上传/下载记录与状态，可按关键字、方向、状态和时间过滤。",
 			InputSchema: pagedSchema(map[string]any{
 				"keyword":   strProp("文件名、路径、主机或操作人关键字"),
@@ -452,13 +454,13 @@ func (s *Service) toolDefs() []toolDefinition {
 			handler: s.transfersList,
 		},
 		{
-			Name: "transfers_get", Title: "传输详情", scope: "read", role: "viewer",
+			Name: "transfers_get", Category: "文件传输", Title: "传输详情", scope: "read", role: "viewer",
 			Description: "按 ID 查询一次文件传输及每台主机的进度和错误。",
 			InputSchema: schema(map[string]any{"id": strProp("传输 ID")}, "id"),
 			handler:     s.transfersGet,
 		},
 		{
-			Name: "audit_list", Title: "审计日志", scope: "admin", role: "admin",
+			Name: "audit_list", Category: "系统管理", Title: "审计日志", scope: "admin", role: "admin",
 			Description: "查询人为操作审计记录。仅 admin 角色且 Token 具备 admin 权限可用。",
 			InputSchema: pagedSchema(map[string]any{
 				"actor_id": strProp("操作人用户 ID"),
@@ -469,7 +471,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			handler: s.auditList,
 		},
 		{
-			Name: "users_list", Title: "用户列表", scope: "admin", role: "admin",
+			Name: "users_list", Category: "系统管理", Title: "用户列表", scope: "admin", role: "admin",
 			Description: "查询平台用户及角色、启用状态。不含密码哈希或会话。仅 admin 可用。",
 			InputSchema: schema(map[string]any{}),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {

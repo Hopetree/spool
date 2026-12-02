@@ -83,6 +83,7 @@ export default function CategoryTree({
   selected,
   onSelect,
   width = 260,
+  showDefault = true,
 }: {
   title?: string;
   allLabel: string;
@@ -90,6 +91,7 @@ export default function CategoryTree({
   selected: string;
   onSelect: (key: string) => void;
   width?: number;
+  showDefault?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [expandedKeys, setExpandedKeys] = useState<Key[]>([]);
@@ -103,15 +105,19 @@ export default function CategoryTree({
         key: "all",
         title: categoryTitle(allLabel, total),
         children: [
-          {
-            key: "__default__",
-            title: categoryTitle("默认", uncategorized),
-          },
+          ...(showDefault
+            ? [
+                {
+                  key: "__default__",
+                  title: categoryTitle("默认", uncategorized),
+                },
+              ]
+            : []),
           ...categoryNodes,
         ],
       },
     ];
-  }, [items, search, total, uncategorized, allLabel]);
+  }, [items, search, total, uncategorized, allLabel, showDefault]);
 
   // Categories load asynchronously, so defaultExpandAll cannot cover them.
   useEffect(() => {
