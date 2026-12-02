@@ -151,7 +151,7 @@ export default function AppLayout() {
       label: "工具",
       items: [
         { to: "/tools", label: "工具列表", icon: <ToolOutlined style={{ color: "#4ade80" }} /> },
-        { to: "/tools/executions", label: "工具历史", icon: <HistoryOutlined style={{ color: "#94a3b8" }} /> },
+        { to: "/tools/executions", label: "工具历史", icon: <HistoryOutlined style={{ color: "#4ade80" }} /> },
       ],
     },
     {
@@ -159,7 +159,7 @@ export default function AppLayout() {
       label: "流程",
       items: [
         { to: "/flows", label: "流程列表", icon: <ApartmentOutlined style={{ color: "#c084fc" }} /> },
-        { to: "/flows/executions", label: "流程历史", icon: <HistoryOutlined style={{ color: "#94a3b8" }} /> },
+        { to: "/flows/executions", label: "流程历史", icon: <HistoryOutlined style={{ color: "#c084fc" }} /> },
       ],
     },
     {
@@ -167,7 +167,7 @@ export default function AppLayout() {
       label: "自动化",
       items: [
         { to: "/schedules", label: "定时任务", icon: <ClockCircleOutlined style={{ color: "#fb923c" }} /> },
-        { to: "/schedules/executions", label: "任务历史", icon: <HistoryOutlined style={{ color: "#94a3b8" }} /> },
+        { to: "/schedules/executions", label: "任务历史", icon: <HistoryOutlined style={{ color: "#fb923c" }} /> },
         { to: "/adhoc", label: "临时命令", icon: <CodeOutlined style={{ color: "#f472b6" }} /> },
       ],
     },
