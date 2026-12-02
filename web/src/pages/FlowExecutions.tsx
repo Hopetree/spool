@@ -7,7 +7,7 @@ export default function FlowExecutions() {
     <div>
       <PageHeader title="流程历史" subtitle="每次运行包含多个主机的节点执行与输出" />
       <Card>
-        <ExecutionTable kind="flow" showFilters />
+        <ExecutionTable kind="flow" showFilters showScheduledFilter />
       </Card>
     </div>
   );
