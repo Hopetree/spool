@@ -228,7 +228,7 @@ export default function McpAccess() {
     <div>
       <PageHeader
         title="MCP 接入"
-        subtitle="通过独立 Token 让 Agent 查询并执行平台任务"
+        subtitle="通过独立 Token 让 Agent 查询、执行并管理平台任务"
         crumbs={[{ title: "系统管理", to: "/users" }, { title: "MCP 接入" }]}
         extra={
           <Button
@@ -270,7 +270,7 @@ export default function McpAccess() {
             </span>
             <span>
               <Typography.Text type="secondary">当前能力：</Typography.Text>
-              只读查询 + 执行工具
+              只读查询 + 执行 + 运维资产管理
             </span>
           </Space>
           <Alert
@@ -390,16 +390,16 @@ export default function McpAccess() {
 
       <Card title={`能力清单（${capabilities?.tools.length ?? 0}）`}>
         <Alert
-          type="warning"
+          type="success"
           showIcon
           style={{ marginBottom: 12 }}
-          message="当前开放只读查询与执行工具；管理写操作将在后续阶段开放。"
+          message="已开放只读查询、执行与运维资产管理：主机、分组、凭据、工具、流程、定时任务均可按 Token 权限创建、编辑和删除；用户、环境变量、通知渠道、审计、Token 等系统配置仍仅管理员可用。"
         />
         <Alert
           type="info"
           showIcon
           style={{ marginBottom: 12 }}
-          message="这里展示全部能力；MCP tools/list 会按 Token scope 和用户角色过滤。已有的只读 Token 需要重新创建带“执行”权限的 Token，才能看到并调用执行工具。"
+          message="这里展示全部能力；MCP tools/list 会按 Token scope 和用户角色过滤。只读 Token 只能查询；需要执行或管理运维资产时，请重新创建带“执行与管理”权限的 Token。"
         />
         <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
           <CategoryTree
@@ -492,8 +492,8 @@ export default function McpAccess() {
             <Checkbox.Group
               options={[
                 { value: "read", label: "只读：查询主机、工具、流程、执行等" },
-                { value: "execute", label: "执行：发起工具/流程/临时命令，取消/重跑" },
-                { value: "admin", label: "管理：审计、用户及后续写操作" },
+                { value: "execute", label: "执行与管理：发起执行，增删改主机/凭据/工具/流程/定时任务" },
+                { value: "admin", label: "系统管理：审计、用户（需管理员角色）" },
               ]}
             />
           </Form.Item>

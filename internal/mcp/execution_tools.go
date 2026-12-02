@@ -8,18 +8,20 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Hopetree/spool/internal/credential"
 	"github.com/Hopetree/spool/internal/exec"
 	"github.com/Hopetree/spool/internal/flow"
 	"github.com/Hopetree/spool/internal/host"
 	"github.com/Hopetree/spool/internal/runner"
 	"github.com/Hopetree/spool/internal/schedule"
 	"github.com/Hopetree/spool/internal/tool"
+	"github.com/Hopetree/spool/internal/transfer"
 )
 
 func arrayStringProp(description string) map[string]any {
 	return map[string]any{
 		"type": "array", "description": description,
-		"items": map[string]any{"type": "string"}, "minItems": 1,
+		"items": map[string]any{"type": "string"},
 	}
 }
 
@@ -301,8 +303,22 @@ func executionError(err error) error {
 		return errors.New("工具不存在")
 	case errors.Is(err, flow.ErrNotFound):
 		return errors.New("流程不存在")
+	case errors.Is(err, flow.ErrDisabled):
+		return errors.New("流程已停用")
 	case errors.Is(err, host.ErrNotFound):
-		return errors.New("主机不存在")
+		return errors.New("主机或分组不存在")
+	case errors.Is(err, credential.ErrNotFound):
+		return errors.New("凭据不存在")
+	case errors.Is(err, tool.ErrHasHistory):
+		return errors.New("工具已被流程或执行历史使用，只能停用")
+	case errors.Is(err, tool.ErrCurrentVersion):
+		return errors.New("不能删除当前版本")
+	case errors.Is(err, tool.ErrVersionHasHistory):
+		return errors.New("该版本已有执行历史，不能删除")
+	case errors.Is(err, schedule.ErrNotFound):
+		return errors.New("定时任务不存在")
+	case errors.Is(err, transfer.ErrNotFound):
+		return errors.New("传输记录不存在")
 	default:
 		return err
 	}

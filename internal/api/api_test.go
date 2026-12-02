@@ -106,7 +106,7 @@ func newTestEnv(t *testing.T) *testEnv {
 	t.Cleanup(scheduleSvc.Stop)
 	runnerSvc := runner.New(toolSvc, flowSvc, engine)
 	mcpSvc := mcp.NewService(st.DB, authSvc, auditSvc, hostSvc, toolSvc, flowSvc, scheduleSvc,
-		engine, runnerSvc, transferSvc, credSvc, "test", "")
+		engine, runnerSvc, transferSvc, credSvc, notifySvc, "test", "")
 	env := &testEnv{
 		router: NewRouter(Deps{
 			Cfg:         &cfg,

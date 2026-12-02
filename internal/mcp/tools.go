@@ -31,10 +31,11 @@ type toolDefinition struct {
 
 func (d toolDefinition) public() toolDefinition {
 	d.handler = nil
+	readOnly := d.scope == "read" || d.scope == "admin"
 	d.Annotations = map[string]any{
-		"readOnlyHint":    true,
-		"destructiveHint": false,
-		"idempotentHint":  true,
+		"readOnlyHint":    readOnly,
+		"destructiveHint": !readOnly,
+		"idempotentHint":  readOnly,
 		"openWorldHint":   false,
 	}
 	return d
@@ -401,6 +402,25 @@ func (s *Service) toolDefs() []toolDefinition {
 			},
 		},
 		{
+			Name: "notify_channels_list", Category: "定时任务", Title: "通知渠道列表", scope: "read", role: "operator",
+			Description: "查询可用于定时任务通知的渠道元数据；不返回 Webhook 地址或密钥。",
+			InputSchema: schema(map[string]any{}),
+			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
+				channels, err := s.notifier.List(ctx)
+				if err != nil {
+					return nil, fmt.Errorf("查询通知渠道失败: %w", err)
+				}
+				items := make([]map[string]any, 0, len(channels))
+				for _, ch := range channels {
+					items = append(items, map[string]any{
+						"id": ch.ID, "name": ch.Name, "type": ch.Type,
+						"enabled": ch.Enabled, "has_secret": ch.HasSecret,
+					})
+				}
+				return map[string]any{"items": items, "total": len(items)}, nil
+			},
+		},
+		{
 			Name: "executions_list", Category: "执行管理", Title: "执行历史", scope: "read", role: "viewer",
 			Description: "按类型、状态、资产、时间、关键字和是否定时任务查询执行历史。",
 			InputSchema: pagedSchema(map[string]any{
@@ -483,7 +503,7 @@ func (s *Service) toolDefs() []toolDefinition {
 			},
 		},
 	}
-	return append(defs, s.executionToolDefs()...)
+	return append(append(defs, s.executionToolDefs()...), s.managementToolDefs()...)
 }
 
 func hostView(item host.Host) map[string]any {

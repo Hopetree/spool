@@ -149,13 +149,14 @@ func TestProtocolInitializeAndToolsList(t *testing.T) {
 	if !strings.Contains(string(body), "hosts_list") {
 		t.Fatalf("tools = %s", body)
 	}
-	if strings.Contains(string(body), "audit_list") || strings.Contains(string(body), "credentials_list") {
+	if strings.Contains(string(body), "audit_list") || strings.Contains(string(body), "credentials_list") ||
+		strings.Contains(string(body), "notify_channels_list") {
 		t.Fatalf("viewer saw admin tool: %s", body)
 	}
 
 	resp, has = svc.HandleRPC(ctx, operator, []byte(`{"jsonrpc":"2.0","id":3,"method":"tools/list"}`), CallMeta{})
 	operatorBody := mustJSON(t, resp.Result)
-	if !has || !strings.Contains(operatorBody, "credentials_list") || strings.Contains(operatorBody, "audit_list") {
+	if !has || !strings.Contains(operatorBody, "credentials_list") || !strings.Contains(operatorBody, "notify_channels_list") || strings.Contains(operatorBody, "audit_list") {
 		t.Fatalf("operator tools = %+v", resp)
 	}
 
@@ -200,12 +201,12 @@ func TestCatalogUsesFunctionalCategories(t *testing.T) {
 	}
 	want := map[string]int{
 		"平台概览":  1,
-		"主机与凭据": 5,
-		"工具管理":  5,
-		"流程管理":  3,
-		"定时任务":  4,
+		"主机与凭据": 16,
+		"工具管理":  12,
+		"流程管理":  8,
+		"定时任务":  10,
 		"执行管理":  8,
-		"文件传输":  2,
+		"文件传输":  3,
 		"系统管理":  2,
 	}
 	for category, n := range want {
@@ -215,5 +216,23 @@ func TestCatalogUsesFunctionalCategories(t *testing.T) {
 	}
 	if _, ok := counts["执行操作"]; ok {
 		t.Fatalf("execution tools must use functional categories, got %v", counts)
+	}
+}
+
+func TestToolAnnotationsReflectWriteTools(t *testing.T) {
+	svc, _, _, _ := newMCPTestService(t)
+	found := map[string]toolDefinition{}
+	for _, def := range svc.toolDefs() {
+		found[def.Name] = def.public()
+	}
+	for _, name := range []string{"hosts_list", "tools_get", "audit_list"} {
+		if found[name].Annotations["readOnlyHint"] != true {
+			t.Fatalf("%s should be read-only: %v", name, found[name].Annotations)
+		}
+	}
+	for _, name := range []string{"hosts_create", "hosts_delete", "tools_run", "schedules_update"} {
+		if found[name].Annotations["readOnlyHint"] != false || found[name].Annotations["destructiveHint"] != true {
+			t.Fatalf("%s should be a write tool: %v", name, found[name].Annotations)
+		}
 	}
 }

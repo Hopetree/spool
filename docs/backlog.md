@@ -1,23 +1,23 @@
 # 待办需求
 
-本文件记录需求状态。MCP 接入 M6-1 已实现；其余内容仍作为待办和设计约束。
+本文件记录需求状态。MCP 接入的只读、执行与运维资产管理已实现；限流、客户端联调和工具版本导入导出仍作为待办。
 
 ## MCP 接入
 
-**状态：M6-1 已完成（2026-12-02）；M6-2 核心已完成（执行工具/幂等），限流与客户端联调待补**
+**状态：M6-1 只读、M6-2 执行、M6-3 运维资产管理已完成（2026-12-02）；限流与客户端联调待补**
 
-### 当前实现（M6-1 / M6-2 核心）
+### 当前实现（M6-1 / M6-2 / M6-3）
 
 - `mcp_tokens` 表：Token 绑定平台用户，scope 为 `read` / `execute` / `admin`，SHA-256 哈希存储、可设过期时间、可吊销，记录最近使用时间/IP/客户端。
 - `mcp_idempotency` 表：执行类工具可选传 `idempotency_key`，同一 Token 重复提交返回第一次的 `execution_id`。
 - `POST /mcp`：Streamable HTTP + JSON-RPC 2.0，支持 `initialize`、`ping`、`tools/list`、`tools/call`、通知；无状态，不建立会话。
 - Token 认证：`Authorization: Bearer <token>`；权限 = 用户角色 ∩ Token scope；admin scope 且用户为 admin 才能调用审计/用户工具。
-- 已实现 22 个只读工具（20 个常规 + 2 个 admin 专用；凭据元数据需操作员及以上）：
+- 已实现 60 个工具，按平台功能分类。只读工具 23 个（21 个常规 + 2 个 admin 专用；凭据元数据、通知渠道列表需操作员及以上）：
   - 平台概览：`spool_overview`
   - 主机与凭据：`hosts_list`、`hosts_get`、`host_groups_list`、`credentials_list`
   - 工具：`tools_list`、`tools_get`、`tools_versions_list`、`tools_references`
   - 流程：`flows_list`、`flows_get`
-  - 定时任务：`schedules_list`、`schedules_get`、`schedules_next_runs`
+  - 定时任务：`schedules_list`、`schedules_get`、`schedules_next_runs`、`notify_channels_list`
   - 执行：`executions_list`、`executions_get`、`executions_events`、`executions_log`
   - 传输：`transfers_list`、`transfers_get`
   - 管理只读：`audit_list`、`users_list`（需 admin 角色 + admin scope）
@@ -28,10 +28,17 @@
   - `executions_cancel`：取消整个执行或单台主机
   - `executions_rerun`：按历史执行重跑
   - `schedules_run`：立即触发定时任务
+- 运维资产管理工具（29 个，需 `execute` scope + operator/admin 角色）：
+  - 主机与凭据：`hosts_create`、`hosts_update`、`hosts_delete`、`hosts_import`、`hosts_fingerprint_update`、`host_groups_create`、`host_groups_update`、`host_groups_delete`、`credentials_create`、`credentials_update`、`credentials_delete`
+  - 工具管理：`tools_create`、`tools_update`、`tools_delete`、`tools_copy`、`tools_enable`、`tools_rollback`、`tools_version_delete`
+  - 流程管理：`flows_create`、`flows_update`、`flows_delete`、`flows_copy`、`flows_enable`
+  - 定时任务：`schedules_create`、`schedules_update`、`schedules_delete`、`schedules_enable`、`schedules_preview`
+  - 文件传输：`transfers_cancel`
 - 执行类工具支持可选幂等键；敏感参数/输入按加密通道注入，审计不记录参数内容。
 - 每次 `tools/call` 写审计：action `mcp.call`，记录真实用户、工具名、客户端、结果与执行 ID，不记录参数内容。
 - 接入页 `/mcp`：Token 管理、接入地址、Claude Desktop/Cursor/Cline 配置片段、按分类查看的能力清单。
-- 管理写工具、限流、客户端真实联调尚未实现。
+- 限流、客户端真实联调尚未实现。文件上传/下载是二进制流，不适合 JSON-RPC 工具参数；MCP 只提供传输查询与取消，文件内容使用 Web 控制台。
+- 系统配置（用户、平台环境变量、通知渠道、审计、MCP Token）仍仅管理员在 Web 控制台操作，不通过 MCP 暴露写能力。
 
 ### 背景与目标
 
@@ -44,7 +51,7 @@
 
 同时平台需要一个“MCP 接入”页面，展示接入配置与已实现能力，配置可直接复制，能力说明与 MCP Server 实际暴露的 `tools/list` 保持一致，相当于一份可交互的接入文档。
 
-M6-1 只读接入与 M6-2 核心执行已实现；管理写工具仍按后续阶段推进。
+M6-1 只读接入、M6-2 核心执行与 M6-3 运维资产管理已实现；限流与客户端联调仍待后续阶段推进。
 
 ### 范围（暂定）
 
@@ -81,14 +88,17 @@ M6-1 只读接入与 M6-2 核心执行已实现；管理写工具仍按后续阶
 | `executions_wait` | 在限定时间内等待执行结束并返回摘要（可选，避免 Agent 自行轮询） | operator |
 | `schedules_run` | 手动触发定时任务 | operator |
 | `hosts_test` | SSH 连通性与环境探测 | operator |
-| `tools_create` / `tools_update` / `tools_copy` | 创建/更新版本/克隆工具 | admin |
-| `tools_enable` / `tools_delete` | 启停/删除工具 | admin |
-| `flows_create` / `flows_update` / `flows_copy` | 创建/更新/克隆流程 | admin |
-| `schedules_create` / `schedules_update` / `schedules_enable` / `schedules_delete` | 定时任务管理 | admin |
-| `hosts_create` / `hosts_update` / `hosts_import` | 主机管理（凭据只引用 ID） | admin |
-| `transfers_upload` | 文件分发（后续单独评估大文件/二进制传输方式） | operator |
+| `tools_create` / `tools_update` / `tools_copy` | 创建/更新版本/克隆工具 | operator |
+| `tools_enable` / `tools_delete` / `tools_rollback` / `tools_version_delete` | 启停/删除/回滚工具、删除版本 | operator |
+| `flows_create` / `flows_update` / `flows_copy` / `flows_enable` / `flows_delete` | 流程管理 | operator |
+| `schedules_create` / `schedules_update` / `schedules_enable` / `schedules_delete` / `schedules_preview` | 定时任务管理与 cron 预览 | operator |
+| `hosts_create` / `hosts_update` / `hosts_delete` / `hosts_import` / `hosts_fingerprint_update` | 主机管理（凭据只引用 ID） | operator |
+| `host_groups_create` / `host_groups_update` / `host_groups_delete` | 主机分组管理 | operator |
+| `credentials_create` / `credentials_update` / `credentials_delete` | 凭据管理（密钥只写不读） | operator |
+| `transfers_cancel` | 取消文件传输 | operator |
+| `transfers_upload` / `transfers_download` | 文件分发/下载（二进制流，MCP 不实现，使用 Web 控制台） | operator |
 
-原则：先只读、再执行、最后管理类写操作；删除、批量执行、文件分发等高风险操作必须显式授权并写入审计。用户、凭据密钥、会话等安全敏感数据默认不通过 MCP 暴露写能力。
+原则：只读、执行、管理类写操作均按用户角色与 Token scope 双重校验，全部写入审计。用户、凭据密钥、会话等安全敏感数据不通过 MCP 返回；系统配置写操作不通过 MCP 开放。
 
 ### MCP Server 设计要点
 

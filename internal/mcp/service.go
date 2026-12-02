@@ -11,6 +11,7 @@ import (
 	"github.com/Hopetree/spool/internal/exec"
 	"github.com/Hopetree/spool/internal/flow"
 	"github.com/Hopetree/spool/internal/host"
+	"github.com/Hopetree/spool/internal/notify"
 	"github.com/Hopetree/spool/internal/runner"
 	"github.com/Hopetree/spool/internal/schedule"
 	"github.com/Hopetree/spool/internal/tool"
@@ -34,6 +35,7 @@ type Service struct {
 	runner    *runner.Service
 	transfers *transfer.Service
 	creds     *credential.Service
+	notifier  *notify.Service
 }
 
 // NewService builds the MCP service.
@@ -49,6 +51,7 @@ func NewService(
 	runnerSvc *runner.Service,
 	transfers *transfer.Service,
 	creds *credential.Service,
+	notifier *notify.Service,
 	version string,
 	baseURL string,
 ) *Service {
@@ -56,6 +59,7 @@ func NewService(
 		db: db, version: version, baseURL: baseURL,
 		auth: authSvc, audit: auditSvc, hosts: hosts, tools: tools, flows: flows,
 		schedules: schedules, engine: engine, runner: runnerSvc, transfers: transfers, creds: creds,
+		notifier: notifier,
 	}
 }
 

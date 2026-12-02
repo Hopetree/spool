@@ -120,7 +120,7 @@ func run() error {
 	scheduleSvc := schedule.NewService(st.DB, toolSvc, flowSvc, credSvc, engine, notifySvc, loc)
 	runnerSvc := runner.New(toolSvc, flowSvc, engine)
 	mcpSvc := mcp.NewService(st.DB, authSvc, auditSvc, hostSvc, toolSvc, flowSvc, scheduleSvc,
-		engine, runnerSvc, transferSvc, credSvc, version, cfg.Server.BaseURL)
+		engine, runnerSvc, transferSvc, credSvc, notifySvc, version, cfg.Server.BaseURL)
 	engine.SetOnFinish(func(id string) { scheduleSvc.HandleExecutionFinished(context.Background(), id) })
 	if err := scheduleSvc.Start(context.Background()); err != nil {
 		return err
