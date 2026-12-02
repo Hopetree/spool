@@ -61,8 +61,9 @@ function boxStyle(selected: boolean | undefined, start: boolean, status?: string
     width: 168,
     padding: "8px 10px",
     borderRadius: 8,
-    border: `1px solid ${selected ? "#1677ff" : statusColor ?? (start ? "#91caff" : "#d9d9d9")}`,
-    background: start ? "#f0f7ff" : "#fff",
+    border: `1px solid ${selected ? "#1677ff" : statusColor ?? (start ? "var(--app-node-start-border)" : "var(--app-node-border)")}`,
+    background: start ? "var(--app-node-start-bg)" : "var(--app-node-bg)",
+    color: "var(--app-text)",
     boxShadow: selected ? "0 0 0 2px rgba(22,119,255,0.18)" : "0 1px 2px rgba(0,0,0,0.04)",
     fontSize: 12,
     lineHeight: 1.4,
@@ -125,7 +126,7 @@ function ToolNode({ data, selected }: NodeProps<FlowRFNode>) {
       <div
         style={{
           fontSize: 11,
-          color: "#8c8c8c",
+          color: "var(--app-text-secondary)",
           overflow: "hidden",
           textOverflow: "ellipsis",
           whiteSpace: "nowrap",
@@ -134,7 +135,7 @@ function ToolNode({ data, selected }: NodeProps<FlowRFNode>) {
         {data.toolName ? `工具 · ${data.toolName}` : data.toolID ? `工具 · ${data.toolID}` : "未选择工具"}
       </div>
       {data.hostCount ? (
-        <div style={{ fontSize: 11, color: "#8c8c8c" }}>{data.hostCount} 台执行主机</div>
+        <div style={{ fontSize: 11, color: "var(--app-text-secondary)" }}>{data.hostCount} 台执行主机</div>
       ) : null}
       <Handle type="source" position={Position.Right} style={{ width: 8, height: 8 }} />
     </div>

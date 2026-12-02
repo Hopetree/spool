@@ -177,7 +177,7 @@ export default function LogViewer({
             marginBottom: 8,
           }}
         >
-          <span style={{ fontSize: 13, fontWeight: 600, color: "#262626" }}>{heading}</span>
+          <span style={{ fontSize: 13, fontWeight: 600, color: "var(--app-text)" }}>{heading}</span>
           {showJumpControls && (
             <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={scrollToEnd}>
               回到结尾
@@ -214,7 +214,7 @@ export default function LogViewer({
         <Checkbox checked={follow} onChange={(e) => setFollow(e.target.checked)}>
           自动滚动
         </Checkbox>
-        <span style={{ color: "#888" }}>
+        <span style={{ color: "var(--app-text-secondary)" }}>
           {query ? `${visible.length} / ${displayLines.length} 行` : `${displayLines.length} 行输出`}
         </span>
       </Space>

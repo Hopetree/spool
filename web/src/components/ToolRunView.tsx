@@ -302,7 +302,7 @@ export function ToolRunConsole({
           <Input
             allowClear
             size="small"
-            prefix={<SearchOutlined style={{ color: "#bfbfbf" }} />}
+            prefix={<SearchOutlined style={{ color: "var(--app-text-secondary)" }} />}
             placeholder="搜索主机名"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -325,9 +325,9 @@ export function ToolRunConsole({
                     gap: 4,
                     padding: "2px 4px",
                     borderRadius: 14,
-                    border: `1px solid ${checked ? filter.color : "#e8e8e8"}`,
-                    background: checked ? `${filter.color}14` : "#fafafa",
-                    color: checked ? filter.color : "#595959",
+                    border: `1px solid ${checked ? filter.color : "var(--app-border)"}`,
+                    background: checked ? `${filter.color}14` : "var(--app-surface-muted)",
+                    color: checked ? filter.color : "var(--app-text-tertiary)",
                     cursor: "pointer",
                     fontSize: 11,
                     lineHeight: "16px",
@@ -358,8 +358,8 @@ export function ToolRunConsole({
                     marginBottom: 8,
                     borderRadius: 6,
                     cursor: "pointer",
-                    border: selectedHost ? "1px solid #1677ff" : "1px solid #f0f0f0",
-                    background: selectedHost ? "#f0f7ff" : "#fff",
+                    border: selectedHost ? "1px solid #1677ff" : "1px solid var(--app-border)",
+                    background: selectedHost ? "var(--app-hover-bg)" : "var(--app-surface)",
                   }}
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
@@ -371,7 +371,7 @@ export function ToolRunConsole({
                     </strong>
                     <ExecutionStatusTag status={host.status} />
                   </div>
-                  <div style={{ fontSize: 12, color: "#8c8c8c", marginTop: 4 }}>
+                  <div style={{ fontSize: 12, color: "var(--app-text-secondary)", marginTop: 4 }}>
                     耗时 {duration(host.startedAt, host.finishedAt)}
                     {host.exitCode !== null && host.exitCode !== undefined && ` · 退出码 ${host.exitCode}`}
                     {host.failureReason && ` · 错误码 ${host.failureReason}`}
@@ -381,7 +381,7 @@ export function ToolRunConsole({
                     <div
                       style={{
                         fontSize: 12,
-                        color: "#cf1322",
+                        color: "#ff4d4f",
                         marginTop: 4,
                         overflow: "hidden",
                         textOverflow: "ellipsis",

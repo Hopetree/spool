@@ -344,7 +344,7 @@ export default function Audit() {
             render: (_, r) => {
               const type = (resourceLabels[r.resource_type] ?? r.resource_type) || "";
               const name = readableName(r.resource_name);
-              if (!type && !name) return <span style={{ color: "#bfbfbf" }}>—</span>;
+              if (!type && !name) return <span style={{ color: "var(--app-text-secondary)" }}>—</span>;
               return (
                 <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
                   {type && (
@@ -355,7 +355,7 @@ export default function Audit() {
                       {name}
                     </span>
                   ) : (
-                    <span style={{ color: "#bfbfbf" }}>已删除</span>
+                    <span style={{ color: "var(--app-text-secondary)" }}>已删除</span>
                   )}
                 </div>
               );
@@ -366,7 +366,7 @@ export default function Audit() {
             render: (_, r) => {
               const json = r.summary_display || r.summary_json;
               const text = summaryText(json);
-              if (text === "—") return <span style={{ color: "#bfbfbf" }}>—</span>;
+              if (text === "—") return <span style={{ color: "var(--app-text-secondary)" }}>—</span>;
               return (
                 <Tooltip title={<pre style={{ margin: 0, whiteSpace: "pre-wrap" }}>{pretty(json)}</pre>}>
                   <span style={{ display: "block", ...ellipsisStyle() }}>{text}</span>

@@ -118,11 +118,11 @@ function buildSplit(hunks: Hunk[]): SplitRow[] {
   return rows;
 }
 
-const addBg = "#e6ffec";
-const addFg = "#116329";
-const delBg = "#ffebe9";
-const delFg = "#a40e26";
-const emptyBg = "#fafafa";
+const addBg = "var(--diff-add-bg)";
+const addFg = "var(--diff-add-fg)";
+const delBg = "var(--diff-del-bg)";
+const delFg = "var(--diff-del-fg)";
+const emptyBg = "var(--diff-empty-bg)";
 
 const cell: CSSProperties = {
   padding: "0 8px",
@@ -138,7 +138,7 @@ const lineNo: CSSProperties = {
   ...cell,
   width: 48,
   minWidth: 48,
-  color: "#8c8c8c",
+  color: "var(--app-text-secondary)",
   textAlign: "right",
   userSelect: "none",
   padding: "0 6px",
@@ -147,16 +147,16 @@ const lineNo: CSSProperties = {
 const hunkCell: CSSProperties = {
   ...cell,
   padding: "4px 8px",
-  background: "#f6f8fa",
-  color: "#57606a",
+  background: "var(--diff-hunk-bg)",
+  color: "var(--diff-hunk-fg)",
   fontSize: 11,
   lineHeight: "18px",
-  borderTop: "1px solid #eaeef2",
-  borderBottom: "1px solid #eaeef2",
+  borderTop: "1px solid var(--diff-hunk-border)",
+  borderBottom: "1px solid var(--diff-hunk-border)",
 };
 
 function EmptyDiff() {
-  return <div style={{ padding: "16px 12px", color: "#8c8c8c", fontSize: 12 }}>两个版本内容一致</div>;
+  return <div style={{ padding: "16px 12px", color: "var(--app-text-secondary)", fontSize: 12 }}>两个版本内容一致</div>;
 }
 
 export default function VersionDiff({
@@ -199,7 +199,7 @@ export default function VersionDiff({
                   key={`l-${index}`}
                   style={{
                     background: row.kind === "add" ? addBg : row.kind === "del" ? delBg : undefined,
-                    color: row.kind === "add" ? addFg : row.kind === "del" ? delFg : "#262626",
+                    color: row.kind === "add" ? addFg : row.kind === "del" ? delFg : "var(--app-text)",
                   }}
                 >
                   <td style={lineNo}>{row.oldNo ?? ""}</td>
@@ -248,7 +248,7 @@ export default function VersionDiff({
                   style={{
                     ...cell,
                     background: oldBg,
-                    color: row.old && !same ? delFg : "#262626",
+                    color: row.old && !same ? delFg : "var(--app-text)",
                   }}
                 >
                   {row.old?.text || " "}
@@ -258,7 +258,7 @@ export default function VersionDiff({
                     ...lineNo,
                     background: newBg,
                     padding: "0 6px",
-                    borderLeft: "1px solid #f0f0f0",
+                    borderLeft: "1px solid var(--app-border)",
                   }}
                 >
                   {row.new?.no ?? ""}
@@ -267,7 +267,7 @@ export default function VersionDiff({
                   style={{
                     ...cell,
                     background: newBg,
-                    color: row.new && !same ? addFg : "#262626",
+                    color: row.new && !same ? addFg : "var(--app-text)",
                   }}
                 >
                   {row.new?.text || " "}

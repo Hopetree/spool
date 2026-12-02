@@ -298,7 +298,7 @@ export default function Tools() {
                           justifyContent: "center",
                           fontSize: 18,
                           color: tool.type === "python" ? "#1677ff" : "#52c41a",
-                          background: tool.type === "python" ? "#e6f4ff" : "#f6ffed",
+                          background: tool.type === "python" ? "rgba(22,119,255,0.15)" : "rgba(82,196,26,0.15)",
                         }}
                       >
                         <CodeOutlined />
@@ -310,7 +310,7 @@ export default function Tools() {
                         <div
                           style={{
                             fontSize: 12,
-                            color: "#8c8c8c",
+                            color: "var(--app-text-secondary)",
                             overflow: "hidden",
                             textOverflow: "ellipsis",
                             whiteSpace: "nowrap",
@@ -324,7 +324,7 @@ export default function Tools() {
                     <div
                       style={{
                         fontSize: 12,
-                        color: "#595959",
+                        color: "var(--app-text-tertiary)",
                         marginTop: 10,
                         lineHeight: 1.6,
                         height: 38,

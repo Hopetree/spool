@@ -115,7 +115,7 @@ export default function AdhocHistoryPanel({ pageSize = 6 }: { pageSize?: number 
                 </span>
                 <ExecutionStatusTag status={ex.status} />
               </div>
-              <div style={{ fontSize: 12, color: "#8c8c8c", marginTop: 2 }}>
+              <div style={{ fontSize: 12, color: "var(--app-text-secondary)", marginTop: 2 }}>
                 {ex.created_by_name || ex.created_by || "—"} · {dayjs(ex.created_at).format("MM-DD HH:mm")} · 主机{" "}
                 {ex.host_success}/{ex.host_total} · {duration(ex)}
               </div>
@@ -148,7 +148,7 @@ export default function AdhocHistoryPanel({ pageSize = 6 }: { pageSize?: number 
           marginTop: 4,
         }}
       >
-        <span style={{ fontSize: 12, color: "#8c8c8c" }}>共 {total} 条</span>
+        <span style={{ fontSize: 12, color: "var(--app-text-secondary)" }}>共 {total} 条</span>
         <Pagination
           size="small"
           current={page}

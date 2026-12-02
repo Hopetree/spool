@@ -102,7 +102,7 @@ export default function EnVars() {
               if (value === undefined) {
                 return (
                   <Space size={6}>
-                    <span style={{ color: "#8c8c8c" }}>******</span>
+                    <span style={{ color: "var(--app-text-secondary)" }}>******</span>
                     <Button
                       type="text"
                       size="small"

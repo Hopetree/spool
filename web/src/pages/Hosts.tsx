@@ -241,7 +241,7 @@ export default function Hosts() {
               padding: "7px 10px",
               borderRadius: 6,
               cursor: "pointer",
-              background: filters.group_id ? undefined : "#e6f4ff",
+              background: filters.group_id ? undefined : "var(--app-hover-bg)",
               color: filters.group_id ? undefined : "#1677ff",
               display: "flex",
               justifyContent: "space-between",
@@ -249,7 +249,7 @@ export default function Hosts() {
             }}
           >
             <span>全部主机</span>
-            <span style={{ color: "#8c8c8c" }}>
+            <span style={{ color: "var(--app-text-secondary)" }}>
               {filters.group_id ? groups.reduce((sum, g) => sum + g.host_count, 0) : data?.total ?? hosts.length}
             </span>
           </div>
@@ -263,7 +263,7 @@ export default function Hosts() {
                   padding: "7px 10px",
                   borderRadius: 6,
                   cursor: "pointer",
-                  background: selected ? "#e6f4ff" : undefined,
+                  background: selected ? "var(--app-hover-bg)" : undefined,
                   color: selected ? "#1677ff" : undefined,
                   display: "flex",
                   justifyContent: "space-between",
@@ -272,7 +272,7 @@ export default function Hosts() {
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {g.name}
                 </span>
-                <span style={{ color: "#8c8c8c" }}>{g.host_count}</span>
+                <span style={{ color: "var(--app-text-secondary)" }}>{g.host_count}</span>
               </div>
             );
           })}

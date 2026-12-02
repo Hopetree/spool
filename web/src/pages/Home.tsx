@@ -154,7 +154,7 @@ export default function Home() {
                   title={s.title}
                   value={s.value}
                   valueStyle={{ fontSize: 24, fontWeight: 600 }}
-                  suffix={s.suffix ? <span style={{ fontSize: 12, color: "#8c8c8c", marginLeft: 6 }}>{s.suffix}</span> : undefined}
+                  suffix={s.suffix ? <span style={{ fontSize: 12, color: "var(--app-text-secondary)", marginLeft: 6 }}>{s.suffix}</span> : undefined}
                 />
               </Space>
             </Card>
@@ -209,7 +209,7 @@ export default function Home() {
                           flexDirection: "column-reverse",
                           borderRadius: 4,
                           overflow: "hidden",
-                          background: "#f0f0f0",
+                          background: "var(--app-track)",
                         }}
                       >
                         {b.success > 0 && (
@@ -222,7 +222,7 @@ export default function Home() {
                           <div style={{ height: `${(b.other / Math.max(total, 1)) * 100}%`, background: "#bfbfbf" }} />
                         )}
                       </div>
-                      <div style={{ textAlign: "center", fontSize: 11, color: "#8c8c8c" }}>{b.label}</div>
+                      <div style={{ textAlign: "center", fontSize: 11, color: "var(--app-text-secondary)" }}>{b.label}</div>
                     </div>
                   </Tooltip>
                 );
@@ -244,7 +244,7 @@ export default function Home() {
             />
           </div>
         </div>
-        <Space size={16} style={{ marginTop: 8, fontSize: 12, color: "#8c8c8c" }}>
+        <Space size={16} style={{ marginTop: 8, fontSize: 12, color: "var(--app-text-secondary)" }}>
           <span>
             <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: "#52c41a", marginRight: 4 }} />
             成功

@@ -14,7 +14,9 @@ import {
   LockOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
+  MoonOutlined,
   SettingOutlined,
+  SunOutlined,
   TeamOutlined,
   ToolOutlined,
   UserOutlined,
@@ -22,6 +24,7 @@ import {
 import { Avatar, Dropdown, Layout, Tooltip } from "antd";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore, type Role } from "../stores/auth";
+import { useThemeStore } from "../stores/theme";
 
 const { Sider, Content } = Layout;
 
@@ -103,6 +106,8 @@ function NavLink({
 export default function AppLayout() {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
+  const themeMode = useThemeStore((s) => s.theme);
+  const toggleTheme = useThemeStore((s) => s.toggle);
   const navigate = useNavigate();
   const location = useLocation();
   const isAdmin = user?.role === "admin";
@@ -293,6 +298,13 @@ export default function AppLayout() {
               trigger={["click"]}
               menu={{
                 items: [
+                  {
+                    key: "theme",
+                    icon: themeMode === "dark" ? <SunOutlined /> : <MoonOutlined />,
+                    label: themeMode === "dark" ? "切换到亮色主题" : "切换到暗色主题",
+                    onClick: toggleTheme,
+                  },
+                  { type: "divider" },
                   {
                     key: "password",
                     icon: <LockOutlined />,

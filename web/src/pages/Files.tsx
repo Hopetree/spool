@@ -152,7 +152,7 @@ function TransferDetailCard({
                 display: "flex",
                 justifyContent: "space-between",
                 gap: 8,
-                color: "#8c8c8c",
+                color: "var(--app-text-secondary)",
                 fontSize: 12,
               }}
             >
@@ -198,7 +198,7 @@ function RecentTransfers({
             paddingInline: 8,
             borderRadius: 6,
             cursor: onSelect ? "pointer" : "default",
-            background: selectedID === item.id ? "#e6f4ff" : undefined,
+            background: selectedID === item.id ? "var(--app-hover-bg)" : undefined,
           }}
         >
           <div style={{ width: "100%", minWidth: 0 }}>
@@ -210,7 +210,7 @@ function RecentTransfers({
                 {statusLabel[item.status] ?? item.status}
               </Tag>
             </div>
-            <div style={{ marginTop: 2, color: "#8c8c8c", fontSize: 12 }}>
+            <div style={{ marginTop: 2, color: "var(--app-text-secondary)", fontSize: 12 }}>
               {bytes(item.size_bytes)} · {item.target_total} 台主机 · {dayjs(item.created_at).format("MM-DD HH:mm")}
             </div>
           </div>
@@ -391,7 +391,7 @@ export default function Files() {
                 <InboxOutlined style={{ color: "#1677ff", fontSize: 32 }} />
               </p>
               <p style={{ margin: 0 }}>点击或拖拽文件到此处</p>
-              <p style={{ margin: "4px 0 0", color: "#8c8c8c", fontSize: 12 }}>
+              <p style={{ margin: "4px 0 0", color: "var(--app-text-secondary)", fontSize: 12 }}>
                 选择文件后可配置分发目标和远端路径
               </p>
               {file && (

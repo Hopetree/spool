@@ -188,7 +188,7 @@ export default function Schedules() {
                 render: (v: string) => (
                   <div>
                     <code style={{ fontSize: 12 }}>{v}</code>
-                    <div style={{ fontSize: 11, color: "#8c8c8c" }}>{describeCron(v)}</div>
+                    <div style={{ fontSize: 11, color: "var(--app-text-secondary)" }}>{describeCron(v)}</div>
                   </div>
                 ),
               },
@@ -200,7 +200,7 @@ export default function Schedules() {
                   v ? (
                     <div>
                       {dayjs(v).format("YYYY-MM-DD HH:mm")}
-                      <div style={{ fontSize: 11, color: "#8c8c8c" }}>{relativeFuture(v)}</div>
+                      <div style={{ fontSize: 11, color: "var(--app-text-secondary)" }}>{relativeFuture(v)}</div>
                     </div>
                   ) : (
                     "—"

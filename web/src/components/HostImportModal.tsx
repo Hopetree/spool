@@ -226,14 +226,14 @@ export default function HostImportModal({
           <Button type="link" icon={<DownloadOutlined />} style={{ padding: 0 }} onClick={downloadTemplate}>
             主机导入模板.csv
           </Button>
-          <div style={{ fontSize: 12, color: "#8c8c8c" }}>
+          <div style={{ fontSize: 12, color: "var(--app-text-secondary)" }}>
             列：主机名称、地址、端口（默认 22）、标签（用 | 分隔）、备注；密码/密钥使用下方选择的凭据，不写入文件。
           </div>
         </div>
 
         <Space wrap align="start">
           <div>
-            <div style={{ fontSize: 12, color: "#8c8c8c", marginBottom: 4 }}>
+            <div style={{ fontSize: 12, color: "var(--app-text-secondary)", marginBottom: 4 }}>
               <span style={{ color: "#ff4d4f" }}>* </span>登录凭据
             </div>
             <Select
@@ -245,7 +245,7 @@ export default function HostImportModal({
             />
           </div>
           <div>
-            <div style={{ fontSize: 12, color: "#8c8c8c", marginBottom: 4 }}>默认分组</div>
+            <div style={{ fontSize: 12, color: "var(--app-text-secondary)", marginBottom: 4 }}>默认分组</div>
             <Select
               style={{ width: 200 }}
               allowClear
@@ -256,7 +256,7 @@ export default function HostImportModal({
             />
           </div>
           <div>
-            <div style={{ fontSize: 12, color: "#8c8c8c", marginBottom: 4 }}>
+            <div style={{ fontSize: 12, color: "var(--app-text-secondary)", marginBottom: 4 }}>
               <span style={{ color: "#ff4d4f" }}>* </span>导入数据
             </div>
             <Upload
@@ -273,7 +273,7 @@ export default function HostImportModal({
         </Space>
 
         {fileName && (
-          <div style={{ fontSize: 12, color: "#595959" }}>
+          <div style={{ fontSize: 12, color: "var(--app-text-tertiary)" }}>
             已解析 {fileName}：共 {rows.length} 行
             {invalidCount > 0 && <Tag color="red" style={{ marginLeft: 8 }}>{invalidCount} 行有误</Tag>}
           </div>

@@ -4,6 +4,7 @@ import "@xyflow/react/dist/style.css";
 import { conditionLabel, type EdgeCondition } from "../api/flows";
 import type { ExecutionGraphData } from "../api/executions";
 import { flowNodeTypes, makeRFEdge, type FlowRFNode } from "./FlowGraphParts";
+import { useThemeStore } from "../stores/theme";
 
 interface Position {
   x: number;
@@ -63,6 +64,7 @@ export default function ExecutionGraph({
 }) {
   // Polling replaces the graph/status objects on every tick; keep the React
   // Flow nodes stable unless the visible content actually changed.
+  const themeMode = useThemeStore((state) => state.theme);
   const graphKey = useMemo(
     () => JSON.stringify({ nodes: graph.nodes, edges: graph.edges, status: statusByNode }),
     [graph, statusByNode],
@@ -123,7 +125,7 @@ export default function ExecutionGraph({
   return (
     <div style={{ height }}>
       <ReactFlow
-        className="light"
+        className={themeMode === "dark" ? "dark" : "light"}
         nodes={rfNodes}
         edges={rfEdges}
         nodeTypes={flowNodeTypes}

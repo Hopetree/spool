@@ -53,7 +53,7 @@ function DiffSection({
   children: ReactNode;
 }) {
   return (
-    <div style={{ border: "1px solid #f0f0f0", borderRadius: 8, marginBottom: 16, overflow: "hidden" }}>
+    <div style={{ border: "1px solid var(--app-border)", borderRadius: 8, marginBottom: 16, overflow: "hidden" }}>
       <div
         style={{
           display: "flex",
@@ -61,7 +61,7 @@ function DiffSection({
           alignItems: "center",
           gap: 12,
           padding: "10px 12px",
-          background: "#fafafa",
+          background: "var(--app-surface-muted)",
         }}
       >
         <Space size={10}>

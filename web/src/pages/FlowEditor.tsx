@@ -56,6 +56,7 @@ import FlowParamEditor from "../components/FlowParamEditor";
 import { inputConflicts } from "../utils/flowParams";
 import PageHeader from "../components/PageHeader";
 import { useAuthStore } from "../stores/auth";
+import { useThemeStore } from "../stores/theme";
 
 interface FormValues {
   name: string;
@@ -89,6 +90,7 @@ export default function FlowEditor() {
   const navigate = useNavigate();
   const { message } = AntApp.useApp();
   const user = useAuthStore((s) => s.user);
+  const themeMode = useThemeStore((s) => s.theme);
   const isAdmin = user?.role === "admin";
 
   const [form] = Form.useForm<FormValues>();
@@ -426,7 +428,7 @@ export default function FlowEditor() {
         >
           <div style={{ height: 520 }} onDoubleClick={handleCanvasDoubleClick}>
             <ReactFlow
-              className="light"
+              className={themeMode === "dark" ? "dark" : "light"}
               nodes={nodes}
               edges={edges}
               nodeTypes={flowNodeTypes}
@@ -494,7 +496,7 @@ export default function FlowEditor() {
           <Space direction="vertical" size={12} style={{ width: "100%" }}>
             <Space wrap>
               <div>
-                <div style={{ fontSize: 12, color: "#8c8c8c" }}>节点名称</div>
+                <div style={{ fontSize: 12, color: "var(--app-text-secondary)" }}>节点名称</div>
                 <Input
                   value={selectedNode.data.name}
                   style={{ width: 180 }}
@@ -502,7 +504,7 @@ export default function FlowEditor() {
                 />
               </div>
               <div>
-                <div style={{ fontSize: 12, color: "#8c8c8c" }}>工具</div>
+                <div style={{ fontSize: 12, color: "var(--app-text-secondary)" }}>工具</div>
                 <Select
                   style={{ width: 220 }}
                   showSearch
@@ -528,7 +530,7 @@ export default function FlowEditor() {
             </Space>
             <Space wrap>
               <div>
-                <div style={{ fontSize: 12, color: "#8c8c8c" }}>超时（秒，0=工具默认）</div>
+                <div style={{ fontSize: 12, color: "var(--app-text-secondary)" }}>超时（秒，0=工具默认）</div>
                 <InputNumber
                   min={0}
                   max={86400}
@@ -537,7 +539,7 @@ export default function FlowEditor() {
                 />
               </div>
               <div>
-                <div style={{ fontSize: 12, color: "#8c8c8c" }}>重试</div>
+                <div style={{ fontSize: 12, color: "var(--app-text-secondary)" }}>重试</div>
                 <InputNumber
                   min={0}
                   max={3}
@@ -546,7 +548,7 @@ export default function FlowEditor() {
                 />
               </div>
               <div>
-                <div style={{ fontSize: 12, color: "#8c8c8c" }}>重试间隔（秒）</div>
+                <div style={{ fontSize: 12, color: "var(--app-text-secondary)" }}>重试间隔（秒）</div>
                 <InputNumber
                   min={0}
                   max={300}
@@ -557,7 +559,7 @@ export default function FlowEditor() {
             </Space>
             <div>
               <Typography.Text strong>参数配置</Typography.Text>
-              <div style={{ fontSize: 12, color: "#8c8c8c", marginTop: 4 }}>参数在第三步配置</div>
+              <div style={{ fontSize: 12, color: "var(--app-text-secondary)", marginTop: 4 }}>参数在第三步配置</div>
             </div>
             <Button danger onClick={() => removeNode(selectedNode.id)}>
               删除节点
@@ -574,11 +576,11 @@ export default function FlowEditor() {
       >
         {selectedEdge && (
           <Space direction="vertical" size={12} style={{ width: "100%" }}>
-            <div style={{ fontSize: 12, color: "#8c8c8c" }}>
+            <div style={{ fontSize: 12, color: "var(--app-text-secondary)" }}>
               {selectedEdge.source} → {selectedEdge.target}
             </div>
             <div>
-              <div style={{ fontSize: 12, color: "#8c8c8c" }}>条件</div>
+              <div style={{ fontSize: 12, color: "var(--app-text-secondary)" }}>条件</div>
               <Select
                 style={{ width: "100%" }}
                 value={selectedEdge.data?.condition ?? "success"}
@@ -589,7 +591,7 @@ export default function FlowEditor() {
             {(selectedEdge.data?.condition === "output_contains" ||
               selectedEdge.data?.condition === "output_not_contains") && (
               <div>
-                <div style={{ fontSize: 12, color: "#8c8c8c" }}>匹配文本</div>
+                <div style={{ fontSize: 12, color: "var(--app-text-secondary)" }}>匹配文本</div>
                 <Input
                   value={selectedEdge.data?.value ?? ""}
                   onChange={(e) => updateEdge(selectedEdge.id, { value: e.target.value })}
