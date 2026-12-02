@@ -11,15 +11,15 @@
 - `mcp_tokens` 表：Token 绑定平台用户，scope 为 `read` / `execute` / `admin`，SHA-256 哈希存储、可设过期时间、可吊销，记录最近使用时间/IP/客户端。
 - `POST /mcp`：Streamable HTTP + JSON-RPC 2.0，支持 `initialize`、`ping`、`tools/list`、`tools/call`、通知；无状态，不建立会话。
 - Token 认证：`Authorization: Bearer <token>`；权限 = 用户角色 ∩ Token scope；admin scope 且用户为 admin 才能调用审计/用户工具。
-- 已实现 22 个只读工具：
+- 已实现 22 个只读工具（19 个常规 + 3 个 admin 专用）：
   - 平台概览：`spool_overview`
-  - 主机与凭据：`hosts_list`、`hosts_get`、`host_groups_list`、`credentials_list`
+  - 主机：`hosts_list`、`hosts_get`、`host_groups_list`
   - 工具：`tools_list`、`tools_get`、`tools_versions_list`、`tools_references`
   - 流程：`flows_list`、`flows_get`
   - 定时任务：`schedules_list`、`schedules_get`、`schedules_next_runs`
   - 执行：`executions_list`、`executions_get`、`executions_events`、`executions_log`
   - 传输：`transfers_list`、`transfers_get`
-  - 管理只读：`audit_list`、`users_list`（需 admin 角色 + admin scope）
+  - 管理只读：`credentials_list`、`audit_list`、`users_list`（需 admin 角色 + admin scope）
 - 每次 `tools/call` 写审计：action `mcp.call`，记录真实用户、工具名、客户端与结果，不记录参数内容。
 - 接入页 `/mcp`：Token 管理、接入地址、Claude Desktop/Cursor/Cline 配置片段、能力清单。
 - 执行类工具、管理写工具、限流/幂等、客户端真实联调尚未实现。
@@ -46,7 +46,7 @@ M6-1 已实现只读接入；执行类和管理写工具仍按后续阶段推进
 | `spool_overview` | 平台概览、当前用户、可用能力摘要 | viewer |
 | `hosts_list` / `hosts_get` | 主机、分组、标签、状态、环境能力；不含凭据明文 | viewer |
 | `host_groups_list` | 主机分组与数量 | viewer |
-| `credentials_list` | 凭据元数据（名称、用户名、类型），绝不含密码/私钥 | viewer |
+| `credentials_list` | 凭据元数据（名称、用户名、类型），绝不含密码/私钥 | admin |
 | `tools_list` / `tools_get` | 工具、分类、参数定义、当前版本 | viewer |
 | `tools_versions_list` | 版本列表与版本内容（敏感参数定义脱敏） | viewer |
 | `tools_references` | 工具被哪些流程/定时任务引用 | viewer |
@@ -55,7 +55,7 @@ M6-1 已实现只读接入；执行类和管理写工具仍按后续阶段推进
 | `schedules_next_runs` | 下次运行时间预览 | viewer |
 | `executions_list` / `executions_get` | 按资产类型、状态、时间、关键字查询执行与主机结果 | viewer |
 | `executions_events` | 分页读取执行事件/输出，支持按主机与节点过滤 | viewer |
-| `executions_log_url` | 获取日志下载地址或内容（受大小限制） | viewer |
+| `executions_log` | 读取执行文本日志（受大小限制） | viewer |
 | `transfers_list` / `transfers_get` | 文件分发记录与状态 | viewer |
 | `audit_list` | 审计日志查询 | admin |
 | `users_list` | 用户列表（不含密码哈希/会话） | admin |
