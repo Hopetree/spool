@@ -395,6 +395,12 @@ export default function McpAccess() {
           style={{ marginBottom: 12 }}
           message="当前开放只读查询与执行操作；管理写操作将在后续阶段开放。"
         />
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="这里展示全部能力；MCP tools/list 会按 Token scope 和用户角色过滤。已有的只读 Token 需要重新创建带“执行”权限的 Token，才能看到并调用执行工具。"
+        />
         <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
           <CategoryTree
             title="分类"
