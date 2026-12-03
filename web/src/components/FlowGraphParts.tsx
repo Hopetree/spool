@@ -93,27 +93,55 @@ function StartNode({ selected }: NodeProps<FlowRFNode>) {
 }
 
 function GatewayNode({ data, selected }: NodeProps<FlowRFNode>) {
+  const border = selected ? "#1677ff" : "#faad14";
   return (
     <div
       style={{
-        ...boxStyle(selected, false, data.status),
-        width: 132,
-        borderColor: selected ? "#1677ff" : "#faad14",
+        width: 150,
         display: "flex",
+        flexDirection: "column",
         alignItems: "center",
-        justifyContent: "center",
-        gap: 6,
+        position: "relative",
+        color: "var(--app-text)",
       }}
     >
-      <Handle type="target" position={Position.Left} style={{ width: 8, height: 8 }} />
-      <span style={{ color: "#faad14", fontWeight: 600 }}>◇</span>
-      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      <Handle type="target" position={Position.Left} style={{ width: 8, height: 8, top: 50 }} />
+      <div style={{ width: 108, height: 108, display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div
+          style={{
+            width: 76,
+            height: 76,
+            transform: "rotate(45deg)",
+            borderRadius: 8,
+            border: `2px solid ${border}`,
+            background: "var(--app-node-bg)",
+            boxShadow: selected ? "0 0 0 2px rgba(22,119,255,0.18)" : "0 1px 2px rgba(0,0,0,0.04)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <span style={{ transform: "rotate(-45deg)", color: "#faad14", fontWeight: 600, fontSize: 12 }}>
+            合流
+          </span>
+        </div>
+      </div>
+      <div
+        style={{
+          maxWidth: 150,
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          whiteSpace: "nowrap",
+          fontWeight: 600,
+          fontSize: 12,
+        }}
+      >
         {data.name || "合流网关"}
-      </span>
-      <span style={{ color: "var(--app-text-secondary)", fontSize: 10, flex: "none" }}>
-        {data.joinMode === "all" ? "全部" : "任一"}
-      </span>
-      <Handle type="source" position={Position.Right} style={{ width: 8, height: 8 }} />
+      </div>
+      <div style={{ color: "var(--app-text-secondary)", fontSize: 10, lineHeight: "14px" }}>
+        {data.joinMode === "all" ? "等待全部" : "等待任一"}
+      </div>
+      <Handle type="source" position={Position.Right} style={{ width: 8, height: 8, top: 50 }} />
     </div>
   );
 }
