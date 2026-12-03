@@ -60,7 +60,6 @@ export function ToolRunInfo({
   showVersion,
   versionNo,
   operator,
-  createdAt,
   startedAt,
   finishedAt,
   sourceLabel,
@@ -76,7 +75,6 @@ export function ToolRunInfo({
   showVersion?: boolean;
   versionNo?: number;
   operator: string;
-  createdAt: number;
   startedAt?: number | null;
   finishedAt?: number | null;
   sourceLabel: string;
@@ -125,11 +123,15 @@ export function ToolRunInfo({
                 ]
               : []),
             { key: "operator", label: "创建用户", children: operator || "—" },
-            { key: "created", label: "创建时间", children: dayjs(createdAt).format("YYYY-MM-DD HH:mm:ss") },
             {
               key: "started",
               label: "开始时间",
               children: startedAt ? dayjs(startedAt).format("YYYY-MM-DD HH:mm:ss") : "—",
+            },
+            {
+              key: "finished",
+              label: "结束时间",
+              children: finishedAt ? dayjs(finishedAt).format("YYYY-MM-DD HH:mm:ss") : "—",
             },
             { key: "duration", label: "耗时", children: duration(startedAt, finishedAt) },
             { key: "source", label: "来源", children: sourceLabel || "—" },

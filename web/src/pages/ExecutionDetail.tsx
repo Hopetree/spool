@@ -302,7 +302,6 @@ export default function ExecutionDetail() {
           showVersion={data.kind === "tool"}
           versionNo={data.tool_version_no}
           operator={data.created_by_name || data.created_by || "—"}
-          createdAt={data.created_at}
           startedAt={data.started_at}
           finishedAt={data.finished_at}
           sourceLabel={sourceLabel}
@@ -401,7 +400,6 @@ export default function ExecutionDetail() {
                     showVersion
                     versionNo={graphNode.tool_version_no}
                     operator={data?.created_by_name || data?.created_by || "—"}
-                    createdAt={data?.created_at ?? 0}
                     startedAt={nodeStartedAt}
                     finishedAt={nodeFinishedAt}
                     sourceLabel={sourceLabel}
