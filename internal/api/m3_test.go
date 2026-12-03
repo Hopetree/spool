@@ -254,3 +254,57 @@ func TestFlowJoinModeApi(t *testing.T) {
 		}
 	}
 }
+
+func TestFlowGatewayApi(t *testing.T) {
+	e := newTestEnv(t)
+	admin := adminCookie(t, e)
+	_, tool := createFlowTools(t, e, admin)
+	body := map[string]any{
+		"name": "gateway-api", "category": "测试/合并", "description": "gateway", "max_duration_sec": 600,
+		"nodes": []map[string]any{
+			{"id": "start", "type": "start", "name": "开始", "x": 0, "y": 0},
+			{"id": "a", "type": "tool", "name": "a", "tool_id": tool, "x": 200, "y": -60},
+			{"id": "b", "type": "tool", "name": "b", "tool_id": tool, "x": 200, "y": 60},
+			{"id": "gw", "type": "gateway", "name": "合并", "join_mode": "all", "x": 420, "y": 0},
+			{"id": "c", "type": "tool", "name": "c", "tool_id": tool, "x": 620, "y": 0},
+		},
+		"edges": []map[string]any{
+			{"from": "start", "to": "a", "condition": "always"},
+			{"from": "start", "to": "b", "condition": "always"},
+			{"from": "a", "to": "gw", "condition": "success"},
+			{"from": "b", "to": "gw", "condition": "success"},
+			{"from": "gw", "to": "c", "condition": "always"},
+		},
+	}
+	w := e.do(t, http.MethodPost, "/api/v1/flows", body, admin)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create gateway flow: status=%d body=%s", w.Code, w.Body.String())
+	}
+	var created struct {
+		ID    string `json:"id"`
+		Nodes []struct {
+			ID       string `json:"id"`
+			Type     string `json:"type"`
+			JoinMode string `json:"join_mode"`
+		} `json:"nodes"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, node := range created.Nodes {
+		if node.ID == "gw" {
+			found = true
+			if node.Type != "gateway" || node.JoinMode != "all" {
+				t.Fatalf("gateway node = %+v", node)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("gateway node missing: %s", w.Body.String())
+	}
+	w = e.do(t, http.MethodGet, "/api/v1/flows/"+created.ID, nil, admin)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"type":"gateway"`) {
+		t.Fatalf("get gateway flow: status=%d body=%s", w.Code, w.Body.String())
+	}
+}

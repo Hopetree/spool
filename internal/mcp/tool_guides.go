@@ -398,14 +398,33 @@ var toolGuides = map[string]toolGuide{
 			"nodes":            "节点数组。start 节点：{id,type:\"start\",name,x,y}；tool 节点：{id,type:\"tool\",name,tool_id,timeout_sec,retry_count,retry_delay_sec,join_mode,x,y,mapping}；gateway 节点：{id,type:\"gateway\",name,join_mode,x,y}。网关不绑定工具、不执行脚本，只负责合流，出边条件只能是 always/success。join_mode 取 any（任一入边满足即触发）或 all（所有入边条件都满足才触发），默认 any。mapping 把工具参数名映射为 {source:\"literal\",value}、{source:\"input\",input_name,input_label} 或 {source:\"node\",ref_node_id,ref_param}。",
 			"edges":            "连线数组：{from,to,condition,value}。condition 取 always、success、failure、output_contains、output_not_contains；后两者用 value 指定匹配文本。",
 		},
-		Examples: []any{map[string]any{
-			"name": "巡检流程", "category": "运维/巡检",
-			"nodes": []any{
-				map[string]any{"id": "start", "type": "start", "name": "开始", "x": 0, "y": 0},
-				map[string]any{"id": "step1", "type": "tool", "name": "巡检", "tool_id": "<tools_list 返回的 id>", "timeout_sec": 60, "x": 260, "y": 0},
+		Examples: []any{
+			map[string]any{
+				"name": "巡检流程", "category": "运维/巡检",
+				"nodes": []any{
+					map[string]any{"id": "start", "type": "start", "name": "开始", "x": 0, "y": 0},
+					map[string]any{"id": "step1", "type": "tool", "name": "巡检", "tool_id": "<tools_list 返回的 id>", "timeout_sec": 60, "x": 260, "y": 0},
+				},
+				"edges": []any{map[string]any{"from": "start", "to": "step1", "condition": "always"}},
 			},
-			"edges": []any{map[string]any{"from": "start", "to": "step1", "condition": "always"}},
-		}},
+			map[string]any{
+				"name": "并行合并流程", "category": "运维/处理",
+				"nodes": []any{
+					map[string]any{"id": "start", "type": "start", "name": "开始", "x": 0, "y": 80},
+					map[string]any{"id": "a", "type": "tool", "name": "分支 A", "tool_id": "<tools_list 返回的 id>", "x": 220, "y": 0},
+					map[string]any{"id": "b", "type": "tool", "name": "分支 B", "tool_id": "<tools_list 返回的 id>", "x": 220, "y": 160},
+					map[string]any{"id": "gw", "type": "gateway", "name": "全部完成", "join_mode": "all", "x": 440, "y": 80},
+					map[string]any{"id": "c", "type": "tool", "name": "后续处理", "tool_id": "<tools_list 返回的 id>", "x": 640, "y": 80},
+				},
+				"edges": []any{
+					map[string]any{"from": "start", "to": "a", "condition": "always"},
+					map[string]any{"from": "start", "to": "b", "condition": "always"},
+					map[string]any{"from": "a", "to": "gw", "condition": "success"},
+					map[string]any{"from": "b", "to": "gw", "condition": "success"},
+					map[string]any{"from": "gw", "to": "c", "condition": "always"},
+				},
+			},
+		},
 	},
 	"flows_update": {
 		Description: "用途：整体替换流程定义。场景：调整节点、连线、参数映射或流程输入。返回：更新后的流程。注意：不新增流程版本；先 flows_get 获取完整 nodes/edges/mapping，修改后整体提交；启用状态不变。",
