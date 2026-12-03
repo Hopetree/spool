@@ -1,7 +1,12 @@
 ARG NODE_VERSION=20
 ARG GO_VERSION=1.26
+ARG NPM_CONFIG_REGISTRY=https://registry.npmmirror.com
+ARG GOPROXY=https://goproxy.cn,direct
 
 FROM node:${NODE_VERSION}-alpine AS web
+ARG NPM_CONFIG_REGISTRY=https://registry.npmmirror.com
+ENV npm_config_registry=${NPM_CONFIG_REGISTRY} \
+    npm_config_replace_registry_host=always
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
@@ -9,6 +14,8 @@ COPY web/ ./
 RUN npm run build
 
 FROM golang:${GO_VERSION}-alpine AS build
+ARG GOPROXY=https://goproxy.cn,direct
+ENV GOPROXY=${GOPROXY}
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

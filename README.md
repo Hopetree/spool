@@ -150,6 +150,8 @@ docker compose up -d --build
 docker compose logs -f spool
 ```
 
+镜像构建默认使用国内网络镜像：npm 使用 `https://registry.npmmirror.com`，Go 使用 `https://goproxy.cn,direct`。可在 `.env` 中修改 `NPM_CONFIG_REGISTRY`、`GOPROXY` 覆盖。
+
 启动日志会打印初始管理员账号与随机密码：
 
 ```bash
