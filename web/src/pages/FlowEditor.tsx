@@ -71,7 +71,7 @@ function newID(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function gatewayNodeData(name = "合流网关"): FlowNodeData {
+function gatewayNodeData(name = "网关"): FlowNodeData {
   return {
     kind: "gateway",
     name,
