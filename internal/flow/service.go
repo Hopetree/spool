@@ -41,6 +41,7 @@ type nodeRow struct {
 	TimeoutSec    int     `db:"timeout_sec"`
 	RetryCount    int     `db:"retry_count"`
 	RetryDelaySec int     `db:"retry_delay_sec"`
+	JoinMode      string  `db:"join_mode"`
 	X             float64 `db:"x"`
 	Y             float64 `db:"y"`
 	ToolName      string  `db:"tool_name"`
@@ -147,7 +148,7 @@ func (s *Service) Get(ctx context.Context, id string) (*Detail, error) {
 	}
 	rows := []nodeRow{}
 	err = s.db.SelectContext(ctx, &rows, `SELECT n.id, n.flow_id, n.node_key, n.type, n.name, n.tool_id, n.mapping_json,
-		n.timeout_sec, n.retry_count, n.retry_delay_sec, n.x, n.y,
+		n.timeout_sec, n.retry_count, n.retry_delay_sec, n.join_mode, n.x, n.y,
 		COALESCE(t.name, '') AS tool_name, COALESCE(v.type, '') AS tool_type
 		FROM flow_nodes n
 		LEFT JOIN tools t ON t.id = n.tool_id
@@ -173,7 +174,7 @@ func (s *Service) Get(ctx context.Context, id string) (*Detail, error) {
 			ID: r.NodeKey, Type: r.Type, Name: r.Name, ToolID: r.ToolID,
 			ToolName: r.ToolName, ToolType: r.ToolType, Mapping: mapping,
 			TimeoutSec: r.TimeoutSec, RetryCount: r.RetryCount, RetryDelaySec: r.RetryDelaySec,
-			X: r.X, Y: r.Y,
+			JoinMode: r.JoinMode, X: r.X, Y: r.Y,
 		})
 	}
 	for _, e := range edges {
@@ -248,10 +249,10 @@ func (s *Service) insertGraph(ctx context.Context, tx *sqlx.Tx, flowID string, i
 			dbID = "start-" + flowID
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO flow_nodes
-			(id, flow_id, node_key, type, name, tool_id, mapping_json, timeout_sec, retry_count, retry_delay_sec, x, y)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			(id, flow_id, node_key, type, name, tool_id, mapping_json, timeout_sec, retry_count, retry_delay_sec, join_mode, x, y)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			dbID, flowID, node.ID, node.Type, node.Name, node.ToolID, string(mapping),
-			node.TimeoutSec, node.RetryCount, node.RetryDelaySec, node.X, node.Y)
+			node.TimeoutSec, node.RetryCount, node.RetryDelaySec, node.JoinMode, node.X, node.Y)
 		if err != nil {
 			return fmt.Errorf("insert node: %w", err)
 		}
@@ -396,7 +397,7 @@ func (s *Service) Copy(ctx context.Context, id, actorID string) (*Detail, error)
 		in.Nodes = append(in.Nodes, NodeInput{
 			ID: n.ID, Type: n.Type, Name: n.Name, ToolID: n.ToolID, Mapping: n.Mapping,
 			TimeoutSec: n.TimeoutSec, RetryCount: n.RetryCount, RetryDelaySec: n.RetryDelaySec,
-			X: n.X, Y: n.Y,
+			JoinMode: n.JoinMode, X: n.X, Y: n.Y,
 		})
 	}
 	for _, e := range src.Edges {
@@ -542,7 +543,7 @@ func (s *Service) Compile(ctx context.Context, id string, values map[string]stri
 			timeout = td.Version.TimeoutSec
 		}
 		graph.Nodes = append(graph.Nodes, exec.GraphNode{
-			ID: node.ID, Type: NodeTool, Name: node.Name,
+			ID: node.ID, Type: NodeTool, Name: node.Name, JoinMode: node.JoinMode,
 			ToolID: td.ID, ToolName: td.Name, ToolVersionID: td.Version.ID, ToolVersionNo: td.Version.VersionNo,
 			ContentHash: td.Version.ContentHash, ToolType: td.Version.Type,
 			Interpreter: td.Version.Interpreter, Content: td.Version.Content,

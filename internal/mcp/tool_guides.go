@@ -395,7 +395,7 @@ var toolGuides = map[string]toolGuide{
 			"category":         "分类路径，例如 运维/发布；留空归入默认分类。",
 			"description":      "流程用途说明。",
 			"max_duration_sec": "流程最大执行时长，秒；默认 3600。",
-			"nodes":            "节点数组。start 节点：{id,type:\"start\",name,x,y}；tool 节点：{id,type:\"tool\",name,tool_id,timeout_sec,retry_count,retry_delay_sec,x,y,mapping}。mapping 把工具参数名映射为 {source:\"literal\",value}、{source:\"input\",input_name,input_label} 或 {source:\"node\",ref_node_id,ref_param}。",
+			"nodes":            "节点数组。start 节点：{id,type:\"start\",name,x,y}；tool 节点：{id,type:\"tool\",name,tool_id,timeout_sec,retry_count,retry_delay_sec,join_mode,x,y,mapping}。join_mode 取 any（任一入边满足即执行）或 all（所有入边条件都满足才执行），默认 any。mapping 把工具参数名映射为 {source:\"literal\",value}、{source:\"input\",input_name,input_label} 或 {source:\"node\",ref_node_id,ref_param}。",
 			"edges":            "连线数组：{from,to,condition,value}。condition 取 always、success、failure、output_contains、output_not_contains；后两者用 value 指定匹配文本。",
 		},
 		Examples: []any{map[string]any{

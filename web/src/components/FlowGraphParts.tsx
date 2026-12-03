@@ -12,6 +12,7 @@ import {
   conditionLabel,
   type EdgeCondition,
   type FlowEdge,
+  type FlowJoinMode,
   type FlowMapping,
   type FlowNode,
   type FlowNodeType,
@@ -30,6 +31,7 @@ export interface FlowNodeData extends Record<string, unknown> {
   timeoutSec: number;
   retryCount: number;
   retryDelaySec: number;
+  joinMode: FlowJoinMode;
   /** Execution status; only set when rendering a run graph. */
   status?: string;
 }
@@ -191,6 +193,7 @@ export function flowToRFNodes(nodes: FlowNode[], interactive = false): FlowRFNod
       timeoutSec: n.timeout_sec,
       retryCount: n.retry_count,
       retryDelaySec: n.retry_delay_sec,
+      joinMode: n.join_mode ?? "any",
     },
     draggable: interactive,
     connectable: interactive,

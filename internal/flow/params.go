@@ -416,7 +416,8 @@ func nodeInputsFromDetail(nodes []Node) []NodeInput {
 	for _, n := range nodes {
 		out = append(out, NodeInput{
 			ID: n.ID, Type: n.Type, Name: n.Name, ToolID: n.ToolID, Mapping: n.Mapping,
-			TimeoutSec: n.TimeoutSec, RetryCount: n.RetryCount, RetryDelaySec: n.RetryDelaySec, X: n.X, Y: n.Y,
+			TimeoutSec: n.TimeoutSec, RetryCount: n.RetryCount, RetryDelaySec: n.RetryDelaySec,
+			JoinMode: n.JoinMode, X: n.X, Y: n.Y,
 		})
 	}
 	return out

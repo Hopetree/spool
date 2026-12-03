@@ -1175,6 +1175,11 @@ type graphHostState struct {
 	message string
 }
 
+type joinEdgeState struct {
+	evaluated bool
+	matched   bool
+}
+
 func graphNodeStep(n GraphNode) Step {
 	return Step{
 		Name: n.Name, ToolID: n.ToolID, ToolVersionID: n.ToolVersionID,
@@ -1277,14 +1282,52 @@ func (e *Engine) runGraphExecution(ctx context.Context, log *EventLog, ex Execut
 		stepByNodeHost[sr.NodeID][hr.HostID] = sr
 	}
 	outgoing := make(map[string][]GraphEdge, len(nodes))
+	incoming := make(map[string]map[string]*joinEdgeState, len(nodes))
+	joinMode := make(map[string]string, len(nodes))
+	for _, node := range graph.Nodes {
+		if node.JoinMode == "all" {
+			joinMode[node.ID] = "all"
+		} else {
+			joinMode[node.ID] = "any"
+		}
+	}
 	for _, edge := range graph.Edges {
 		outgoing[edge.From] = append(outgoing[edge.From], edge)
+		if incoming[edge.To] == nil {
+			incoming[edge.To] = map[string]*joinEdgeState{}
+		}
+		incoming[edge.To][edge.From] = &joinEdgeState{}
 	}
 
 	started := map[string]bool{"start": true}
 	launched := map[string]bool{}
 	ready := []string{}
+	tryStartAll := func(id string) {
+		if joinMode[id] != "all" || started[id] {
+			return
+		}
+		node, ok := nodes[id]
+		if !ok || node.Type != "tool" || len(incoming[id]) == 0 {
+			return
+		}
+		for _, state := range incoming[id] {
+			if !state.evaluated || !state.matched {
+				return
+			}
+		}
+		started[id] = true
+		ready = append(ready, id)
+	}
 	for _, edge := range outgoing["start"] {
+		if state := incoming[edge.To]["start"]; state != nil {
+			// Start has no runtime result; treat its outgoing edges as matched.
+			state.evaluated = true
+			state.matched = true
+		}
+		if joinMode[edge.To] == "all" {
+			tryStartAll(edge.To)
+			continue
+		}
 		if !started[edge.To] {
 			started[edge.To] = true
 			ready = append(ready, edge.To)
@@ -1322,11 +1365,20 @@ func (e *Engine) runGraphExecution(ctx context.Context, log *EventLog, ex Execut
 			if graphCtx.Err() != nil {
 				break
 			}
-			if !edgeMatches(edge, res) {
+			matched := edgeMatches(edge, res)
+			if state := incoming[edge.To][res.ID]; state != nil {
+				state.evaluated = true
+				state.matched = matched
+			}
+			if !matched {
 				continue
 			}
 			if res.Status == "failed" && edge.Condition != "always" {
 				handledFailure = true
+			}
+			if joinMode[edge.To] == "all" {
+				tryStartAll(edge.To)
+				continue
 			}
 			if !started[edge.To] {
 				started[edge.To] = true

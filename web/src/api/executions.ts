@@ -80,6 +80,7 @@ export interface ExecutionGraphNode {
   tool_version_no?: number;
   host_ids?: string[];
   params?: Record<string, string>;
+  join_mode?: "any" | "all";
   x: number;
   y: number;
 }

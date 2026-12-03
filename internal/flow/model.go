@@ -27,6 +27,9 @@ const (
 	NodeStart = "start"
 	NodeTool  = "tool"
 
+	JoinAny = "any" // 任一入边条件满足即执行
+	JoinAll = "all" // 所有入边条件都满足后才执行
+
 	CondAlways            = "always"
 	CondSuccess           = "success"
 	CondFailure           = "failure"
@@ -61,6 +64,7 @@ type Node struct {
 	TimeoutSec    int                `json:"timeout_sec"`
 	RetryCount    int                `json:"retry_count"`
 	RetryDelaySec int                `json:"retry_delay_sec"`
+	JoinMode      string             `json:"join_mode"`
 	X             float64            `json:"x"`
 	Y             float64            `json:"y"`
 }
@@ -106,6 +110,7 @@ type NodeInput struct {
 	TimeoutSec    int
 	RetryCount    int
 	RetryDelaySec int
+	JoinMode      string
 	X             float64
 	Y             float64
 }
@@ -256,6 +261,16 @@ func validateInput(in *Input) error {
 			}
 		default:
 			return invalid("节点类型必须是 start 或 tool")
+		}
+		if n.Type == NodeStart {
+			n.JoinMode = JoinAny
+		} else {
+			if n.JoinMode == "" {
+				n.JoinMode = JoinAny
+			}
+			if n.JoinMode != JoinAny && n.JoinMode != JoinAll {
+				return invalid(fmt.Sprintf("节点 %q 的合流方式必须是 any 或 all", n.Name))
+			}
 		}
 	}
 	if startCount != 1 {

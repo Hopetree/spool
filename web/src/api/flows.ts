@@ -2,6 +2,7 @@ import { request } from "./client";
 import type { ToolCategory, ToolParam } from "./tools";
 
 export type FlowNodeType = "start" | "tool";
+export type FlowJoinMode = "any" | "all";
 export type EdgeCondition =
   | "always"
   | "success"
@@ -25,6 +26,7 @@ export interface FlowNode {
   timeout_sec: number;
   retry_count: number;
   retry_delay_sec: number;
+  join_mode: FlowJoinMode;
   x: number;
   y: number;
 }
@@ -65,6 +67,7 @@ export interface FlowNodeInput {
   timeout_sec: number;
   retry_count: number;
   retry_delay_sec: number;
+  join_mode?: FlowJoinMode;
   x: number;
   y: number;
 }

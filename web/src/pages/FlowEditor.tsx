@@ -9,6 +9,7 @@ import {
   Form,
   Input,
   InputNumber,
+  Radio,
   Select,
   Space,
   Steps,
@@ -81,6 +82,7 @@ function toolNodeData(name = "新节点"): FlowNodeData {
     timeoutSec: 0,
     retryCount: 0,
     retryDelaySec: 0,
+    joinMode: "any",
   };
 }
 
@@ -152,6 +154,7 @@ export default function FlowEditor() {
                   timeoutSec: 0,
                   retryCount: 0,
                   retryDelaySec: 0,
+                  joinMode: "any",
                 },
                 deletable: false,
               },
@@ -289,6 +292,7 @@ export default function FlowEditor() {
       timeout_sec: n.data.timeoutSec,
       retry_count: n.data.retryCount,
       retry_delay_sec: n.data.retryDelaySec,
+      join_mode: n.data.joinMode,
       x: Math.round(n.position.x),
       y: Math.round(n.position.y),
     })),
@@ -558,6 +562,23 @@ export default function FlowEditor() {
                 />
               </div>
             </Space>
+            <div>
+              <Typography.Text strong>合流</Typography.Text>
+              <div style={{ fontSize: 12, color: "var(--app-text-secondary)", marginTop: 4 }}>
+                仅对有多条入边的节点生效；当前 {edges.filter((e) => e.target === selectedNode.id).length} 条入边
+              </div>
+              <Radio.Group
+                style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}
+                value={selectedNode.data.joinMode ?? "any"}
+                onChange={(e) => updateNodeData(selectedNode.id, { joinMode: e.target.value })}
+              >
+                <Radio value="any">条件分支合流（等待任一上游流程执行）</Radio>
+                <Radio value="all">并行分支合流（等待所有上游流程全部执行）</Radio>
+              </Radio.Group>
+              <div style={{ fontSize: 12, color: "var(--app-text-secondary)", marginTop: 6 }}>
+                并行合流要求所有入边条件都满足；未触发的条件分支不会触发合流。
+              </div>
+            </div>
             <div>
               <Typography.Text strong>参数配置</Typography.Text>
               <div style={{ fontSize: 12, color: "var(--app-text-secondary)", marginTop: 4 }}>参数在第三步配置</div>

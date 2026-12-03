@@ -656,6 +656,7 @@ type flowNodeArg struct {
 	TimeoutSec    int                     `json:"timeout_sec"`
 	RetryCount    int                     `json:"retry_count"`
 	RetryDelaySec int                     `json:"retry_delay_sec"`
+	JoinMode      string                  `json:"join_mode"`
 	X             float64                 `json:"x"`
 	Y             float64                 `json:"y"`
 }
@@ -683,7 +684,7 @@ func (in flowArg) toInput() flow.Input {
 		out.Nodes = append(out.Nodes, flow.NodeInput{
 			ID: n.ID, Type: n.Type, Name: n.Name, ToolID: n.ToolID, Mapping: n.Mapping,
 			TimeoutSec: n.TimeoutSec, RetryCount: n.RetryCount, RetryDelaySec: n.RetryDelaySec,
-			X: n.X, Y: n.Y,
+			JoinMode: n.JoinMode, X: n.X, Y: n.Y,
 		})
 	}
 	for _, e := range in.Edges {

@@ -137,6 +137,7 @@ func TestValidation(t *testing.T) {
 		"sensitive literal": func(in *Input) { in.Nodes[1].Mapping["TOKEN"] = Mapping{Source: "literal", Value: "x"} },
 		"required unmapped": func(in *Input) { delete(in.Nodes[1].Mapping, "REQ") },
 		"bad condition":     func(in *Input) { in.Edges[0].Condition = "sometimes" },
+		"bad join mode":     func(in *Input) { in.Nodes[1].JoinMode = "sometimes" },
 		"output no value":   func(in *Input) { in.Edges[0].Condition = CondOutputContains },
 		"duplicate edge":    func(in *Input) { in.Edges = append(in.Edges, in.Edges[0]) },
 		"self edge":         func(in *Input) { in.Edges = append(in.Edges, EdgeInput{From: "n1", To: "n1", Condition: CondAlways}) },
@@ -229,5 +230,32 @@ func TestCompileDisabledFlowAndTool(t *testing.T) {
 	}
 	if _, err := svc.Compile(ctx, created.ID, map[string]string{"SECRET": "x"}); err == nil {
 		t.Fatal("expected disabled tool error")
+	}
+}
+
+func TestJoinModePersistence(t *testing.T) {
+	svc, tools, _ := newFlowFixture(t)
+	ctx := context.Background()
+	a := createTool(t, tools, "t1", []tool.Param{
+		{Name: "ENV", Type: "string", Default: "prod"},
+		{Name: "TOKEN", Type: "string", Sensitive: true},
+	})
+	b := createTool(t, tools, "t2", nil)
+	in := baseFlowInput(a.ID, b.ID)
+	in.Nodes[1].JoinMode = JoinAll
+	created, err := svc.Create(ctx, in, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Get(ctx, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	modes := map[string]string{}
+	for _, node := range got.Nodes {
+		modes[node.ID] = node.JoinMode
+	}
+	if modes["n1"] != JoinAll || modes["n2"] != JoinAny {
+		t.Fatalf("join modes = %+v", modes)
 	}
 }

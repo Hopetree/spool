@@ -114,11 +114,18 @@ func TestMCPManagementTools(t *testing.T) {
 		"name": "mcp-flow", "category": "运维/MCP", "description": "flow", "max_duration_sec": 600,
 		"nodes": []map[string]any{
 			{"id": "start", "type": "start", "name": "开始", "x": 0, "y": 0},
-			{"id": "step1", "type": "tool", "name": "step1", "tool_id": toolID, "timeout_sec": 10, "x": 260, "y": 0},
+			{"id": "step1", "type": "tool", "name": "step1", "tool_id": toolID, "timeout_sec": 10, "join_mode": "all", "x": 260, "y": 0},
 		},
 		"edges": []map[string]any{{"from": "start", "to": "step1", "condition": "always"}},
 	})
 	flowID := flow["id"].(string)
+	flowDetail := mcpManageOK(t, e, token, "flows_get", map[string]any{"id": flowID})
+	for _, item := range flowDetail["nodes"].([]any) {
+		node := item.(map[string]any)
+		if node["id"] == "step1" && node["join_mode"] != "all" {
+			t.Fatalf("flows_get join_mode = %+v", node)
+		}
+	}
 	flowV2 := mcpManageOK(t, e, token, "flows_update", map[string]any{
 		"id": flowID, "name": "mcp-flow-2", "category": "运维/MCP", "description": "flow2", "max_duration_sec": 600,
 		"nodes": []map[string]any{

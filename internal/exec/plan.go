@@ -37,6 +37,7 @@ type GraphNode struct {
 	TimeoutSec      int               `json:"timeout_sec,omitempty"`
 	RetryCount      int               `json:"retry_count,omitempty"`
 	RetryDelaySec   int               `json:"retry_delay_sec,omitempty"`
+	JoinMode        string            `json:"join_mode,omitempty"`
 	Params          map[string]string `json:"params,omitempty"`
 	SensitiveParams map[string]string `json:"sensitive_params,omitempty"`
 	// X and Y keep the editor layout so execution history can be drawn.

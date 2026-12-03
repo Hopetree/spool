@@ -227,3 +227,30 @@ func TestFlowDisabledApi(t *testing.T) {
 		t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
 	}
 }
+
+func TestFlowJoinModeApi(t *testing.T) {
+	e := newTestEnv(t)
+	admin := adminCookie(t, e)
+	toolA, toolB := createFlowTools(t, e, admin)
+	body := flowBody("join-all", toolA, toolB)
+	nodes := body["nodes"].([]map[string]any)
+	nodes[2]["join_mode"] = "all"
+	w := e.do(t, http.MethodPost, "/api/v1/flows", body, admin)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create flow: status=%d body=%s", w.Code, w.Body.String())
+	}
+	var created struct {
+		Nodes []struct {
+			ID       string `json:"id"`
+			JoinMode string `json:"join_mode"`
+		} `json:"nodes"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	for _, node := range created.Nodes {
+		if node.ID == "cleanup" && node.JoinMode != "all" {
+			t.Fatalf("join_mode = %q", node.JoinMode)
+		}
+	}
+}

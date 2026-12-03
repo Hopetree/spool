@@ -63,7 +63,7 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 | 文件传输 | 历史、详情 | — | — |
 | 执行记录 | 历史、详情、事件、日志 | 取消、重跑 | `executions_wait` |
 
-分类不是独立资源，通过列表的 `category` 字段和过滤参数覆盖；执行历史通过 `kind`、`ref_id`、`schedule_id` 过滤。
+分类不是独立资源，通过列表的 `category` 字段和过滤参数覆盖；执行历史通过 `kind`、`ref_id`、`schedule_id` 过滤。流程节点的 `join_mode` 控制合流：`any` 任一入边条件满足即执行（默认），`all` 仅当所有入边条件都满足后才执行。
 
 ## 执行与幂等
 

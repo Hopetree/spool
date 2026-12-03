@@ -752,3 +752,113 @@ func TestGraphInfrastructureFailureStillFailsHostWhenHandled(t *testing.T) {
 		}
 	}
 }
+
+func TestGraphJoinAllWaitsForAllPredecessors(t *testing.T) {
+	runner := &fakeRunner{responses: []fakeResponse{
+		{sleep: 150 * time.Millisecond},
+		{sleep: 20 * time.Millisecond},
+		{},
+	}}
+	fx := newEngineFixture(t, Config{MaxConcurrentSteps: 3}, &fakeRunnerWrapper{r: runner})
+	c := graphNode("c", "merge", "c")
+	c.JoinMode = "all"
+	ex := submitGraph(t, fx, []GraphNode{
+		{ID: "start", Type: "start", Name: "开始"},
+		graphNode("a", "a", "a"),
+		graphNode("b", "b", "b"),
+		c,
+	}, []GraphEdge{
+		{From: "start", To: "a", Condition: "always"},
+		{From: "start", To: "b", Condition: "always"},
+		{From: "a", To: "c", Condition: "success"},
+		{From: "b", To: "c", Condition: "success"},
+	})
+	if final := waitTerminal(t, fx.engine, ex.ID); final.Status != "success" {
+		t.Fatalf("status = %q", final.Status)
+	}
+	steps, _ := fx.engine.StepRuns(context.Background(), ex.ID)
+	byNode := map[string]StepRun{}
+	for _, s := range steps {
+		byNode[s.NodeID] = s
+	}
+	if byNode["a"].FinishedAt == nil || byNode["b"].FinishedAt == nil || byNode["c"].StartedAt == nil {
+		t.Fatalf("timestamps missing: %+v", steps)
+	}
+	last := *byNode["a"].FinishedAt
+	if *byNode["b"].FinishedAt > last {
+		last = *byNode["b"].FinishedAt
+	}
+	if *byNode["c"].StartedAt < last {
+		t.Fatalf("all-join started c before predecessors finished: c=%d last=%d", *byNode["c"].StartedAt, last)
+	}
+}
+
+func TestGraphJoinAnyStartsOnFirstPredecessor(t *testing.T) {
+	runner := &fakeRunner{responses: []fakeResponse{
+		{sleep: 150 * time.Millisecond},
+		{sleep: 20 * time.Millisecond},
+		{},
+	}}
+	fx := newEngineFixture(t, Config{MaxConcurrentSteps: 3}, &fakeRunnerWrapper{r: runner})
+	c := graphNode("c", "merge", "c")
+	c.JoinMode = "any"
+	ex := submitGraph(t, fx, []GraphNode{
+		{ID: "start", Type: "start", Name: "开始"},
+		graphNode("a", "a", "a"),
+		graphNode("b", "b", "b"),
+		c,
+	}, []GraphEdge{
+		{From: "start", To: "a", Condition: "always"},
+		{From: "start", To: "b", Condition: "always"},
+		{From: "a", To: "c", Condition: "success"},
+		{From: "b", To: "c", Condition: "success"},
+	})
+	if final := waitTerminal(t, fx.engine, ex.ID); final.Status != "success" {
+		t.Fatalf("status = %q", final.Status)
+	}
+	steps, _ := fx.engine.StepRuns(context.Background(), ex.ID)
+	byNode := map[string]StepRun{}
+	for _, s := range steps {
+		byNode[s.NodeID] = s
+	}
+	if byNode["a"].FinishedAt == nil || byNode["b"].FinishedAt == nil || byNode["c"].StartedAt == nil {
+		t.Fatalf("timestamps missing: %+v", steps)
+	}
+	last := *byNode["a"].FinishedAt
+	if *byNode["b"].FinishedAt > last {
+		last = *byNode["b"].FinishedAt
+	}
+	if *byNode["c"].StartedAt >= last {
+		t.Fatalf("any-join should start c before all predecessors finished: c=%d last=%d", *byNode["c"].StartedAt, last)
+	}
+}
+
+func TestGraphJoinAllSkipsWhenInboundConditionNotMatched(t *testing.T) {
+	runner := &fakeRunner{responses: []fakeResponse{
+		{code: 0},
+		{code: 1},
+	}}
+	fx := newEngineFixture(t, Config{}, &fakeRunnerWrapper{r: runner})
+	c := graphNode("c", "merge", "c")
+	c.JoinMode = "all"
+	ex := submitGraph(t, fx, []GraphNode{
+		{ID: "start", Type: "start", Name: "开始"},
+		graphNode("a", "a", "a"),
+		graphNode("b", "b", "b"),
+		c,
+	}, []GraphEdge{
+		{From: "start", To: "a", Condition: "always"},
+		{From: "start", To: "b", Condition: "always"},
+		{From: "a", To: "c", Condition: "success"},
+		{From: "b", To: "c", Condition: "success"},
+	})
+	if final := waitTerminal(t, fx.engine, ex.ID); final.Status == "success" {
+		t.Fatalf("status = %q, want failed", final.Status)
+	}
+	steps, _ := fx.engine.StepRuns(context.Background(), ex.ID)
+	for _, s := range steps {
+		if s.NodeID == "c" && s.Status != "skipped" {
+			t.Fatalf("c should be skipped: %+v", s)
+		}
+	}
+}

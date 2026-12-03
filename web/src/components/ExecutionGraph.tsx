@@ -86,6 +86,7 @@ export default function ExecutionGraph({
         timeoutSec: 0,
         retryCount: 0,
         retryDelaySec: 0,
+        joinMode: n.join_mode ?? "any",
         status: n.type === "tool" ? statusByNode[n.id] : undefined,
       },
       draggable: false,
