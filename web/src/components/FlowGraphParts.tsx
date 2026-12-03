@@ -105,7 +105,11 @@ function GatewayNode({ data, selected }: NodeProps<FlowRFNode>) {
         color: "var(--app-text)",
       }}
     >
-      <Handle type="target" position={Position.Left} style={{ width: 8, height: 8, top: 50 }} />
+      <Handle
+        type="target"
+        position={Position.Left}
+        style={{ width: 8, height: 8, left: 21, top: 54, transform: "translate(-50%, -50%)" }}
+      />
       <div style={{ width: 108, height: 108, display: "flex", alignItems: "center", justifyContent: "center" }}>
         <div
           style={{
@@ -141,7 +145,18 @@ function GatewayNode({ data, selected }: NodeProps<FlowRFNode>) {
       <div style={{ color: "var(--app-text-secondary)", fontSize: 10, lineHeight: "14px" }}>
         {data.joinMode === "all" ? "等待全部" : "等待任一"}
       </div>
-      <Handle type="source" position={Position.Right} style={{ width: 8, height: 8, top: 50 }} />
+      <Handle
+        type="source"
+        position={Position.Right}
+        style={{
+          width: 8,
+          height: 8,
+          left: 129,
+          right: "auto",
+          top: 54,
+          transform: "translate(-50%, -50%)",
+        }}
+      />
     </div>
   );
 }
