@@ -94,7 +94,6 @@ function StartNode({ selected }: NodeProps<FlowRFNode>) {
 
 function GatewayNode({ data, selected }: NodeProps<FlowRFNode>) {
   const border = selected ? "#1677ff" : "#faad14";
-  const diamond = "polygon(50% 0, 100% 50%, 50% 100%, 0 50%)";
   return (
     <div
       title={data.name || "网关"}
@@ -108,15 +107,15 @@ function GatewayNode({ data, selected }: NodeProps<FlowRFNode>) {
         filter: selected ? "drop-shadow(0 0 2px rgba(22,119,255,0.7))" : "drop-shadow(0 1px 1px rgba(0,0,0,0.08))",
       }}
     >
-      <div style={{ position: "absolute", inset: 0, background: border, clipPath: diamond }} />
-      <div
-        style={{
-          position: "absolute",
-          inset: 2,
-          background: "var(--app-node-bg)",
-          clipPath: diamond,
-        }}
-      />
+      <svg width={104} height={72} viewBox="0 0 104 72" style={{ position: "absolute", inset: 0 }}>
+        <path
+          d="M 60.2 5.7 L 95.8 30.3 Q 104 36 95.8 41.7 L 60.2 66.3 Q 52 72 43.8 66.3 L 8.2 41.7 Q 0 36 8.2 30.3 L 43.8 5.7 Q 52 0 60.2 5.7 Z"
+          fill="var(--app-node-bg)"
+          stroke={border}
+          strokeWidth={2}
+          strokeLinejoin="round"
+        />
+      </svg>
       <div
         style={{
           position: "relative",
