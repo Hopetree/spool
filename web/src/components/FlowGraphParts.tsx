@@ -92,6 +92,32 @@ function StartNode({ selected }: NodeProps<FlowRFNode>) {
   );
 }
 
+function GatewayNode({ data, selected }: NodeProps<FlowRFNode>) {
+  return (
+    <div
+      style={{
+        ...boxStyle(selected, false, data.status),
+        width: 132,
+        borderColor: selected ? "#1677ff" : "#faad14",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+      }}
+    >
+      <Handle type="target" position={Position.Left} style={{ width: 8, height: 8 }} />
+      <span style={{ color: "#faad14", fontWeight: 600 }}>◇</span>
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        {data.name || "合流网关"}
+      </span>
+      <span style={{ color: "var(--app-text-secondary)", fontSize: 10, flex: "none" }}>
+        {data.joinMode === "all" ? "全部" : "任一"}
+      </span>
+      <Handle type="source" position={Position.Right} style={{ width: 8, height: 8 }} />
+    </div>
+  );
+}
+
 function ToolNode({ data, selected }: NodeProps<FlowRFNode>) {
   const color = data.status ? statusColors[data.status] : undefined;
   return (
@@ -144,7 +170,7 @@ function ToolNode({ data, selected }: NodeProps<FlowRFNode>) {
   );
 }
 
-export const flowNodeTypes: NodeTypes = { start: StartNode, tool: ToolNode };
+export const flowNodeTypes: NodeTypes = { start: StartNode, tool: ToolNode, gateway: GatewayNode };
 
 export function makeRFEdge(input: {
   id: string;

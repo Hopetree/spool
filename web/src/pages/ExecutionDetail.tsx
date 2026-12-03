@@ -390,6 +390,14 @@ export default function ExecutionDetail() {
                 <Card style={{ marginBottom: 16 }}>
                   <Alert type="info" showIcon message="开始节点只用于触发后续分支，没有工具执行记录。" />
                 </Card>
+              ) : graphNode.type === "gateway" ? (
+                <Card style={{ marginBottom: 16 }}>
+                  <Alert
+                    type="info"
+                    showIcon
+                    message={`合流网关只负责${graphNode.join_mode === "all" ? "等待全部上游分支" : "等待任一上游分支"}，没有工具执行记录。`}
+                  />
+                </Card>
               ) : (
                 <>
                   <ToolRunInfo

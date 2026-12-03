@@ -862,3 +862,49 @@ func TestGraphJoinAllSkipsWhenInboundConditionNotMatched(t *testing.T) {
 		}
 	}
 }
+
+func TestGraphGatewayJoinAllWaitsForPredecessors(t *testing.T) {
+	runner := &fakeRunner{responses: []fakeResponse{
+		{sleep: 150 * time.Millisecond},
+		{sleep: 20 * time.Millisecond},
+		{},
+	}}
+	fx := newEngineFixture(t, Config{MaxConcurrentSteps: 3}, &fakeRunnerWrapper{r: runner})
+	gw := GraphNode{ID: "gw", Type: "gateway", Name: "合流", JoinMode: "all"}
+	c := graphNode("c", "after gateway", "c")
+	c.JoinMode = "any"
+	ex := submitGraph(t, fx, []GraphNode{
+		{ID: "start", Type: "start", Name: "开始"},
+		graphNode("a", "a", "a"),
+		graphNode("b", "b", "b"),
+		gw,
+		c,
+	}, []GraphEdge{
+		{From: "start", To: "a", Condition: "always"},
+		{From: "start", To: "b", Condition: "always"},
+		{From: "a", To: "gw", Condition: "success"},
+		{From: "b", To: "gw", Condition: "success"},
+		{From: "gw", To: "c", Condition: "always"},
+	})
+	if final := waitTerminal(t, fx.engine, ex.ID); final.Status != "success" {
+		t.Fatalf("status = %q", final.Status)
+	}
+	steps, _ := fx.engine.StepRuns(context.Background(), ex.ID)
+	byNode := map[string]StepRun{}
+	for _, s := range steps {
+		byNode[s.NodeID] = s
+	}
+	if _, ok := byNode["gw"]; ok {
+		t.Fatalf("gateway should not create a step: %+v", steps)
+	}
+	if byNode["a"].FinishedAt == nil || byNode["b"].FinishedAt == nil || byNode["c"].StartedAt == nil {
+		t.Fatalf("timestamps missing: %+v", steps)
+	}
+	last := *byNode["a"].FinishedAt
+	if *byNode["b"].FinishedAt > last {
+		last = *byNode["b"].FinishedAt
+	}
+	if *byNode["c"].StartedAt < last {
+		t.Fatalf("gateway all should wait for both predecessors: c=%d last=%d", *byNode["c"].StartedAt, last)
+	}
+}

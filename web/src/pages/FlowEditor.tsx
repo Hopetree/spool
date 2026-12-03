@@ -71,6 +71,21 @@ function newID(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function gatewayNodeData(name = "合流网关"): FlowNodeData {
+  return {
+    kind: "gateway",
+    name,
+    toolID: "",
+    toolName: "",
+    toolType: "",
+    mapping: {},
+    timeoutSec: 0,
+    retryCount: 0,
+    retryDelaySec: 0,
+    joinMode: "any",
+  };
+}
+
 function toolNodeData(name = "新节点"): FlowNodeData {
   return {
     kind: "tool",
@@ -245,6 +260,16 @@ export default function FlowEditor() {
     setSelectedNodeID(nodeID);
   }, []);
 
+  const addGateway = useCallback(() => {
+    const nodeID = newID("gw");
+    const maxX = nodes.reduce((max, node) => Math.max(max, node.position.x), 0);
+    setNodes((prev) => [
+      ...prev,
+      { id: nodeID, type: "gateway", position: { x: maxX + 220, y: 140 }, data: gatewayNodeData() },
+    ]);
+    setSelectedNodeID(nodeID);
+  }, [nodes]);
+
   // Drop a connection on empty canvas to create a connected node there.
   const onConnectEnd: OnConnectEnd = useCallback(
     (event, state: FinalConnectionState) => {
@@ -287,11 +312,11 @@ export default function FlowEditor() {
       id: n.id,
       type: n.data.kind,
       name: n.data.kind === "start" ? "开始" : n.data.name,
-      tool_id: n.data.kind === "start" ? "" : n.data.toolID,
-      mapping: n.data.kind === "start" ? {} : n.data.mapping,
-      timeout_sec: n.data.timeoutSec,
-      retry_count: n.data.retryCount,
-      retry_delay_sec: n.data.retryDelaySec,
+      tool_id: n.data.kind === "tool" ? n.data.toolID : "",
+      mapping: n.data.kind === "tool" ? n.data.mapping : {},
+      timeout_sec: n.data.kind === "tool" ? n.data.timeoutSec : 0,
+      retry_count: n.data.kind === "tool" ? n.data.retryCount : 0,
+      retry_delay_sec: n.data.kind === "tool" ? n.data.retryDelaySec : 0,
       join_mode: n.data.joinMode,
       x: Math.round(n.position.x),
       y: Math.round(n.position.y),
@@ -335,9 +360,9 @@ export default function FlowEditor() {
       setSelectedNodeID(noTool.id);
       return;
     }
-    const noName = nodes.find((n) => n.data.kind === "tool" && !n.data.name.trim());
+    const noName = nodes.find((n) => n.data.kind !== "start" && !n.data.name.trim());
     if (noName) {
-      message.warning("工具节点名称不能为空");
+      message.warning("节点名称不能为空");
       setSelectedNodeID(noName.id);
       return;
     }
@@ -426,9 +451,14 @@ export default function FlowEditor() {
           title="流程图"
           style={{ marginBottom: 16 }}
           extra={
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              双击空白画布新建节点；从节点右侧圆点拖到空白处可直接新建并连接；点击节点/连线配置
-            </Typography.Text>
+            <Space>
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                双击空白画布新建工具节点；从节点右侧圆点拖到空白处可直接新建并连接；点击节点/连线配置
+              </Typography.Text>
+              <Button size="small" onClick={addGateway}>
+                添加网关
+              </Button>
+            </Space>
           }
         >
           <div style={{ height: 520 }} onDoubleClick={handleCanvasDoubleClick}>
@@ -492,10 +522,48 @@ export default function FlowEditor() {
         open={!!selectedNode}
         onClose={() => setSelectedNodeID(undefined)}
         width={520}
-        title={selectedNode?.data.kind === "start" ? "开始节点" : "节点配置"}
+        title={
+          selectedNode?.data.kind === "start"
+            ? "开始节点"
+            : selectedNode?.data.kind === "gateway"
+              ? "网关节点"
+              : "节点配置"
+        }
       >
         {selectedNode && selectedNode.data.kind === "start" && (
           <Alert type="info" showIcon message="开始节点固定存在，只负责触发后续分支，不能绑定工具。" />
+        )}
+        {selectedNode && selectedNode.data.kind === "gateway" && (
+          <Space direction="vertical" size={12} style={{ width: "100%" }}>
+            <div>
+              <div style={{ fontSize: 12, color: "var(--app-text-secondary)" }}>网关名称</div>
+              <Input
+                value={selectedNode.data.name}
+                style={{ width: 220 }}
+                onChange={(e) => updateNodeData(selectedNode.id, { name: e.target.value })}
+              />
+            </div>
+            <div>
+              <Typography.Text strong>合流</Typography.Text>
+              <div style={{ fontSize: 12, color: "var(--app-text-secondary)", marginTop: 4 }}>
+                当前 {edges.filter((e) => e.target === selectedNode.id).length} 条入边
+              </div>
+              <Radio.Group
+                style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}
+                value={selectedNode.data.joinMode ?? "any"}
+                onChange={(e) => updateNodeData(selectedNode.id, { joinMode: e.target.value })}
+              >
+                <Radio value="any">条件分支合流（等待任一上游流程执行）</Radio>
+                <Radio value="all">并行分支合流（等待所有上游流程全部执行）</Radio>
+              </Radio.Group>
+              <div style={{ fontSize: 12, color: "var(--app-text-secondary)", marginTop: 6 }}>
+                并行合流要求所有入边条件都满足；未触发的条件分支不会触发合流。
+              </div>
+            </div>
+            <Button danger onClick={() => removeNode(selectedNode.id)}>
+              删除节点
+            </Button>
+          </Space>
         )}
         {selectedNode && selectedNode.data.kind === "tool" && (
           <Space direction="vertical" size={12} style={{ width: "100%" }}>
@@ -562,23 +630,6 @@ export default function FlowEditor() {
                 />
               </div>
             </Space>
-            <div>
-              <Typography.Text strong>合流</Typography.Text>
-              <div style={{ fontSize: 12, color: "var(--app-text-secondary)", marginTop: 4 }}>
-                仅对有多条入边的节点生效；当前 {edges.filter((e) => e.target === selectedNode.id).length} 条入边
-              </div>
-              <Radio.Group
-                style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}
-                value={selectedNode.data.joinMode ?? "any"}
-                onChange={(e) => updateNodeData(selectedNode.id, { joinMode: e.target.value })}
-              >
-                <Radio value="any">条件分支合流（等待任一上游流程执行）</Radio>
-                <Radio value="all">并行分支合流（等待所有上游流程全部执行）</Radio>
-              </Radio.Group>
-              <div style={{ fontSize: 12, color: "var(--app-text-secondary)", marginTop: 6 }}>
-                并行合流要求所有入边条件都满足；未触发的条件分支不会触发合流。
-              </div>
-            </div>
             <div>
               <Typography.Text strong>参数配置</Typography.Text>
               <div style={{ fontSize: 12, color: "var(--app-text-secondary)", marginTop: 4 }}>参数在第三步配置</div>

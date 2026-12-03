@@ -3,7 +3,7 @@ import type { ParamType, ToolParam, ToolSummary } from "../api/tools";
 
 export interface ParamFlowNode {
   id: string;
-  kind: "start" | "tool";
+  kind: "start" | "tool" | "gateway";
   name: string;
   toolID: string;
   mapping: Record<string, FlowMapping>;

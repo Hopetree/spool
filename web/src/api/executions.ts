@@ -72,7 +72,7 @@ export interface StepRun {
 
 export interface ExecutionGraphNode {
   id: string;
-  type: "start" | "tool";
+  type: "start" | "tool" | "gateway";
   name: string;
   tool_id?: string;
   tool_name?: string;

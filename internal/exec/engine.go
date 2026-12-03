@@ -840,6 +840,9 @@ func applyPlatformEnv(plan *Plan, values map[string]string, sensitive map[string
 		if plan.Graph != nil {
 			for i := range plan.Graph.Nodes {
 				node := &plan.Graph.Nodes[i]
+				if node.Type != "tool" {
+					continue
+				}
 				if _, ok := node.Params[name]; ok {
 					continue
 				}
@@ -1307,7 +1310,7 @@ func (e *Engine) runGraphExecution(ctx context.Context, log *EventLog, ex Execut
 			return
 		}
 		node, ok := nodes[id]
-		if !ok || node.Type != "tool" || len(incoming[id]) == 0 {
+		if !ok || (node.Type != "tool" && node.Type != "gateway") || len(incoming[id]) == 0 {
 			return
 		}
 		for _, state := range incoming[id] {
@@ -1340,26 +1343,7 @@ func (e *Engine) runGraphExecution(ctx context.Context, log *EventLog, ex Execut
 	doneCh := make(chan graphNodeResult, len(graph.Nodes)+1)
 	running := 0
 
-	for {
-		for len(ready) > 0 && graphCtx.Err() == nil {
-			id := ready[0]
-			ready = ready[1:]
-			node, ok := nodes[id]
-			if !ok || node.Type != "tool" || launched[id] {
-				continue
-			}
-			launched[id] = true
-			running++
-			go func(node GraphNode) {
-				doneCh <- e.runGraphNode(graphCtx, log, ex, node, stepByNodeHost[node.ID], hostByHostID, hostCtx, sensitive)
-			}(node)
-		}
-		if running == 0 {
-			break
-		}
-		res := <-doneCh
-		running--
-
+	processResult := func(res graphNodeResult) {
 		handledFailure := false
 		for _, edge := range outgoing[res.ID] {
 			if graphCtx.Err() != nil {
@@ -1410,6 +1394,37 @@ func (e *Engine) runGraphExecution(ctx context.Context, log *EventLog, ex Execut
 				}
 			}
 		}
+	}
+
+	for {
+		for len(ready) > 0 && graphCtx.Err() == nil {
+			id := ready[0]
+			ready = ready[1:]
+			node, ok := nodes[id]
+			if !ok || launched[id] {
+				continue
+			}
+			if node.Type == "gateway" {
+				// Gateways have no host step; activation is synchronous.
+				launched[id] = true
+				processResult(graphNodeResult{ID: id, Status: "success"})
+				continue
+			}
+			if node.Type != "tool" {
+				continue
+			}
+			launched[id] = true
+			running++
+			go func(node GraphNode) {
+				doneCh <- e.runGraphNode(graphCtx, log, ex, node, stepByNodeHost[node.ID], hostByHostID, hostCtx, sensitive)
+			}(node)
+		}
+		if running == 0 {
+			break
+		}
+		res := <-doneCh
+		running--
+		processResult(res)
 	}
 
 	for i := range steps {

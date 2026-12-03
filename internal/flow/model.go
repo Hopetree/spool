@@ -24,8 +24,9 @@ func invalid(msg string) error { return &ValidationError{Message: msg} }
 
 // Node types and edge conditions.
 const (
-	NodeStart = "start"
-	NodeTool  = "tool"
+	NodeStart   = "start"
+	NodeTool    = "tool"
+	NodeGateway = "gateway"
 
 	JoinAny = "any" // 任一入边条件满足即执行
 	JoinAll = "all" // 所有入边条件都满足后才执行
@@ -205,6 +206,21 @@ func validateInput(in *Input) error {
 			if n.ToolID != "" {
 				return invalid("开始节点不能绑定工具")
 			}
+		case NodeGateway:
+			n.Name = strings.TrimSpace(n.Name)
+			if n.Name == "" {
+				return invalid("网关节点必须有名称")
+			}
+			if len(n.Name) > 64 {
+				return invalid("网关节点名称不能超过 64 个字符")
+			}
+			if n.ToolID != "" {
+				return invalid("网关节点不能绑定工具")
+			}
+			if len(n.Mapping) > 0 {
+				return invalid("网关节点不能配置参数")
+			}
+			n.TimeoutSec, n.RetryCount, n.RetryDelaySec = 0, 0, 0
 		case NodeTool:
 			toolCount++
 			n.Name = strings.TrimSpace(n.Name)
@@ -260,7 +276,7 @@ func validateInput(in *Input) error {
 				n.Mapping[key] = m
 			}
 		default:
-			return invalid("节点类型必须是 start 或 tool")
+			return invalid("节点类型必须是 start、tool 或 gateway")
 		}
 		if n.Type == NodeStart {
 			n.JoinMode = JoinAny
@@ -304,9 +320,17 @@ func validateInput(in *Input) error {
 		}
 		seenPairs[key] = true
 		outgoing[e.From] = append(outgoing[e.From], e)
+		if ids[e.From].Type == NodeGateway && e.Condition != CondAlways && e.Condition != CondSuccess {
+			return invalid("网关节点的出边条件只能是 always 或 success")
+		}
 	}
 	if len(outgoing[NodeStart]) == 0 {
 		return invalid("开始节点至少要有一条出边")
+	}
+	for _, node := range ids {
+		if node.Type == NodeGateway && len(outgoing[node.ID]) == 0 {
+			return invalid(fmt.Sprintf("网关节点 %q 至少要有一条出边", node.Name))
+		}
 	}
 
 	// Reachability from start.

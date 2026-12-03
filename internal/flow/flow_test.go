@@ -259,3 +259,58 @@ func TestJoinModePersistence(t *testing.T) {
 		t.Fatalf("join modes = %+v", modes)
 	}
 }
+
+func TestGatewayNodeAndJoinMode(t *testing.T) {
+	svc, tools, _ := newFlowFixture(t)
+	ctx := context.Background()
+	a := createTool(t, tools, "ga", nil)
+	b := createTool(t, tools, "gb", nil)
+	c := createTool(t, tools, "gc", nil)
+	in := Input{
+		Name: "gateway-flow", MaxDurationSec: 600,
+		Nodes: []NodeInput{
+			{ID: "start", Type: NodeStart, Name: "开始"},
+			{ID: "a", Type: NodeTool, Name: "a", ToolID: a.ID},
+			{ID: "b", Type: NodeTool, Name: "b", ToolID: b.ID},
+			{ID: "gw", Type: NodeGateway, Name: "合流", JoinMode: JoinAll, X: 500, Y: 0},
+			{ID: "c", Type: NodeTool, Name: "c", ToolID: c.ID},
+		},
+		Edges: []EdgeInput{
+			{From: "start", To: "a", Condition: CondAlways},
+			{From: "start", To: "b", Condition: CondAlways},
+			{From: "a", To: "gw", Condition: CondSuccess},
+			{From: "b", To: "gw", Condition: CondSuccess},
+			{From: "gw", To: "c", Condition: CondAlways},
+		},
+	}
+	created, err := svc.Create(ctx, in, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Get(ctx, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, node := range got.Nodes {
+		if node.ID == "gw" {
+			found = true
+			if node.Type != NodeGateway || node.JoinMode != JoinAll || node.ToolID != "" {
+				t.Fatalf("gateway = %+v", node)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("gateway node missing")
+	}
+
+	in.Name = "gateway-bad-edge"
+	for i := range in.Edges {
+		if in.Edges[i].From == "gw" {
+			in.Edges[i].Condition = CondFailure
+		}
+	}
+	if _, err := svc.Create(ctx, in, "admin"); err == nil {
+		t.Fatal("gateway failure edge should be rejected")
+	}
+}

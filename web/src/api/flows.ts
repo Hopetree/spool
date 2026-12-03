@@ -1,7 +1,7 @@
 import { request } from "./client";
 import type { ToolCategory, ToolParam } from "./tools";
 
-export type FlowNodeType = "start" | "tool";
+export type FlowNodeType = "start" | "tool" | "gateway";
 export type FlowJoinMode = "any" | "all";
 export type EdgeCondition =
   | "always"

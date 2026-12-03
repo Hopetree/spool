@@ -489,6 +489,13 @@ func (s *Service) Compile(ctx context.Context, id string, values map[string]stri
 			})
 			continue
 		}
+		if node.Type == NodeGateway {
+			graph.Nodes = append(graph.Nodes, exec.GraphNode{
+				ID: node.ID, Type: NodeGateway, Name: node.Name, JoinMode: node.JoinMode,
+				X: node.X, Y: node.Y,
+			})
+			continue
+		}
 		td := toolsByNode[node.ID]
 		nodePlain := map[string]string{}
 		nodeSensitive := map[string]string{}
