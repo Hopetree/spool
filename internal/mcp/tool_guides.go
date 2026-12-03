@@ -72,7 +72,7 @@ var toolGuides = map[string]toolGuide{
 		Examples: []any{map[string]any{"keyword": "发布", "page_size": 20}},
 	},
 	"flows_get": {
-		Description: "用途：读取流程完整图定义。场景：执行前确认流程输入；修改前获取 nodes/edges/mapping；排查节点参数来源。返回：节点、连线、节点工具、参数映射、流程执行输入、最大执行时长。下一步：flows_run 执行，flows_update 修改。",
+		Description: "用途：读取流程完整图定义。场景：执行前确认流程输入；修改前获取 nodes/edges/mapping；排查节点参数来源。返回：start/tool/gateway 节点、各节点 join_mode、连线、节点工具、参数映射、流程执行输入、最大执行时长。下一步：flows_run 执行，flows_update 修改。",
 		Params:      map[string]string{"id": "流程 ID，来自 flows_list 的 id 字段。"},
 	},
 	"schedules_list": {
