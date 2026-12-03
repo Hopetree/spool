@@ -75,6 +75,13 @@ func SecurityHeaders() gin.HandlerFunc {
 // OriginCheck rejects mutating requests whose Origin does not match the host.
 func OriginCheck(cfg *config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		// MCP authenticates with a Bearer token, not cookies, so browser
+		// extension origins (chrome-extension://, vscode-webview://, ...) are
+		// legitimate clients and CSRF origin checks do not apply.
+		if c.Request.URL.Path == "/mcp" {
+			c.Next()
+			return
+		}
 		switch c.Request.Method {
 		case http.MethodGet, http.MethodHead, http.MethodOptions:
 			c.Next()

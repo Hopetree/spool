@@ -156,3 +156,22 @@ func TestMCPTokenAndReadOnlyEndpoint(t *testing.T) {
 		}
 	}
 }
+
+func TestMCPAllowsBrowserExtensionOrigin(t *testing.T) {
+	e := newTestEnv(t)
+	admin := adminCookie(t, e)
+	token := createMCPToken(t, e, admin, "extension", []string{"read"})
+	body := []byte(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}`)
+	req := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Origin", "chrome-extension://abcdefghijklmnop")
+	w := httptest.NewRecorder()
+	e.router.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("extension origin status = %d, body = %s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), "protocolVersion") {
+		t.Fatalf("extension origin response = %s", w.Body.String())
+	}
+}

@@ -8,6 +8,7 @@ Spool 提供 MCP（Model Context Protocol）接入，让 Claude Desktop、Cursor
 - 传输：Streamable HTTP + JSON-RPC 2.0，无状态，不建立 MCP 会话
 - 方法：`initialize`、`ping`、`tools/list`、`tools/call`、通知
 - 认证：`Authorization: Bearer <MCP Token>`
+- 浏览器扩展（`chrome-extension://`、`vscode-webview://` 等）可直接调用 `/mcp`；该端点用 Bearer Token 认证，不适用 Web API 的 Cookie CSRF Origin 校验
 - 接入页：系统管理 → MCP 接入（`/mcp`），提供 Token 管理、端点、客户端配置片段和按分类查看的能力清单
 
 `initialize.instructions` 会返回推荐工作流：
