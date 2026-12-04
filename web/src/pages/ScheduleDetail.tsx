@@ -9,7 +9,7 @@ import {
 } from "antd";
 import { DownOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import dayjs from "dayjs";
 import { ApiError } from "../api/client";
 import { listHosts } from "../api/hosts";
@@ -145,7 +145,7 @@ export default function ScheduleDetail() {
       <Card loading={isLoading} style={{ marginBottom: 16 }}>
         {detail && (
           <Descriptions
-            column={3}
+            column={{ xs: 1, sm: 2, md: 3 }}
             size="small"
             items={[
               { key: "category", label: "分类", children: detail.category || "默认" },
@@ -157,7 +157,15 @@ export default function ScheduleDetail() {
                     <Tag color={detail.target_kind === "flow" ? "purple" : "geekblue"}>
                       {detail.target_kind === "flow" ? "流程" : "工具"}
                     </Tag>
-                    {detail.target_name || detail.target_ref_id}
+                    <Link
+                      to={
+                        detail.target_kind === "flow"
+                          ? `/flows/${detail.target_ref_id}`
+                          : `/tools/${detail.target_ref_id}`
+                      }
+                    >
+                      {detail.target_name || detail.target_ref_id}
+                    </Link>
                   </Space>
                 ),
               },
@@ -195,7 +203,10 @@ export default function ScheduleDetail() {
                   Object.keys(detail.params).length > 0 ? (
                     <Space wrap>
                       {Object.entries(detail.params).map(([k, v]) => (
-                        <Tag key={k}>
+                        <Tag
+                          key={k}
+                          style={{ maxWidth: "100%", whiteSpace: "normal", wordBreak: "break-all" }}
+                        >
                           {k}={v || "（空）"}
                         </Tag>
                       ))}
