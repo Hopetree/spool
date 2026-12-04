@@ -246,11 +246,13 @@ func deriveInputs(r *paramResolver) ([]tool.Param, error) {
 				owner := fmt.Sprintf("节点 %q 的参数 %q", r.nodes[nodeID].Name, p.Name)
 				if prev, exists := declaredNames[res.InputName]; exists {
 					return nil, invalid(fmt.Sprintf(
-						"流程输入名 %q 重复：%s 与 %s 冲突", res.InputName, prev, owner))
+						"流程输入名 %q 重复：%s 与 %s 冲突。同一输入只能绑定一次；复用上游节点的值请改用 source:\"node\"",
+						res.InputName, prev, owner))
 				}
 				if prev, exists := declaredLabels[label]; exists {
 					return nil, invalid(fmt.Sprintf(
-						"流程输入显示标题 %q 重复：%s 与 %s 冲突", label, prev, owner))
+						"流程输入显示标题 %q 重复：%s 与 %s 冲突。请为其中一个绑定设置不同的 input_label，或留空使用工具参数显示名",
+						label, prev, owner))
 				}
 				if _, exists := declaredNames[res.InputName]; !exists {
 					declaredNames[res.InputName] = owner

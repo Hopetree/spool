@@ -583,6 +583,14 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
+// Location returns the timezone used to evaluate cron expressions.
+func (s *Service) Location() *time.Location {
+	if s.loc == nil {
+		return time.Local
+	}
+	return s.loc
+}
+
 // NextRuns previews the next triggers.
 func (s *Service) NextRuns(ctx context.Context, id string, count int) ([]int64, error) {
 	sch, err := s.Get(ctx, id)

@@ -11,7 +11,7 @@ type toolGuide struct {
 
 var toolGuides = map[string]toolGuide{
 	"spool_overview": {
-		Description: "用途：首次接入或不确定平台有哪些资源时先调用。返回：平台版本、当前用户与角色、主机/工具/流程/定时任务/执行数量，以及当前 Token 可调用的工具名。下一步：根据结果选择列表工具；需要确认权限时看 user.role 和 tools。",
+		Description: "用途：首次接入或不确定平台有哪些资源时先调用。返回：平台版本、当前用户与角色、主机/工具/流程/定时任务/环境变量/执行数量，以及当前 Token 可调用的工具名。平台 SP_ 环境变量会在工具执行和流程工具节点中自动注入，显式同名参数优先；临时命令不注入。下一步：根据结果选择列表工具；需要确认权限时看 user.role 和 tools。",
 	},
 	"hosts_list": {
 		Description: "用途：查询主机并获取执行目标。场景：执行工具、流程或临时命令前需要 host_ids，或用户按名称/标签/分组找主机。返回：主机 id、名称、地址、端口、分组、标签、启用状态和能力探测结果；不含凭据密钥。下一步：用 hosts_get 看详情。",
@@ -35,15 +35,16 @@ var toolGuides = map[string]toolGuide{
 		Description: "用途：查询凭据元数据，供创建主机或理解主机认证方式时引用。返回：凭据 id、名称、认证类型、登录用户名、说明；绝不返回密码、私钥或口令。权限：操作员及以上可查看，写操作仅管理员。",
 	},
 	"tools_list": {
-		Description: "用途：查找工具并获取工具 ID。场景：用户说“执行某个工具/备份/巡检”但不知道 ID，或需要按分类、Shell/Python、启用状态筛选。返回：工具 id、名称、分类、类型、参数定义、默认执行主机、当前版本。下一步：tools_get 查看脚本和完整参数，tools_run 执行。",
+		Description: "用途：查找工具并获取工具 ID。场景：用户说“执行某个工具/备份/巡检”但不知道 ID，或需要按分类、Shell/Python、启用状态筛选。返回：工具 id、名称、分类、类型、参数数量、默认执行主机、当前版本；默认不返回完整参数定义（列表更轻量），需要时传 include_params=true 或调用 tools_get。下一步：tools_get 查看脚本和完整参数，tools_run 执行。",
 		Params: map[string]string{
-			"keyword":       "按工具名称、描述或脚本内容模糊搜索；优先用用户提到的工具名搜索。",
-			"category":      "分类路径，例如 运维/巡检；前缀匹配由后端处理。",
-			"uncategorized": "true 只看默认分类（未分类）工具。",
-			"type":          "脚本类型：shell 或 python。",
-			"enabled":       "true 只看启用工具，false 只看停用工具。",
-			"page":          "页码，从 1 开始；默认 1。",
-			"page_size":     "每页数量，1-100，默认 20。",
+			"keyword":        "按工具名称、描述或脚本内容模糊搜索；优先用用户提到的工具名搜索。",
+			"category":       "分类路径，例如 运维/巡检；前缀匹配由后端处理。",
+			"uncategorized":  "true 只看默认分类（未分类）工具。",
+			"type":           "脚本类型：shell 或 python。",
+			"enabled":        "true 只看启用工具，false 只看停用工具。",
+			"include_params": "true 时返回完整参数定义；默认 false，列表更轻量。执行前需要参数名时建议用 tools_get。",
+			"page":           "页码，从 1 开始；默认 1。",
+			"page_size":      "每页数量，1-100，默认 20。",
 		},
 		Examples: []any{map[string]any{"keyword": "备份", "page_size": 20}},
 	},
@@ -60,7 +61,7 @@ var toolGuides = map[string]toolGuide{
 		Params:      map[string]string{"id": "工具 ID，来自 tools_list 的 id 字段。"},
 	},
 	"flows_list": {
-		Description: "用途：查找流程并获取流程 ID。场景：用户说“执行某个流程/发布/备份流程”但不知道 ID。返回：流程 id、名称、分类、描述、节点数、连线数、执行输入、启用状态。下一步：flows_get 查看图结构，flows_run 执行。",
+		Description: "用途：查找流程并获取流程 ID。场景：用户说“执行某个流程/发布/备份流程”但不知道 ID。返回：流程 id、名称、分类、描述、工具节点数 node_count（仅 type=tool，不含 start/gateway）、全部节点数 total_node_count、连线数、执行输入、启用状态。下一步：flows_get 查看图结构，flows_run 执行。",
 		Params: map[string]string{
 			"keyword":       "按流程名称、描述或节点工具名模糊搜索。",
 			"category":      "分类路径，例如 运维/发布。",
@@ -72,11 +73,11 @@ var toolGuides = map[string]toolGuide{
 		Examples: []any{map[string]any{"keyword": "发布", "page_size": 20}},
 	},
 	"flows_get": {
-		Description: "用途：读取流程完整图定义。场景：执行前确认流程输入；修改前获取 nodes/edges/mapping；排查节点参数来源。返回：start/tool/gateway 节点、各节点 join_mode、连线、节点工具、参数映射、流程执行输入、最大执行时长。下一步：flows_run 执行，flows_update 修改。",
+		Description: "用途：读取流程完整图定义。场景：执行前确认流程输入；修改前获取 nodes/edges/mapping；排查节点参数来源。返回：start/tool/gateway 节点、各节点 join_mode、连线、节点工具、参数映射、流程执行输入、param_sources（每个执行输入绑定到哪个节点的哪个工具参数）、最大执行时长。流程输入由节点 mapping.source=\"input\" 推导，没有独立 params 入参。下一步：flows_run 执行，flows_update 修改。",
 		Params:      map[string]string{"id": "流程 ID，来自 flows_list 的 id 字段。"},
 	},
 	"schedules_list": {
-		Description: "用途：查找定时任务并获取任务 ID。场景：用户说“某个定时任务/每天几点跑的任务”但不知道 ID，或需要看下次运行时间。返回：任务 id、名称、分类、cron、执行对象、参数、启用状态、下次运行时间。下一步：schedules_get 看详情，schedules_run 立即执行。",
+		Description: "用途：查找定时任务并获取任务 ID。场景：用户说“某个定时任务/每天几点跑的任务”但不知道 ID，或需要看下次运行时间。返回：任务 id、名称、分类、cron、执行对象、参数、启用状态、下次运行时间（Unix 毫秒）。cron 按服务器 SPOOL_TIMEZONE 解释。下一步：schedules_get 看详情，schedules_run 立即执行。",
 		Params: map[string]string{
 			"keyword":     "按任务名称模糊搜索。",
 			"category":    "分类路径，例如 运维/发布/日常。",
@@ -88,11 +89,11 @@ var toolGuides = map[string]toolGuide{
 		},
 	},
 	"schedules_get": {
-		Description: "用途：按 ID 查看定时任务完整配置。场景：修改任务前读取当前值，或解释任务为什么没有触发。返回：cron、时区无关的 cron 表达式、执行对象、参数、主机、并发策略、通知渠道、启用状态、上次/下次运行时间。",
+		Description: "用途：按 ID 查看定时任务完整配置。场景：修改任务前读取当前值，或解释任务为什么没有触发。返回：cron、执行对象、参数、主机、并发策略、通知渠道、启用状态、上次/下次运行时间（Unix 毫秒）。cron 按服务器 SPOOL_TIMEZONE 解释。",
 		Params:      map[string]string{"id": "定时任务 ID，来自 schedules_list 的 id 字段。"},
 	},
 	"schedules_next_runs": {
-		Description: "用途：预览某个定时任务未来的运行时间。场景：确认 cron 的实际触发时间。返回：未来若干次运行时间的 Unix 毫秒数组。下一步：如果不满意，用 schedules_get 查看配置后 schedules_update。",
+		Description: "用途：预览某个定时任务未来的运行时间。场景：确认 cron 的实际触发时间。返回：Unix 毫秒 items、同序 ISO 字符串 iso_items 和时区 timezone。下一步：如果不满意，用 schedules_get 查看配置后 schedules_update。",
 		Params: map[string]string{
 			"id":    "定时任务 ID，来自 schedules_list。",
 			"count": "预览数量，1-20，默认 5。",
@@ -119,7 +120,7 @@ var toolGuides = map[string]toolGuide{
 		Examples: []any{map[string]any{"kind": "tool", "status": "failed", "page_size": 10}},
 	},
 	"executions_get": {
-		Description: "用途：按 ID 查看一次执行的完整结果。场景：确认成功/失败、查看每台主机退出码、查看节点/步骤结果。返回：执行摘要、主机结果、节点/步骤结果、普通参数；敏感参数值不会返回。下一步：需要输出时用 executions_log 或 executions_events。",
+		Description: "用途：按 ID 查看一次执行的完整结果。场景：确认成功/失败、查看每台主机退出码、查看节点/步骤结果。返回：执行摘要、主机结果、节点/步骤结果、step_summary（按状态计数）、failed_nodes（失败节点摘要）、普通参数；敏感参数值不会返回。下一步：需要输出时用 executions_log 或 executions_events。",
 		Params:      map[string]string{"id": "执行 ID，来自执行类工具返回的 id 或 executions_list 的 id 字段。"},
 	},
 	"executions_events": {
@@ -178,7 +179,7 @@ var toolGuides = map[string]toolGuide{
 		Params:      map[string]string{"id": "主机 ID，来自 hosts_list 的 id 字段。"},
 	},
 	"tools_run": {
-		Description: "用途：执行工具当前版本。场景：用户明确要运行某个工具，并且已经知道工具 ID。返回：execution_id、状态、目标主机数；随后用 executions_wait 等待，或 executions_get/events/log 查看结果。注意：先用 tools_get 确认参数名；params 的 key 必须与工具参数名一致；敏感值可以传，会加密保存且不写入审计。",
+		Description: "用途：执行工具当前版本。场景：用户明确要运行某个工具，并且已经知道工具 ID。返回：execution_id、状态、目标主机数；随后用 executions_wait 等待，或 executions_get/events/log 查看结果。注意：先用 tools_get 确认参数名；params 的 key 必须与工具参数名一致；敏感值可以传，会加密保存且不写入审计。执行时会自动注入平台 SP_ 环境变量，params 中显式同名参数优先。",
 		Params: map[string]string{
 			"tool_id":         "工具 ID，来自 tools_list 的 id 字段；不要用工具名称代替。",
 			"host_ids":        "目标主机 ID 数组，来自 hosts_list；省略或为空时使用工具当前版本的默认执行主机。",
@@ -188,7 +189,7 @@ var toolGuides = map[string]toolGuide{
 		Examples: []any{map[string]any{"tool_id": "<tools_list 返回的 id>", "host_ids": []string{"<hosts_list 返回的 id>"}, "params": map[string]string{"ENV": "prod"}}},
 	},
 	"flows_run": {
-		Description: "用途：执行流程。场景：用户明确要运行某个流程，并且已经知道流程 ID。返回：execution_id、状态、主机数；后续用 executions_wait 等待，executions_get/events/log 查看节点结果。注意：先用 flows_get 确认执行输入名；host_ids 由流程节点配置决定，本工具不接收主机。敏感输入可传，会加密保存且不写入审计。",
+		Description: "用途：执行流程。场景：用户明确要运行某个流程，并且已经知道流程 ID。返回：execution_id、状态、主机数；后续用 executions_wait 等待，executions_get/events/log 查看节点结果。注意：先用 flows_get 确认执行输入名；host_ids 由流程节点配置决定，本工具不接收主机。敏感输入可传，会加密保存且不写入审计。流程工具节点会自动注入平台 SP_ 环境变量，节点显式参数优先。",
 		Params: map[string]string{
 			"flow_id":         "流程 ID，来自 flows_list 的 id 字段；不要用流程名称代替。",
 			"params":          "流程执行输入键值对，key 必须与 flows_get 返回的流程输入名一致；未传的输入按流程定义处理；敏感输入可传并加密保存。",
@@ -197,7 +198,7 @@ var toolGuides = map[string]toolGuide{
 		Examples: []any{map[string]any{"flow_id": "<flows_list 返回的 id>", "params": map[string]string{"ENV": "prod"}}},
 	},
 	"adhoc_run": {
-		Description: "用途：在一批主机上执行临时 shell 命令，不创建工具。场景：一次性排查、查看系统状态、执行简单命令。返回：execution_id、状态、主机数；随后用 executions_wait 等待，executions_get/events/log 查看输出。注意：命令会写入执行记录；需要复用或需要参数化时应先创建工具再 tools_run。",
+		Description: "用途：在一批主机上执行临时 shell 命令，不创建工具。场景：一次性排查、查看系统状态、执行简单命令。返回：execution_id、状态、主机数；随后用 executions_wait 等待，executions_get/events/log 查看输出。注意：命令会写入执行记录；需要复用或需要参数化时应先创建工具再 tools_run；临时命令不会注入平台环境变量。",
 		Params: map[string]string{
 			"command":         "要执行的 shell 命令，最长 20000 字符；不要包含交互式命令。",
 			"host_ids":        "目标主机 ID 数组，来自 hosts_list；必填且至少一台。",
@@ -387,17 +388,18 @@ var toolGuides = map[string]toolGuide{
 		},
 	},
 	"tools_delete": {
-		Description: "用途：删除工具。场景：工具确认不再使用。返回：deleted=true。限制：被流程引用或有执行历史时会失败，只能停用；删除前先 tools_references 检查。",
+		Description: "用途：删除工具。场景：工具确认不再使用。返回：deleted=true。限制：被流程引用或有执行历史时会失败，只能停用；删除前先 tools_references 检查。MCP 暂不提供清理执行历史的工具，有历史的工具无法彻底删除。",
 		Params:      map[string]string{"id": "工具 ID，来自 tools_list。"},
 	},
 	"flows_create": {
-		Description: "用途：创建流程定义（DAG 节点图）。场景：把多个工具按顺序/条件编排，例如“先备份三台主机，再统一同步”。返回：流程 id、节点数和连线数。下一步：flows_run 执行；结构不确定时先用 flows_get 读取现有流程参考。",
+		Description: "用途：创建流程定义（DAG 节点图）。场景：把多个工具按顺序/条件编排，例如“先备份三台主机，再统一同步”。返回：流程 id、node_count（仅工具节点）、total_node_count（含 start/gateway）、edge_count。注意：本工具没有 params 入参，执行输入完全由节点 mapping.source=\"input\" 推导；每个 input_name 在流程内必须唯一，每个 input_label 也必须唯一；推导出的输入 default 恒为空，不继承工具参数默认值；显示标题优先 input_label，其次工具参数显示名，最后 input_name。复用上游节点的值请用 source:\"node\"，不要用第二个 input 绑定同一个 input_name。layout=auto 时按 DAG 层级自动生成 x/y，manual 使用传入坐标。下一步：flows_run 执行；结构不确定时先用 flows_get 参考。",
 		Params: map[string]string{
 			"name":             "流程名称，平台内唯一。",
 			"category":         "分类路径，例如 运维/发布；留空归入默认分类。",
 			"description":      "流程用途说明。",
 			"max_duration_sec": "流程最大执行时长，秒；默认 3600。",
-			"nodes":            "节点数组。start 节点：{id,type:\"start\",name,x,y}；tool 节点：{id,type:\"tool\",name,tool_id,timeout_sec,retry_count,retry_delay_sec,join_mode,x,y,mapping}；gateway 节点：{id,type:\"gateway\",name,join_mode,x,y}。网关不绑定工具、不执行脚本，只负责合流，出边条件只能是 always/success。join_mode 取 any（任一入边满足即触发）或 all（所有入边条件都满足才触发），默认 any。mapping 把工具参数名映射为 {source:\"literal\",value}、{source:\"input\",input_name,input_label} 或 {source:\"node\",ref_node_id,ref_param}。",
+			"layout":           "manual（默认）使用传入的 x/y；auto 按 DAG 层级自动排布并忽略传入坐标。",
+			"nodes":            "节点数组。start 节点：{id,type:\"start\",name,x,y}；tool 节点：{id,type:\"tool\",name,tool_id,timeout_sec,retry_count,retry_delay_sec,join_mode,x,y,mapping}；gateway 节点：{id,type:\"gateway\",name,join_mode,x,y}。网关不绑定工具、不执行脚本，只负责合流，出边条件只能是 always/success。join_mode 取 any（任一入边满足即触发）或 all（所有入边条件都满足才触发），默认 any。mapping 把工具参数名映射为 {source:\"literal\",value}、{source:\"input\",input_name,input_label} 或 {source:\"node\",ref_node_id,ref_param}；每个 input_name/input_label 只能出现一次，跨节点复用值请用 source:\"node\"。",
 			"edges":            "连线数组：{from,to,condition,value}。condition 取 always、success、failure、output_contains、output_not_contains；后两者用 value 指定匹配文本。",
 		},
 		Examples: []any{
@@ -429,13 +431,14 @@ var toolGuides = map[string]toolGuide{
 		},
 	},
 	"flows_update": {
-		Description: "用途：整体替换流程定义。场景：调整节点、连线、参数映射或流程输入。返回：更新后的流程。注意：不新增流程版本；先 flows_get 获取完整 nodes/edges/mapping，修改后整体提交；启用状态不变。",
+		Description: "用途：整体替换流程定义。场景：调整节点、连线、参数映射或流程输入。返回：更新后的流程。注意：不新增流程版本；先 flows_get 获取完整 nodes/edges/mapping，修改后整体提交；启用状态不变。执行输入推导规则同 flows_create：没有 params 入参，input_name/input_label 必须唯一，推导出的输入 default 为空；layout 可选 manual 或 auto。",
 		Params: map[string]string{
 			"id":               "流程 ID，来自 flows_list。",
 			"name":             "流程名称，平台内唯一。",
 			"category":         "分类路径。",
 			"description":      "流程用途说明。",
 			"max_duration_sec": "最大执行时长，秒。",
+			"layout":           "manual（默认）使用传入的 x/y；auto 按 DAG 层级自动排布。",
 			"nodes":            "完整节点数组，结构同 flows_create.nodes。",
 			"edges":            "完整连线数组，结构同 flows_create.edges。",
 		},
@@ -505,17 +508,17 @@ var toolGuides = map[string]toolGuide{
 		Params:      map[string]string{"id": "定时任务 ID，来自 schedules_list。"},
 	},
 	"schedules_preview": {
-		Description: "用途：预览任意 5 段 cron 表达式接下来的运行时间。场景：创建/修改定时任务前验证 cron 是否符合预期。返回：未来运行时间的 Unix 毫秒数组；不创建任务。",
+		Description: "用途：预览任意 5 段 cron 表达式接下来的运行时间。场景：创建/修改定时任务前验证 cron 是否符合预期。返回：Unix 毫秒 items、同序 ISO 字符串 iso_items、时区 timezone；不创建任务。cron 按服务器 SPOOL_TIMEZONE 解释。",
 		Params: map[string]string{
 			"cron_expr": "5 段 cron 表达式，例如 */5 * * * *、0 2 * * *。",
 			"count":     "预览数量，1-20，默认 5。",
 		},
 	},
 	"envars_list": {
-		Description: "用途：查询平台环境变量，供执行前确认注入配置或排查变量是否存在。返回：变量 id、名称、说明、敏感标记、更新人和时间；非敏感值直接返回，敏感值不返回明文。权限：只读及以上。下一步：envars_get 按 ID 或名称查看单个变量；管理员可用 envars_create/update/delete/import 管理。",
+		Description: "用途：查询平台环境变量，供执行前确认注入配置或排查变量是否存在。返回：变量 id、名称、说明、敏感标记、更新人和时间；非敏感值直接返回，敏感值不返回明文。注入规则：仅工具执行和流程工具节点会自动注入 SP_ 变量；工具/流程中显式同名参数优先；临时命令 adhoc 不注入。敏感值有意不通过 MCP 返回；需要查看时由管理员在 Web 控制台查看（会写审计）。权限：只读及以上。下一步：envars_get 按 ID 或名称查看单个变量；管理员可用 envars_create/update/delete/import 管理。",
 	},
 	"envars_get": {
-		Description: "用途：按 ID 或变量名查看单个平台环境变量。场景：确认某个 SP_ 变量是否存在、说明或非敏感值。返回：变量 id、名称、说明、敏感标记、更新人和时间；敏感值不返回明文。权限：只读及以上。",
+		Description: "用途：按 ID 或变量名查看单个平台环境变量。场景：确认某个 SP_ 变量是否存在、说明或非敏感值。返回：变量 id、名称、说明、敏感标记、更新人和时间；敏感值不返回明文（有意限制，需查看请由管理员使用 Web 控制台）。权限：只读及以上。",
 		Params: map[string]string{
 			"id":   "环境变量 ID，来自 envars_list；与 name 二选一。",
 			"name": "环境变量名，如 SP_APP_URL；与 id 二选一。",

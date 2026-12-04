@@ -48,6 +48,7 @@ export interface FlowSummary {
   max_duration_sec: number;
   enabled: boolean;
   node_count: number;
+  total_node_count: number;
   edge_count: number;
   created_at: number;
   updated_at: number;

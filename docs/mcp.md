@@ -67,6 +67,31 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 
 分类不是独立资源，通过列表的 `category` 字段和过滤参数覆盖；执行历史通过 `kind`、`ref_id`、`schedule_id` 过滤。流程支持 `gateway` 网关节点：网关不执行脚本，只负责合流；`join_mode=any` 任一入边条件满足即触发，`all` 仅当所有入边条件都满足后才触发。
 
+## 流程参数与自动布局
+
+- `flows_create` / `flows_update` 没有 `params` 入参；流程执行输入由节点 `mapping.source="input"` 推导。
+- 每个 `input_name` 在流程内必须唯一，每个 `input_label` 也必须唯一；同一输入不能绑定到多个节点。复用上游结果请用 `source:"node"`。
+- 推导出的输入 `default` 恒为空，不继承工具参数默认值；`required`/`sensitive` 取绑定参数的并集，`select` 候选项取交集。
+- 显示标题优先 `input_label`，其次工具参数显示名，最后 `input_name`。
+- `node_count` 只统计 `tool` 节点，不含 `start`/`gateway`；`total_node_count` 是全部节点数。
+- `layout:"auto"` 按 DAG 层级生成坐标；`manual` 使用传入的 `x`/`y`。`nodes`/`edges`/`mapping` 均有 JSON Schema 约束，`mapping` 用 `oneOf` 区分 literal/input/node。
+
+## 环境变量注入
+
+- 平台环境变量统一使用 `SP_` 前缀。
+- 仅工具执行和流程工具节点自动注入；临时命令 `adhoc_run` 不注入。
+- 工具/流程中显式同名参数优先于平台环境变量。
+- `envars_list` / `envars_get` 返回元数据和非敏感值；敏感值有意不通过 MCP 返回，需要查看时由管理员在 Web 控制台查看（会写 `envar.reveal` 审计）。
+
+## 时间、分页与错误
+
+- `schedules_*` 的 cron 按服务器 `SPOOL_TIMEZONE` 解释（通常为 `Asia/Shanghai`）；`next_run_at`/`last_run_at` 和列表时间为 Unix 毫秒。
+- `schedules_preview` / `schedules_next_runs` 同时返回 `iso_items` 和 `timezone`。
+- `tools_list` 默认不返回完整 `params`，需要时传 `include_params=true` 或调用 `tools_get`。
+- `executions_get` 额外返回 `step_summary`（按状态计数）和 `failed_nodes`；`flows_get` 返回 `param_sources`（每个执行输入绑定的节点和工具参数）。
+- `tools/call` 失败时 `isError=true`，`structuredContent` 包含 `code`（`validation_error`/`not_found`/`conflict`/`error`）、`message` 和可选 `hint`。
+- 有流程引用或执行历史的工具只能停用，MCP 暂不提供清理执行历史或强制删除；`tools_delete` 前先用 `tools_references` 检查。
+
 ## 执行与幂等
 
 - `tools_run`、`flows_run`、`adhoc_run`、`schedules_run` 返回 `execution_id`，执行结果通过执行查询工具获取。

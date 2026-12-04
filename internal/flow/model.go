@@ -88,7 +88,8 @@ type Flow struct {
 	Params         []tool.Param `json:"params"`
 	MaxDurationSec int          `json:"max_duration_sec"`
 	Enabled        bool         `json:"enabled"`
-	NodeCount      int          `json:"node_count"`
+	NodeCount      int          `json:"node_count"`       // tool nodes only
+	TotalNodeCount int          `json:"total_node_count"` // includes start and gateway nodes
 	EdgeCount      int          `json:"edge_count"`
 	CreatedAt      int64        `json:"created_at"`
 	UpdatedAt      int64        `json:"updated_at"`

@@ -25,6 +25,7 @@ type flowRow struct {
 	MaxDurationSec int    `db:"max_duration_sec"`
 	Enabled        bool   `db:"enabled"`
 	NodeCount      int    `db:"node_count"`
+	TotalNodeCount int    `db:"total_node_count"`
 	EdgeCount      int    `db:"edge_count"`
 	CreatedAt      int64  `db:"created_at"`
 	UpdatedAt      int64  `db:"updated_at"`
@@ -60,6 +61,7 @@ type edgeRow struct {
 const flowSelect = `SELECT f.id, f.name, f.category, f.description, f.params_json, f.max_duration_sec, f.enabled,
 	f.created_at, f.updated_at,
 	(SELECT count(*) FROM flow_nodes n WHERE n.flow_id = f.id AND n.type = 'tool') AS node_count,
+	(SELECT count(*) FROM flow_nodes n WHERE n.flow_id = f.id) AS total_node_count,
 	(SELECT count(*) FROM flow_edges e WHERE e.flow_id = f.id) AS edge_count
 	FROM flows f`
 
@@ -85,7 +87,7 @@ func (r flowRow) toFlow() Flow {
 	return Flow{
 		ID: r.ID, Name: r.Name, Category: r.Category, Description: r.Description, Params: params,
 		MaxDurationSec: r.MaxDurationSec, Enabled: r.Enabled,
-		NodeCount: r.NodeCount, EdgeCount: r.EdgeCount,
+		NodeCount: r.NodeCount, TotalNodeCount: r.TotalNodeCount, EdgeCount: r.EdgeCount,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 }

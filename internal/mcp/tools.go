@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Hopetree/spool/internal/audit"
 	"github.com/Hopetree/spool/internal/exec"
@@ -208,11 +209,12 @@ func (s *Service) toolDefs() []toolDefinition {
 			Name: "tools_list", Category: "工具管理", Title: "工具列表", scope: "read", role: "viewer",
 			Description: "查询工具、分类、类型、参数定义、执行主机默认值与当前版本。",
 			InputSchema: pagedSchema(map[string]any{
-				"keyword":       strProp("按名称、描述或脚本内容搜索"),
-				"category":      strProp("分类路径，如 运维/巡检"),
-				"uncategorized": boolProp("只看默认分类"),
-				"type":          enumProp("脚本类型", "shell", "python"),
-				"enabled":       boolProp("是否只看启用或停用工具"),
+				"keyword":        strProp("按名称、描述或脚本内容搜索"),
+				"category":       strProp("分类路径，如 运维/巡检"),
+				"uncategorized":  boolProp("只看默认分类"),
+				"type":           enumProp("脚本类型", "shell", "python"),
+				"enabled":        boolProp("是否只看启用或停用工具"),
+				"include_params": boolProp("是否返回完整参数定义，默认 false；需要参数细节时用 tools_get"),
 			}),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
 				page, size := pageArgs(args)
@@ -228,7 +230,18 @@ func (s *Service) toolDefs() []toolDefinition {
 				if err != nil {
 					return nil, fmt.Errorf("查询工具失败: %w", err)
 				}
-				return map[string]any{"items": items, "total": total, "page": page, "page_size": size}, nil
+				includeParams, _ := argBool(args, "include_params")
+				out := make([]map[string]any, 0, len(items))
+				for _, item := range items {
+					raw, _ := json.Marshal(item)
+					view := map[string]any{}
+					_ = json.Unmarshal(raw, &view)
+					if !includeParams {
+						delete(view, "params")
+					}
+					out = append(out, view)
+				}
+				return map[string]any{"items": out, "total": total, "page": page, "page_size": size}, nil
 			},
 		},
 		{
@@ -330,7 +343,23 @@ func (s *Service) toolDefs() []toolDefinition {
 				if err != nil {
 					return nil, fmt.Errorf("查询流程失败: %w", err)
 				}
-				return item, nil
+				raw, _ := json.Marshal(item)
+				view := map[string]any{}
+				_ = json.Unmarshal(raw, &view)
+				sources := map[string]any{}
+				for _, node := range item.Nodes {
+					for param, mapping := range node.Mapping {
+						if mapping.Source != "input" {
+							continue
+						}
+						sources[mapping.InputName] = map[string]any{
+							"node_id": node.ID, "node_name": node.Name, "param": param,
+							"input_label": mapping.InputLabel,
+						}
+					}
+				}
+				view["param_sources"] = sources
+				return view, nil
 			},
 		},
 		{
@@ -400,7 +429,14 @@ func (s *Service) toolDefs() []toolDefinition {
 				if err != nil {
 					return nil, fmt.Errorf("预览运行时间失败: %w", err)
 				}
-				return map[string]any{"items": items, "total": len(items)}, nil
+				loc := s.schedules.Location()
+				iso := make([]string, len(items))
+				for i, ms := range items {
+					iso[i] = time.UnixMilli(ms).In(loc).Format(time.RFC3339)
+				}
+				return map[string]any{
+					"items": items, "iso_items": iso, "timezone": loc.String(), "total": len(items),
+				}, nil
 			},
 		},
 		{
@@ -627,6 +663,18 @@ func (s *Service) executionsGet(ctx context.Context, info *AuthInfo, args map[st
 	}
 	hosts, _ := s.engine.HostRuns(ctx, id)
 	steps, _ := s.engine.StepRuns(ctx, id)
+	stepSummary := map[string]int{}
+	failedNodes := make([]map[string]any, 0)
+	for _, step := range steps {
+		stepSummary[step.Status]++
+		if step.Status == "failed" {
+			failedNodes = append(failedNodes, map[string]any{
+				"node_id": step.NodeID, "name": step.Name, "status": step.Status,
+				"tool_id": step.ToolID, "tool_version_no": step.ToolVersionNo,
+				"exit_code": step.ExitCode, "error_message": step.ErrorMessage,
+			})
+		}
+	}
 	params := map[string]string{}
 	_ = json.Unmarshal([]byte(ex.ParamsJSON), &params)
 	command := ""
@@ -643,6 +691,7 @@ func (s *Service) executionsGet(ctx context.Context, info *AuthInfo, args map[st
 		"created_by": ex.CreatedBy, "created_by_name": ex.CreatedByName,
 		"created_at": ex.CreatedAt, "started_at": ex.StartedAt, "finished_at": ex.FinishedAt,
 		"params": params, "command": command, "host_runs": hosts, "step_runs": steps,
+		"step_summary": stepSummary, "failed_nodes": failedNodes,
 	}, nil
 }
 

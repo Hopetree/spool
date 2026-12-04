@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/Hopetree/spool/internal/credential"
 	"github.com/Hopetree/spool/internal/flow"
@@ -386,6 +387,9 @@ func (s *Service) managementToolDefs() []toolDefinition {
 				if err := decodeObject(args, &in); err != nil {
 					return nil, err
 				}
+				if err := prepareFlowLayout(&in); err != nil {
+					return nil, err
+				}
 				item, err := s.flows.Create(ctx, in.toInput(), info.User.ID)
 				if err != nil {
 					return nil, executionError(err)
@@ -404,6 +408,9 @@ func (s *Service) managementToolDefs() []toolDefinition {
 				}
 				var in flowArg
 				if err := decodeObject(args, &in); err != nil {
+					return nil, err
+				}
+				if err := prepareFlowLayout(&in); err != nil {
 					return nil, err
 				}
 				item, err := s.flows.Update(ctx, id, in.toInput())
@@ -566,7 +573,14 @@ func (s *Service) managementToolDefs() []toolDefinition {
 				if err != nil {
 					return nil, executionError(err)
 				}
-				return map[string]any{"items": items, "total": len(items)}, nil
+				loc := s.schedules.Location()
+				iso := make([]string, len(items))
+				for i, ms := range items {
+					iso[i] = time.UnixMilli(ms).In(loc).Format(time.RFC3339)
+				}
+				return map[string]any{
+					"items": items, "iso_items": iso, "timezone": loc.String(), "total": len(items),
+				}, nil
 			},
 		},
 	}
@@ -674,6 +688,7 @@ type flowArg struct {
 	Category       string        `json:"category"`
 	Description    string        `json:"description"`
 	MaxDurationSec int           `json:"max_duration_sec"`
+	Layout         string        `json:"layout"`
 	Nodes          []flowNodeArg `json:"nodes"`
 	Edges          []flowEdgeArg `json:"edges"`
 }
@@ -693,12 +708,68 @@ func (in flowArg) toInput() flow.Input {
 	return out
 }
 
+func numberProp(description string) map[string]any {
+	return map[string]any{"type": "number", "description": description}
+}
+
+func mappingSchema() map[string]any {
+	return map[string]any{
+		"oneOf": []any{
+			schema(map[string]any{
+				"source": enumProp("来源：固定值", "literal"),
+				"value":  strProp("固定值"),
+			}, "source"),
+			schema(map[string]any{
+				"source":      enumProp("来源：执行时输入", "input"),
+				"input_name":  strProp("流程输入名，全局唯一；不要把同一个 input_name 绑定到多个节点"),
+				"input_label": strProp("流程输入显示标题，可选；同一流程内必须唯一"),
+			}, "source", "input_name"),
+			schema(map[string]any{
+				"source":      enumProp("来源：引用上游节点输出参数", "node"),
+				"ref_node_id": strProp("上游节点 ID"),
+				"ref_param":   strProp("上游节点的参数名"),
+			}, "source", "ref_node_id", "ref_param"),
+		},
+	}
+}
+
+func flowNodeSchema() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"id":              strProp("节点 ID，start 节点必须使用 start"),
+			"type":            enumProp("节点类型", "start", "tool", "gateway"),
+			"name":            strProp("节点名称；gateway 必填"),
+			"tool_id":         strProp("tool 节点的工具 ID；start/gateway 必须为空"),
+			"mapping":         map[string]any{"type": "object", "description": "工具参数名到参数来源的映射，每个参数只能声明一次", "additionalProperties": mappingSchema()},
+			"timeout_sec":     intProp("工具节点超时秒数，默认使用工具设置"),
+			"retry_count":     intProp("失败重试次数"),
+			"retry_delay_sec": intProp("重试间隔秒数"),
+			"join_mode":       enumProp("合流模式：any 任一入边满足即执行，all 所有入边都满足才执行", "any", "all"),
+			"x":               numberProp("画布横坐标"),
+			"y":               numberProp("画布纵坐标"),
+		},
+		"required":             []string{"id", "type"},
+		"additionalProperties": false,
+	}
+}
+
+func flowEdgeSchema() map[string]any {
+	return schema(map[string]any{
+		"from":      strProp("起点节点 ID"),
+		"to":        strProp("终点节点 ID"),
+		"condition": enumProp("触发条件，默认 always", "always", "success", "failure", "output_contains", "output_not_contains"),
+		"value":     strProp("output_contains/output_not_contains 的匹配文本"),
+	}, "from", "to")
+}
+
 func flowSchema(create bool) map[string]any {
 	props := map[string]any{
 		"name": strProp("流程名称"), "category": strProp("分类"),
 		"description": strProp("描述"), "max_duration_sec": intProp("最大执行时长，默认 3600"),
-		"nodes": objectArrayProp("流程节点数组，包含 start 和 tool 节点"),
-		"edges": objectArrayProp("连线数组，字段 from/to/condition/value"),
+		"layout": enumProp("节点坐标：manual 使用传入的 x/y；auto 按 DAG 层级自动排布", "manual", "auto"),
+		"nodes":  map[string]any{"type": "array", "description": "流程节点数组，包含 start、tool，可选 gateway", "items": flowNodeSchema()},
+		"edges":  map[string]any{"type": "array", "description": "连线数组", "items": flowEdgeSchema()},
 	}
 	if create {
 		return schema(props, "name", "nodes", "edges")

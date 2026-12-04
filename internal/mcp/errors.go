@@ -1,0 +1,77 @@
+package mcp
+
+import (
+	"errors"
+	"strings"
+
+	"github.com/Hopetree/spool/internal/credential"
+	"github.com/Hopetree/spool/internal/envars"
+	"github.com/Hopetree/spool/internal/exec"
+	"github.com/Hopetree/spool/internal/flow"
+	"github.com/Hopetree/spool/internal/host"
+	"github.com/Hopetree/spool/internal/schedule"
+	"github.com/Hopetree/spool/internal/tool"
+)
+
+// errorInfo is the machine-readable error payload returned by tools/call.
+type errorInfo struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	Hint    string `json:"hint,omitempty"`
+}
+
+func classifyToolError(err error) errorInfo {
+	info := errorInfo{Code: "error", Message: err.Error()}
+
+	var fe *flow.ValidationError
+	var te *tool.ValidationError
+	var ee *envars.ValidationError
+	var he *host.ValidationError
+	var ce *credential.ValidationError
+	var se *schedule.ValidationError
+	switch {
+	case errors.As(err, &fe), errors.As(err, &te), errors.As(err, &ee),
+		errors.As(err, &he), errors.As(err, &ce), errors.As(err, &se):
+		info.Code = "validation_error"
+	case errors.Is(err, tool.ErrNotFound), errors.Is(err, flow.ErrNotFound),
+		errors.Is(err, host.ErrNotFound), errors.Is(err, credential.ErrNotFound),
+		errors.Is(err, schedule.ErrNotFound), errors.Is(err, envars.ErrNotFound),
+		errors.Is(err, exec.ErrNotFound):
+		info.Code = "not_found"
+	case errors.Is(err, tool.ErrHasHistory), errors.Is(err, tool.ErrCurrentVersion),
+		errors.Is(err, tool.ErrVersionHasHistory):
+		info.Code = "conflict"
+	}
+	info.Hint = toolErrorHint(err)
+	return info
+}
+
+func toolErrorHint(err error) string {
+	switch {
+	case errors.Is(err, tool.ErrHasHistory):
+		return "有引用或执行历史的工具不能删除，只能停用；先用 tools_references 检查引用。MCP 暂不提供清理执行历史的工具。"
+	case errors.Is(err, tool.ErrCurrentVersion):
+		return "当前版本不可删除，只能删除非当前版本。"
+	case errors.Is(err, tool.ErrVersionHasHistory):
+		return "该版本已有执行历史，不能删除；如只需替换内容，请保存新版本。"
+	case errors.Is(err, schedule.ErrNotFound):
+		return "先用 schedules_list 获取任务 ID。"
+	case errors.Is(err, flow.ErrNotFound):
+		return "先用 flows_list 获取流程 ID。"
+	case errors.Is(err, tool.ErrNotFound):
+		return "先用 tools_list 获取工具 ID。"
+	}
+
+	message := err.Error()
+	switch {
+	case strings.Contains(message, "流程输入名"):
+		return "同一个 input_name 只能绑定一次；复用上游节点的值请改用 source:\"node\" 引用上游参数。"
+	case strings.Contains(message, "流程输入显示标题"):
+		return "input_label 需要在流程内唯一；可留空以使用工具参数的显示名。"
+	case strings.Contains(message, "参数名"):
+		return "工具参数名必须是合法环境变量名，且不能以 SP_ 或 SPOOL_ 开头。"
+	case strings.Contains(message, "cron"):
+		return "cron 使用 5 段格式，并按服务器 SPOOL_TIMEZONE 解释。"
+	}
+	return ""
+}
