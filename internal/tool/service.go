@@ -170,7 +170,7 @@ func (s *Service) List(ctx context.Context, f ListFilter) ([]Tool, int64, error)
 	pageArgs := append([]any{}, args...)
 	pageArgs = append(pageArgs, f.PageSize, (f.Page-1)*f.PageSize)
 	rows := []toolRow{}
-	if err := s.db.SelectContext(ctx, &rows, toolSelect+` WHERE `+cond+` ORDER BY t.name LIMIT ? OFFSET ?`, pageArgs...); err != nil {
+	if err := s.db.SelectContext(ctx, &rows, toolSelect+` WHERE `+cond+` ORDER BY t.updated_at DESC, t.name ASC LIMIT ? OFFSET ?`, pageArgs...); err != nil {
 		return nil, 0, fmt.Errorf("list tools: %w", err)
 	}
 	out := make([]Tool, 0, len(rows))

@@ -239,7 +239,7 @@ func (s *Service) List(ctx context.Context, f Filter) ([]Host, int64, error) {
 	pageArgs := append([]any{}, args...)
 	pageArgs = append(pageArgs, f.PageSize, (f.Page-1)*f.PageSize)
 	rows := []hostRow{}
-	if err := s.db.SelectContext(ctx, &rows, selectSQL+` WHERE `+cond+` ORDER BY h.name LIMIT ? OFFSET ?`, pageArgs...); err != nil {
+	if err := s.db.SelectContext(ctx, &rows, selectSQL+` WHERE `+cond+` ORDER BY h.address ASC, h.name ASC LIMIT ? OFFSET ?`, pageArgs...); err != nil {
 		return nil, 0, fmt.Errorf("list hosts: %w", err)
 	}
 	out := make([]Host, 0, len(rows))

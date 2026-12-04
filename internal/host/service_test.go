@@ -105,6 +105,46 @@ func TestHostCRUDAndTags(t *testing.T) {
 	}
 }
 
+func TestListOrdersByAddress(t *testing.T) {
+	svc, creds, _, _ := newTestHostService(t)
+	ctx := context.Background()
+	cred := createTestCredential(t, creds)
+
+	specs := []struct{ name, address string }{
+		{"zeta", "10.0.0.2"},
+		{"bravo", "10.0.0.1"},
+		{"alpha", "10.0.0.1"},
+		{"yankee", "10.0.0.3"},
+	}
+	for _, spec := range specs {
+		in := baseInput(cred.ID)
+		in.Name = spec.name
+		in.Address = spec.address
+		if _, err := svc.Create(ctx, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	items, total, err := svc.List(ctx, Filter{Page: 1, PageSize: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != int64(len(specs)) || len(items) != len(specs) {
+		t.Fatalf("total=%d items=%d", total, len(items))
+	}
+	want := []struct{ name, address string }{
+		{"alpha", "10.0.0.1"},
+		{"bravo", "10.0.0.1"},
+		{"zeta", "10.0.0.2"},
+		{"yankee", "10.0.0.3"},
+	}
+	for i, w := range want {
+		if items[i].Name != w.name || items[i].Address != w.address {
+			t.Fatalf("items[%d] = %s/%s, want %s/%s", i, items[i].Name, items[i].Address, w.name, w.address)
+		}
+	}
+}
+
 func TestHostValidation(t *testing.T) {
 	svc, creds, _, _ := newTestHostService(t)
 	ctx := context.Background()

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/Hopetree/spool/internal/store"
 )
@@ -67,6 +68,47 @@ func TestCreateAndVersioning(t *testing.T) {
 	}
 	if versions[0].VersionNo != 2 || versions[1].Content != "echo hello" {
 		t.Fatalf("versions order/content wrong: %+v", versions)
+	}
+}
+
+func TestListOrdersByUpdatedAtDesc(t *testing.T) {
+	svc, _ := newTestToolService(t)
+	ctx := context.Background()
+	base := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+
+	first := baseToolInput()
+	first.Name = "alpha"
+	first.Content = "echo alpha"
+	svc.now = func() time.Time { return base }
+	a, err := svc.Create(ctx, first, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	second := baseToolInput()
+	second.Name = "beta"
+	second.Content = "echo beta"
+	svc.now = func() time.Time { return base.Add(time.Hour) }
+	b, err := svc.Create(ctx, second, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	svc.now = func() time.Time { return base.Add(2 * time.Hour) }
+	first.Content = "echo alpha v2"
+	if _, err := svc.Update(ctx, a.ID, first, "admin"); err != nil {
+		t.Fatal(err)
+	}
+
+	items, total, err := svc.List(ctx, ListFilter{Page: 1, PageSize: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 2 || len(items) != 2 {
+		t.Fatalf("total=%d items=%d", total, len(items))
+	}
+	if items[0].ID != a.ID || items[1].ID != b.ID {
+		t.Fatalf("order = %s, %s; want %s, %s", items[0].Name, items[1].Name, a.Name, b.Name)
 	}
 }
 

@@ -126,7 +126,7 @@ func (s *Service) List(ctx context.Context, f ListFilter) ([]Flow, int64, error)
 	pageArgs := append([]any{}, args...)
 	pageArgs = append(pageArgs, f.PageSize, (f.Page-1)*f.PageSize)
 	rows := []flowRow{}
-	if err := s.db.SelectContext(ctx, &rows, flowSelect+` WHERE `+cond+` ORDER BY f.name LIMIT ? OFFSET ?`, pageArgs...); err != nil {
+	if err := s.db.SelectContext(ctx, &rows, flowSelect+` WHERE `+cond+` ORDER BY f.updated_at DESC, f.name ASC LIMIT ? OFFSET ?`, pageArgs...); err != nil {
 		return nil, 0, fmt.Errorf("list flows: %w", err)
 	}
 	out := make([]Flow, 0, len(rows))

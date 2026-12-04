@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/Hopetree/spool/internal/store"
 	"github.com/Hopetree/spool/internal/tool"
@@ -108,6 +109,50 @@ func TestCreateGetUpdateCopyDelete(t *testing.T) {
 	}
 	if err := svc.Delete(ctx, copied.ID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestListOrdersByUpdatedAtDesc(t *testing.T) {
+	svc, tools, _ := newFlowFixture(t)
+	ctx := context.Background()
+	aTool := createTool(t, tools, "t1", []tool.Param{
+		{Name: "ENV", Type: "string", Default: "prod"},
+		{Name: "TOKEN", Type: "string", Sensitive: true},
+	})
+	bTool := createTool(t, tools, "t2", nil)
+	base := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+
+	first := baseFlowInput(aTool.ID, bTool.ID)
+	first.Name = "alpha"
+	svc.now = func() time.Time { return base }
+	a, err := svc.Create(ctx, first, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	second := baseFlowInput(aTool.ID, bTool.ID)
+	second.Name = "beta"
+	svc.now = func() time.Time { return base.Add(time.Hour) }
+	b, err := svc.Create(ctx, second, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	svc.now = func() time.Time { return base.Add(2 * time.Hour) }
+	first.Description = "updated"
+	if _, err := svc.Update(ctx, a.ID, first); err != nil {
+		t.Fatal(err)
+	}
+
+	items, total, err := svc.List(ctx, ListFilter{Page: 1, PageSize: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 2 || len(items) != 2 {
+		t.Fatalf("total=%d items=%d", total, len(items))
+	}
+	if items[0].ID != a.ID || items[1].ID != b.ID {
+		t.Fatalf("order = %s, %s; want %s, %s", items[0].Name, items[1].Name, a.Name, b.Name)
 	}
 }
 
