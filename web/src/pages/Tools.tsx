@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { AppstoreOutlined, CodeOutlined, UnorderedListOutlined } from "@ant-design/icons";
-import { App as AntApp, Button, Card, Col, Empty, Input, Pagination, Row, Segmented, Select, Space, Switch, Table, Tag } from "antd";
+import { App as AntApp, Button, Card, Checkbox, Col, Empty, Input, Pagination, Row, Segmented, Select, Space, Switch, Table, Tag, Tooltip } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
@@ -34,7 +34,7 @@ export default function Tools() {
   const wideLayout = useWideLayout();
 
   const [keyword, setKeyword] = useState("");
-  const [enabled, setEnabled] = useState<string>();
+  const [includeDisabled, setIncludeDisabled] = useState(false);
   const [toolType, setToolType] = useState<string>();
   const [selected, setSelected] = useState<string>("all");
   const [view, setView] = useState<"list" | "card">(() =>
@@ -46,7 +46,7 @@ export default function Tools() {
 
   const recent = useMemo(() => loadRecentItems("tools", user?.id), [user?.id]);
   const recentIds = recent.map((tool) => tool.id);
-  const enabledFilter = enabled === "true" ? true : enabled === "false" ? false : undefined;
+  const enabledFilter = includeDisabled ? undefined : true;
 
   const { data: categories = [] } = useQuery({ queryKey: ["tool-categories"], queryFn: listToolCategories });
 
@@ -70,7 +70,7 @@ export default function Tools() {
     uncategorized: selected === "__default__" ? true : undefined,
   };
   const { data, isLoading } = useQuery({
-    queryKey: ["tools", { keyword, enabled, selected, toolType }],
+    queryKey: ["tools", { keyword, includeDisabled, selected, toolType }],
     queryFn: () =>
       listTools({
         keyword,
@@ -87,7 +87,7 @@ export default function Tools() {
 
   useEffect(() => {
     setCardPage(1);
-  }, [keyword, enabled, selected, toolType]);
+  }, [keyword, includeDisabled, selected, toolType]);
 
   const toggle = useMutation({
     mutationFn: (v: { id: string; value: boolean }) => setToolEnabled(v.id, v.value),
@@ -157,17 +157,14 @@ export default function Tools() {
                     { value: "python", label: "Python" },
                   ]}
                 />
-                <Select
-                  allowClear
-                  placeholder="状态"
-                  style={{ width: 110 }}
-                  value={enabled}
-                  onChange={setEnabled}
-                  options={[
-                    { value: "true", label: "启用" },
-                    { value: "false", label: "停用" },
-                  ]}
-                />
+                <Tooltip title="勾选后显示已停用工具">
+                  <Checkbox
+                    checked={includeDisabled}
+                    onChange={(e) => setIncludeDisabled(e.target.checked)}
+                  >
+                    停用
+                  </Checkbox>
+                </Tooltip>
               </Space>
               <Segmented
                 value={view}

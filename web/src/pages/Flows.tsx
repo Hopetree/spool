@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { App as AntApp, Button, Card, Input, Select, Space, Switch, Table, Tag } from "antd";
+import { App as AntApp, Button, Card, Checkbox, Input, Space, Switch, Table, Tag, Tooltip } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
@@ -33,7 +33,7 @@ export default function Flows() {
   const wideLayout = useWideLayout();
 
   const [keyword, setKeyword] = useState("");
-  const [enabled, setEnabled] = useState<string>();
+  const [includeDisabled, setIncludeDisabled] = useState(false);
   const [selected, setSelected] = useState("all");
   const [execFlow, setExecFlow] = useState<FlowSummary | null>(null);
 
@@ -56,11 +56,11 @@ export default function Flows() {
   });
   const recentItems = recentFlows ?? recent;
   const { data, isLoading } = useQuery({
-    queryKey: ["flows", { keyword, enabled, selected }],
+    queryKey: ["flows", { keyword, includeDisabled, selected }],
     queryFn: () =>
       listFlows({
         keyword,
-        enabled: enabled === "true" ? true : enabled === "false" ? false : undefined,
+        enabled: includeDisabled ? undefined : true,
         category: selected !== "all" && selected !== "__default__" ? selected : undefined,
         uncategorized: selected === "__default__",
       }),
@@ -115,17 +115,14 @@ export default function Flows() {
           <Card size="small" style={{ marginBottom: 16 }} styles={{ body: { padding: 12 } }}>
             <Space wrap>
               <Input.Search allowClear placeholder="名称/描述/工具" style={{ width: 220 }} onSearch={setKeyword} />
-              <Select
-                allowClear
-                placeholder="状态"
-                style={{ width: 110 }}
-                value={enabled}
-                onChange={setEnabled}
-                options={[
-                  { value: "true", label: "启用" },
-                  { value: "false", label: "停用" },
-                ]}
-              />
+              <Tooltip title="勾选后显示已停用流程">
+                <Checkbox
+                  checked={includeDisabled}
+                  onChange={(e) => setIncludeDisabled(e.target.checked)}
+                >
+                  停用
+                </Checkbox>
+              </Tooltip>
             </Space>
           </Card>
 

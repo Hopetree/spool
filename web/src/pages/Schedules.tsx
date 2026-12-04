@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { App as AntApp, Button, Card, Input, Select, Space, Switch, Table, Tag } from "antd";
+import { App as AntApp, Button, Card, Checkbox, Input, Select, Space, Switch, Table, Tag, Tooltip } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
@@ -31,7 +31,7 @@ export default function Schedules() {
   const canRun = canManage;
 
   const [keyword, setKeyword] = useState("");
-  const [enabled, setEnabled] = useState<string>();
+  const [includeDisabled, setIncludeDisabled] = useState(false);
   const [selected, setSelected] = useState("all");
   const [targetKind, setTargetKind] = useState<TargetKind>();
   const [targetName, setTargetName] = useState<string>();
@@ -49,11 +49,11 @@ export default function Schedules() {
     .map((item) => ({ value: item.target_name, label: item.target_name }));
 
   const { data, isLoading } = useQuery({
-    queryKey: ["schedules", { keyword, enabled, selected, targetKind, targetName }],
+    queryKey: ["schedules", { keyword, includeDisabled, selected, targetKind, targetName }],
     queryFn: () =>
       listSchedules({
         keyword,
-        enabled: enabled === "true" ? true : enabled === "false" ? false : undefined,
+        enabled: includeDisabled ? undefined : true,
         category: selected !== "all" && selected !== "__default__" ? selected : undefined,
         uncategorized: selected === "__default__",
         target_kind: targetKind,
@@ -136,17 +136,14 @@ export default function Schedules() {
                 onChange={setTargetName}
                 options={targetNames}
               />
-              <Select
-                allowClear
-                placeholder="状态"
-                style={{ width: 110 }}
-                value={enabled}
-                onChange={setEnabled}
-                options={[
-                  { value: "true", label: "启用" },
-                  { value: "false", label: "停用" },
-                ]}
-              />
+              <Tooltip title="勾选后显示已停用任务">
+                <Checkbox
+                  checked={includeDisabled}
+                  onChange={(e) => setIncludeDisabled(e.target.checked)}
+                >
+                  停用
+                </Checkbox>
+              </Tooltip>
             </Space>
           </Card>
 

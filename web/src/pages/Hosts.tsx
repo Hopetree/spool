@@ -4,6 +4,7 @@ import {
   App as AntApp,
   Button,
   Card,
+  Checkbox,
   Descriptions,
   Drawer,
   Form,
@@ -15,6 +16,7 @@ import {
   Switch,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -45,7 +47,7 @@ import { useWideLayout } from "../hooks/useWideLayout";
 interface Filters {
   group_id?: string;
   tag?: string;
-  enabled?: string;
+  includeDisabled?: boolean;
   keyword?: string;
 }
 
@@ -76,7 +78,7 @@ export default function Hosts() {
   const [keyIssue, setKeyIssue] = useState<KeyIssue | null>(null);
   const [form] = Form.useForm<HostInput>();
 
-  const enabled = filters.enabled === "true" ? true : filters.enabled === "false" ? false : undefined;
+  const enabled = filters.includeDisabled ? undefined : true;
   const queryParams = { group_id: filters.group_id, tag: filters.tag, enabled, keyword: filters.keyword };
 
   const { data, isLoading } = useQuery({
@@ -295,23 +297,23 @@ export default function Hosts() {
           value={filters.tag}
           onChange={(e) => setFilters((f) => ({ ...f, tag: e.target.value }))}
         />
-        <Select
-          allowClear
-          placeholder="状态"
-          style={{ width: 110 }}
-          value={filters.enabled}
-          onChange={(v) => setFilters((f) => ({ ...f, enabled: v }))}
-          options={[
-            { value: "true", label: "启用" },
-            { value: "false", label: "停用" },
-          ]}
-        />
         <Input.Search
           allowClear
           placeholder="名称或地址"
           style={{ width: 200 }}
           onSearch={(v) => setFilters((f) => ({ ...f, keyword: v }))}
         />
+        <Tooltip title="勾选后显示已停用主机">
+          <Checkbox
+            checked={!!filters.includeDisabled}
+            onChange={(e) => {
+              setPage(1);
+              setFilters((f) => ({ ...f, includeDisabled: e.target.checked }));
+            }}
+          >
+            停用
+          </Checkbox>
+        </Tooltip>
         </Space>
       </Card>
 
