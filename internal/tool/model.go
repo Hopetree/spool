@@ -171,6 +171,9 @@ func ValidateParams(params []Param) error {
 		if strings.HasPrefix(strings.ToUpper(p.Name), "SPOOL_") {
 			return invalid("参数名不能以 SPOOL_ 开头")
 		}
+		if strings.HasPrefix(strings.ToUpper(p.Name), "SP_") {
+			return invalid("参数名不能以 SP_ 开头（平台环境变量保留前缀）")
+		}
 		if seen[p.Name] {
 			return invalid(fmt.Sprintf("参数名 %q 重复", p.Name))
 		}

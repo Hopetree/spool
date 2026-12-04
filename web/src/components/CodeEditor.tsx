@@ -20,7 +20,7 @@ interface Props {
 const lineHeight = 16.8;
 const contentPadding = 8;
 const minEditorHeight = 320;
-const maxVisibleLines = 500;
+const maxVisibleLines = 200;
 
 export default function CodeEditor({
   language,

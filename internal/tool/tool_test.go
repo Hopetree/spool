@@ -179,6 +179,8 @@ func TestValidateParams(t *testing.T) {
 	cases := [][]Param{
 		{{Name: "1BAD", Type: "string"}},
 		{{Name: "SPOOL_X", Type: "string"}},
+		{{Name: "SP_X", Type: "string"}},
+		{{Name: "sp_lower", Type: "string"}},
 		{{Name: "A", Type: "string"}, {Name: "A", Type: "string"}},
 		{{Name: "A", Type: "select"}},
 		{{Name: "A", Type: "string"}, {Name: "B", Type: "int", Default: "x"}},

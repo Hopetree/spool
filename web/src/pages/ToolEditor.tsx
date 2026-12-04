@@ -30,6 +30,7 @@ import PageHeader from "../components/PageHeader";
 import { UnsavedChangesModal, useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import { useAuthStore } from "../stores/auth";
 import { canManageAssets } from "../utils/permissions";
+import { hasReservedEnvPrefix, isValidEnvName } from "../utils/paramNames";
 
 interface ParamForm {
   name: string;
@@ -294,7 +295,26 @@ export default function ToolEditor() {
                     }
                   >
                     <Space wrap align="start">
-                      <Form.Item {...rest} name={[name, "name"]} label="变量名" rules={[{ required: true, message: "必填" }]}>
+                      <Form.Item
+                        {...rest}
+                        name={[name, "name"]}
+                        label="变量名"
+                        rules={[
+                          { required: true, message: "必填" },
+                          {
+                            validator: (_, value) => {
+                              const name = String(value ?? "");
+                              if (!isValidEnvName(name)) {
+                                return Promise.reject(new Error("必须是合法的环境变量名"));
+                              }
+                              if (hasReservedEnvPrefix(name)) {
+                                return Promise.reject(new Error("不能使用平台保留前缀 SP_ / SPOOL_"));
+                              }
+                              return Promise.resolve();
+                            },
+                          },
+                        ]}
+                      >
                         <Input style={{ width: 150 }} placeholder="ENV" />
                       </Form.Item>
                       <Form.Item {...rest} name={[name, "label"]} label="显示名">
