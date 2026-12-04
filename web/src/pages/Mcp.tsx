@@ -336,7 +336,7 @@ export default function McpAccess() {
             </span>
             <span>
               <Typography.Text type="secondary">当前能力：</Typography.Text>
-              只读查询 + 执行 + 运维资产管理
+              只读查询 + 执行 + 运维资产与环境变量管理
             </span>
           </Space>
           <Alert

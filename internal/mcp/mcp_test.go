@@ -153,12 +153,14 @@ func TestProtocolInitializeAndToolsList(t *testing.T) {
 		t.Fatalf("tools/list = %+v", resp)
 	}
 	body, _ := json.Marshal(resp.Result)
-	if !strings.Contains(string(body), "hosts_list") {
-		t.Fatalf("tools = %s", body)
+	viewerBody := string(body)
+	if !strings.Contains(viewerBody, "hosts_list") || !strings.Contains(viewerBody, "envars_list") {
+		t.Fatalf("tools = %s", viewerBody)
 	}
-	if strings.Contains(string(body), "audit_list") || strings.Contains(string(body), "credentials_list") ||
-		strings.Contains(string(body), "notify_channels_list") {
-		t.Fatalf("viewer saw admin tool: %s", body)
+	for _, name := range []string{"audit_list", "credentials_list", "notify_channels_list", "envars_create", "envars_import"} {
+		if strings.Contains(viewerBody, `"name":"`+name+`"`) {
+			t.Fatalf("viewer saw admin tool %s", name)
+		}
 	}
 
 	resp, has = svc.HandleRPC(ctx, operator, []byte(`{"jsonrpc":"2.0","id":3,"method":"tools/list"}`), CallMeta{})
@@ -171,12 +173,12 @@ func TestProtocolInitializeAndToolsList(t *testing.T) {
 		Scopes: map[string]bool{"read": true, "execute": true}}
 	resp, has = svc.HandleRPC(ctx, operatorExec, []byte(`{"jsonrpc":"2.0","id":6,"method":"tools/list"}`), CallMeta{})
 	execBody := mustJSON(t, resp.Result)
-	for _, name := range []string{"tools_create", "flows_create", "schedules_create", "tools_run", "credentials_list"} {
+	for _, name := range []string{"tools_create", "flows_create", "schedules_create", "tools_run", "credentials_list", "envars_list"} {
 		if !strings.Contains(execBody, `"name":"`+name+`"`) {
 			t.Fatalf("operator execute token missing %s", name)
 		}
 	}
-	for _, name := range []string{"hosts_create", "host_groups_create", "credentials_create", "hosts_test", "audit_list"} {
+	for _, name := range []string{"hosts_create", "host_groups_create", "credentials_create", "hosts_test", "audit_list", "envars_create", "envars_import"} {
 		if strings.Contains(execBody, `"name":"`+name+`"`) {
 			t.Fatalf("operator execute token saw admin tool %s", name)
 		}
@@ -184,7 +186,8 @@ func TestProtocolInitializeAndToolsList(t *testing.T) {
 
 	resp, has = svc.HandleRPC(ctx, admin, []byte(`{"jsonrpc":"2.0","id":3,"method":"tools/list"}`), CallMeta{})
 	adminBody := mustJSON(t, resp.Result)
-	if !has || !strings.Contains(adminBody, "audit_list") || !strings.Contains(adminBody, "credentials_list") {
+	if !has || !strings.Contains(adminBody, "audit_list") || !strings.Contains(adminBody, "credentials_list") ||
+		!strings.Contains(adminBody, "envars_create") || !strings.Contains(adminBody, "envars_import") {
 		t.Fatalf("admin tools = %+v", resp)
 	}
 
@@ -229,7 +232,7 @@ func TestCatalogUsesFunctionalCategories(t *testing.T) {
 		"定时任务":  10,
 		"执行管理":  8,
 		"文件传输":  2,
-		"系统管理":  2,
+		"系统管理":  8,
 	}
 	for category, n := range want {
 		if counts[category] != n {
@@ -239,8 +242,8 @@ func TestCatalogUsesFunctionalCategories(t *testing.T) {
 	if _, ok := counts["执行操作"]; ok {
 		t.Fatalf("execution tools must use functional categories, got %v", counts)
 	}
-	if total := len(svc.Catalog()); total != 59 {
-		t.Fatalf("catalog total = %d, want 59", total)
+	if total := len(svc.Catalog()); total != 65 {
+		t.Fatalf("catalog total = %d, want 65", total)
 	}
 }
 
@@ -255,7 +258,7 @@ func TestToolAnnotationsReflectWriteTools(t *testing.T) {
 			t.Fatalf("%s should be read-only: %v", name, found[name].Annotations)
 		}
 	}
-	for _, name := range []string{"hosts_create", "hosts_delete", "tools_run", "schedules_update"} {
+	for _, name := range []string{"hosts_create", "hosts_delete", "tools_run", "schedules_update", "envars_create", "envars_import"} {
 		if found[name].Annotations["readOnlyHint"] != false || found[name].Annotations["destructiveHint"] != true {
 			t.Fatalf("%s should be a write tool: %v", name, found[name].Annotations)
 		}

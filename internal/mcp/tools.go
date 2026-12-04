@@ -110,6 +110,7 @@ func (s *Service) toolDefs() []toolDefinition {
 					"flows":      `SELECT count(*) FROM flows`,
 					"schedules":  `SELECT count(*) FROM schedules`,
 					"executions": `SELECT count(*) FROM executions`,
+					"envars":     `SELECT count(*) FROM platform_env_vars`,
 				} {
 					var n int
 					if err := s.db.GetContext(ctx, &n, query); err != nil {
@@ -506,7 +507,10 @@ func (s *Service) toolDefs() []toolDefinition {
 			},
 		},
 	}
-	return applyToolGuides(append(append(defs, s.executionToolDefs()...), s.managementToolDefs()...))
+	defs = append(defs, s.executionToolDefs()...)
+	defs = append(defs, s.managementToolDefs()...)
+	defs = append(defs, s.envarToolDefs()...)
+	return applyToolGuides(defs)
 }
 
 func hostView(item host.Host) map[string]any {

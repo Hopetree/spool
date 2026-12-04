@@ -511,6 +511,44 @@ var toolGuides = map[string]toolGuide{
 			"count":     "预览数量，1-20，默认 5。",
 		},
 	},
+	"envars_list": {
+		Description: "用途：查询平台环境变量，供执行前确认注入配置或排查变量是否存在。返回：变量 id、名称、说明、敏感标记、更新人和时间；非敏感值直接返回，敏感值不返回明文。权限：只读及以上。下一步：envars_get 按 ID 或名称查看单个变量；管理员可用 envars_create/update/delete/import 管理。",
+	},
+	"envars_get": {
+		Description: "用途：按 ID 或变量名查看单个平台环境变量。场景：确认某个 SP_ 变量是否存在、说明或非敏感值。返回：变量 id、名称、说明、敏感标记、更新人和时间；敏感值不返回明文。权限：只读及以上。",
+		Params: map[string]string{
+			"id":   "环境变量 ID，来自 envars_list；与 name 二选一。",
+			"name": "环境变量名，如 SP_APP_URL；与 id 二选一。",
+		},
+	},
+	"envars_create": {
+		Description: "用途：新增平台环境变量（仅管理员）。场景：为工具/流程执行准备统一的 SP_ 变量。返回：新变量 id、名称、说明、敏感标记。注意：变量名必须以 SP_ 开头且只含大写字母和下划线；敏感值写入后不会通过 MCP 返回。",
+		Params: map[string]string{
+			"name":        "变量名，必须以 SP_ 开头且只含大写字母和下划线，例如 SP_APP_URL。",
+			"value":       "变量值；加密保存，敏感值不会在后续查询中返回。",
+			"description": "可选说明，最多 200 字。",
+			"sensitive":   "是否敏感，默认 false；敏感值不会通过 MCP 返回明文。",
+		},
+	},
+	"envars_update": {
+		Description: "用途：更新平台环境变量（仅管理员）。场景：轮换值、修改说明或调整敏感标记。返回：更新后的变量。注意：变量名不可修改；省略字段保留原值；value 留空保持原值，敏感值不会返回。",
+		Params: map[string]string{
+			"id":          "环境变量 ID，来自 envars_list。",
+			"value":       "新变量值；留空保持原值，加密保存。",
+			"description": "新说明；省略保留原说明，传空字符串表示清空。",
+			"sensitive":   "新的敏感标记；省略保留原设置。",
+		},
+	},
+	"envars_delete": {
+		Description: "用途：删除平台环境变量（仅管理员）。场景：变量废弃且不再需要注入。返回：deleted=true。注意：历史执行快照保留，但后续执行不再注入该变量；删除不可恢复。",
+		Params:      map[string]string{"id": "环境变量 ID，来自 envars_list。"},
+	},
+	"envars_import": {
+		Description: "用途：批量创建平台环境变量（仅管理员）。场景：一次性初始化多个 SP_ 变量。返回：created 成功列表、failures 失败列表（含行号和错误），逐行处理不会因单行失败中断；单次最多 500 行。",
+		Params: map[string]string{
+			"rows": "环境变量数组，每项字段同 envars_create：name、value 必填，可选 description、sensitive。",
+		},
+	},
 }
 
 func applyToolGuides(defs []toolDefinition) []toolDefinition {

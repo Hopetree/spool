@@ -8,6 +8,7 @@ import (
 	"github.com/Hopetree/spool/internal/audit"
 	"github.com/Hopetree/spool/internal/auth"
 	"github.com/Hopetree/spool/internal/credential"
+	"github.com/Hopetree/spool/internal/envars"
 	"github.com/Hopetree/spool/internal/exec"
 	"github.com/Hopetree/spool/internal/flow"
 	"github.com/Hopetree/spool/internal/host"
@@ -35,6 +36,7 @@ type Service struct {
 	runner    *runner.Service
 	transfers *transfer.Service
 	creds     *credential.Service
+	envars    *envars.Service
 	notifier  *notify.Service
 }
 
@@ -51,6 +53,7 @@ func NewService(
 	runnerSvc *runner.Service,
 	transfers *transfer.Service,
 	creds *credential.Service,
+	envSvc *envars.Service,
 	notifier *notify.Service,
 	version string,
 	baseURL string,
@@ -59,7 +62,7 @@ func NewService(
 		db: db, version: version, baseURL: baseURL,
 		auth: authSvc, audit: auditSvc, hosts: hosts, tools: tools, flows: flows,
 		schedules: schedules, engine: engine, runner: runnerSvc, transfers: transfers, creds: creds,
-		notifier: notifier,
+		envars: envSvc, notifier: notifier,
 	}
 }
 

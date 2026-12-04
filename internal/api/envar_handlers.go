@@ -17,6 +17,10 @@ type envarInput struct {
 	Sensitive   bool   `json:"sensitive"`
 }
 
+type envarImportInput struct {
+	Rows []envarInput `json:"rows"`
+}
+
 func (in envarInput) toServiceInput() envars.Input {
 	return envars.Input{
 		Name: in.Name, Value: in.Value, Description: in.Description, Sensitive: in.Sensitive,
@@ -65,6 +69,56 @@ func createEnvarHandler(d Deps) gin.HandlerFunc {
 			Summary: map[string]any{"sensitive": created.Sensitive},
 		})
 		ok(c, created)
+	}
+}
+
+func envarErrorMessage(err error) string {
+	var ve *envars.ValidationError
+	switch {
+	case errors.As(err, &ve):
+		return ve.Message
+	case errors.Is(err, envars.ErrNotFound):
+		return "环境变量不存在"
+	default:
+		return "操作失败，请稍后重试"
+	}
+}
+
+func importEnvarsHandler(d Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var in envarImportInput
+		if err := c.ShouldBindJSON(&in); err != nil {
+			fail(c, http.StatusBadRequest, "validation_failed", "请求格式不正确", nil)
+			return
+		}
+		if len(in.Rows) == 0 {
+			fail(c, http.StatusBadRequest, "validation_failed", "导入数据为空", nil)
+			return
+		}
+		if len(in.Rows) > 500 {
+			fail(c, http.StatusBadRequest, "validation_failed", "单次最多导入 500 个环境变量", nil)
+			return
+		}
+		u := currentUser(c)
+		type rowError struct {
+			Row     int    `json:"row"`
+			Message string `json:"message"`
+		}
+		failures := make([]rowError, 0)
+		created := 0
+		for i, row := range in.Rows {
+			if _, err := d.Envars.Create(c.Request.Context(), row.toServiceInput(), u.ID); err != nil {
+				failures = append(failures, rowError{Row: i + 2, Message: envarErrorMessage(err)})
+				continue
+			}
+			created++
+		}
+		writeAudit(c, d, audit.Entry{
+			ActorID: u.ID, ActorName: u.Username, Action: "envar.import",
+			ResourceType: "platform_env", ResourceName: "批量导入",
+			Summary: map[string]any{"created": created, "failed": len(failures)},
+		})
+		ok(c, gin.H{"created": created, "failed": len(failures), "errors": failures})
 	}
 }
 

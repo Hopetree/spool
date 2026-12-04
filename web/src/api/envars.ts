@@ -23,12 +23,34 @@ export interface EnvVarList {
   total: number;
 }
 
+export interface EnvVarImportRowInput {
+  name: string;
+  value: string;
+  description: string;
+  sensitive: boolean;
+}
+
+export interface EnvVarImportFailure {
+  row: number;
+  message: string;
+}
+
+export interface EnvVarImportResult {
+  created: number;
+  failed: number;
+  errors: EnvVarImportFailure[];
+}
+
 export function listEnvVars(): Promise<EnvVarList> {
   return request<EnvVarList>("GET", "/envars");
 }
 
 export function createEnvVar(input: EnvVarInput): Promise<EnvVar> {
   return request<EnvVar>("POST", "/envars", input);
+}
+
+export function importEnvVars(rows: EnvVarImportRowInput[]): Promise<EnvVarImportResult> {
+  return request<EnvVarImportResult>("POST", "/envars/import", { rows });
 }
 
 export function updateEnvVar(id: string, input: EnvVarInput): Promise<EnvVar> {

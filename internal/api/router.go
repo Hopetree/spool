@@ -84,6 +84,7 @@ func NewRouter(d Deps) *gin.Engine {
 	admin.Use(RequireRole("admin"))
 	admin.GET("/envars", listEnvarsHandler(d))
 	admin.POST("/envars", createEnvarHandler(d))
+	admin.POST("/envars/import", importEnvarsHandler(d))
 	admin.PUT("/envars/:id", updateEnvarHandler(d))
 	admin.GET("/envars/:id/value", revealEnvarHandler(d))
 	admin.DELETE("/envars/:id", deleteEnvarHandler(d))

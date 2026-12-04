@@ -61,6 +61,7 @@ const actionLabels: Record<string, string> = {
   "envar.update": "编辑环境变量",
   "envar.delete": "删除环境变量",
   "envar.reveal": "查看环境变量值",
+  "envar.import": "批量导入环境变量",
   "mcp.token.create": "创建 MCP Token",
   "mcp.token.update": "编辑 MCP Token",
   "mcp.token.rotate": "轮换 MCP Token",

@@ -15,6 +15,7 @@ import { DownloadOutlined, UploadOutlined } from "@ant-design/icons";
 import type { Credential } from "../api/credentials";
 import type { HostGroup } from "../api/groups";
 import { importHosts, type HostImportResult } from "../api/hosts";
+import { parseCSV } from "../utils/csv";
 
 interface ParsedRow {
   key: string;
@@ -30,48 +31,6 @@ interface ParsedRow {
 
 const templateHeader = "主机名称,地址,端口,标签,备注";
 const templateRows = ["web-01,10.0.0.11,22,prod|web,示例主机", "web-02,10.0.0.12,22,prod|web,"];
-
-/** Minimal RFC4180-ish CSV parser: commas, quotes and newlines in cells. */
-function parseCSV(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = "";
-  let quoted = false;
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i];
-    if (quoted) {
-      if (ch === '"') {
-        if (text[i + 1] === '"') {
-          field += '"';
-          i += 1;
-        } else {
-          quoted = false;
-        }
-      } else {
-        field += ch;
-      }
-      continue;
-    }
-    if (ch === '"') {
-      quoted = true;
-    } else if (ch === ",") {
-      row.push(field);
-      field = "";
-    } else if (ch === "\n") {
-      row.push(field);
-      rows.push(row);
-      row = [];
-      field = "";
-    } else if (ch !== "\r") {
-      field += ch;
-    }
-  }
-  if (field !== "" || row.length > 0) {
-    row.push(field);
-    rows.push(row);
-  }
-  return rows.filter((r) => r.some((c) => c.trim() !== ""));
-}
 
 function splitTags(raw: string): string[] {
   return raw

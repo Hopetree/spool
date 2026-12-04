@@ -86,3 +86,62 @@ func TestEnvarsApi(t *testing.T) {
 		t.Fatalf("delete status = %d", w.Code)
 	}
 }
+
+func TestEnvarsImportApi(t *testing.T) {
+	e := newTestEnv(t)
+	admin := adminCookie(t, e)
+	operator := ensureOperator(t, e)
+
+	body := map[string]any{"rows": []map[string]any{
+		{"name": "SP_IMPORT_ONE", "value": "one", "description": "first", "sensitive": false},
+		{"name": "SP_IMPORT_TWO", "value": "two", "description": "second", "sensitive": true},
+		{"name": "SP_IMPORT_ONE", "value": "dup", "description": "", "sensitive": false},
+		{"name": "BAD_IMPORT", "value": "x", "description": "", "sensitive": false},
+	}}
+	if w := e.do(t, http.MethodPost, "/api/v1/envars/import", body, operator); w.Code != http.StatusForbidden {
+		t.Fatalf("operator import status = %d, want 403", w.Code)
+	}
+
+	w := e.do(t, http.MethodPost, "/api/v1/envars/import", body, admin)
+	if w.Code != http.StatusOK {
+		t.Fatalf("import status = %d, body = %s", w.Code, w.Body.String())
+	}
+	var result struct {
+		Created int `json:"created"`
+		Failed  int `json:"failed"`
+		Errors  []struct {
+			Row     int    `json:"row"`
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Created != 2 || result.Failed != 2 || len(result.Errors) != 2 {
+		t.Fatalf("import result = %+v", result)
+	}
+	if result.Errors[0].Row != 4 || result.Errors[1].Row != 5 {
+		t.Fatalf("import row numbers = %+v", result.Errors)
+	}
+
+	w = e.do(t, http.MethodGet, "/api/v1/envars", nil, admin)
+	var list struct {
+		Items []map[string]any `json:"items"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Items) != 2 {
+		t.Fatalf("imported items = %+v", list.Items)
+	}
+	for _, item := range list.Items {
+		if item["name"] == "SP_IMPORT_TWO" {
+			if _, ok := item["value"]; ok {
+				t.Fatalf("sensitive imported value leaked: %+v", item)
+			}
+		}
+	}
+	if n := e.auditCount(t, "envar.import"); n != 1 {
+		t.Fatalf("envar.import audit = %d", n)
+	}
+}

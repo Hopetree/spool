@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { App as AntApp, Button, Form, Input, Modal, Space, Switch, Table, Tag } from "antd";
-import { EyeInvisibleOutlined, EyeOutlined } from "@ant-design/icons";
+import { EyeInvisibleOutlined, EyeOutlined, UploadOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import { ApiError } from "../api/client";
@@ -13,6 +13,7 @@ import {
   type EnvVar,
   type EnvVarInput,
 } from "../api/envars";
+import EnvVarImportModal from "../components/EnvVarImportModal";
 import PageHeader from "../components/PageHeader";
 import RowActions from "../components/RowActions";
 
@@ -20,6 +21,7 @@ export default function EnVars() {
   const qc = useQueryClient();
   const { message } = AntApp.useApp();
   const [open, setOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<EnvVar | null>(null);
   const [form] = Form.useForm<EnvVarInput>();
   const [revealed, setRevealed] = useState<Record<string, string>>({});
@@ -80,9 +82,14 @@ export default function EnVars() {
         subtitle={`共 ${items.length} 个`}
         crumbs={[{ title: "系统管理", to: "/users" }, { title: "环境变量" }]}
         extra={
-          <Button type="primary" onClick={openCreate}>
-            新增变量
-          </Button>
+          <Space>
+            <Button icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>
+              批量导入
+            </Button>
+            <Button type="primary" onClick={openCreate}>
+              新增变量
+            </Button>
+          </Space>
         }
       />
       <Table<EnvVar>
@@ -90,11 +97,13 @@ export default function EnVars() {
         size="small"
         loading={isLoading}
         dataSource={items}
+        scroll={{ x: 1130 }}
         columns={[
-          { title: "变量名", dataIndex: "name" },
-          { title: "说明", dataIndex: "description", ellipsis: true },
+          { title: "变量名", dataIndex: "name", width: 220 },
+          { title: "说明", dataIndex: "description", width: 220, ellipsis: true },
           {
             title: "值",
+            width: 240,
             ellipsis: true,
             render: (_, r) => {
               if (!r.sensitive) return r.value || "—";
@@ -134,19 +143,19 @@ export default function EnVars() {
           {
             title: "敏感",
             dataIndex: "sensitive",
-            width: 90,
+            width: 80,
             render: (v: boolean) => (v ? <Tag color="red">敏感</Tag> : "否"),
           },
-          { title: "更新人", dataIndex: "updated_by_name", width: 140 },
+          { title: "更新人", dataIndex: "updated_by_name", width: 110 },
           {
             title: "更新时间",
             dataIndex: "updated_at",
-            width: 170,
+            width: 150,
             render: (v: number) => dayjs(v).format("YYYY-MM-DD HH:mm"),
           },
           {
             title: "操作",
-            width: 130,
+            width: 110,
             render: (_, r) => (
               <RowActions
                 inline={2}
@@ -200,6 +209,15 @@ export default function EnVars() {
           </Form.Item>
         </Form>
       </Modal>
+
+      <EnvVarImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        existingNames={items.map((item) => item.name)}
+        onImported={() => {
+          void qc.invalidateQueries({ queryKey: ["envars"] });
+        }}
+      />
     </div>
   );
 }
