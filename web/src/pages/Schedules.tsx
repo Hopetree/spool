@@ -105,7 +105,7 @@ export default function Schedules() {
         }
       />
 
-      <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
+      <div className="page-split" style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
         <CategoryTree allLabel="全部任务" items={categories} selected={selected} onSelect={setSelected} />
 
         <div style={{ flex: 1, minWidth: 0 }}>

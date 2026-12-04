@@ -38,7 +38,7 @@ export default function Login() {
         background: "var(--app-bg)",
       }}
     >
-      <Card style={{ width: 380 }}>
+      <Card style={{ width: 380, maxWidth: "calc(100vw - 32px)" }}>
         <Typography.Title level={2} style={{ textAlign: "center", marginBottom: 4 }}>
           Spool
         </Typography.Title>

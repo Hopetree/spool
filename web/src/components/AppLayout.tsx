@@ -15,6 +15,7 @@ import {
   LockOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
+  MenuOutlined,
   MoonOutlined,
   SettingOutlined,
   SunOutlined,
@@ -27,6 +28,7 @@ import { Avatar, Dropdown, Layout, Tooltip } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { getVersion } from "../api/version";
+import { useMobileLayout } from "../hooks/useWideLayout";
 import { useAuthStore, type Role } from "../stores/auth";
 import { useThemeStore } from "../stores/theme";
 
@@ -127,7 +129,10 @@ export default function AppLayout() {
       : `v${versionInfo.version}`
     : "—";
 
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("spool.sidebar.collapsed") === "true");
+  const [collapsedState, setCollapsedState] = useState(() => localStorage.getItem("spool.sidebar.collapsed") === "true");
+  const mobile = useMobileLayout();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const collapsed = mobile ? false : collapsedState;
   const current = selectedKey(location.pathname);
   const systemActive = ["/users", "/envars", "/mcp", "/channels", "/audit"].includes(current);
   const [systemOpen, setSystemOpen] = useState(systemActive);
@@ -136,8 +141,23 @@ export default function AppLayout() {
     if (systemActive) setSystemOpen(true);
   }, [systemActive]);
 
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!mobile) setMobileNavOpen(false);
+  }, [mobile]);
+
+  useEffect(() => {
+    document.body.classList.toggle("mobile-nav-open", mobileNavOpen);
+    return () => {
+      document.body.classList.remove("mobile-nav-open");
+    };
+  }, [mobileNavOpen]);
+
   const toggleSidebar = () => {
-    setCollapsed((value) => {
+    setCollapsedState((value) => {
       const next = !value;
       localStorage.setItem("spool.sidebar.collapsed", String(next));
       return next;
@@ -258,7 +278,7 @@ export default function AppLayout() {
   return (
     <Layout style={{ minHeight: "100vh" }}>
       <Sider
-        className="app-sider"
+        className={`app-sider${mobileNavOpen ? " mobile-open" : ""}`}
         theme="dark"
         width={220}
         collapsedWidth={64}
@@ -363,7 +383,21 @@ export default function AppLayout() {
           </div>
         </div>
       </Sider>
+      {mobile && mobileNavOpen && (
+        <div className="mobile-nav-backdrop" onClick={() => setMobileNavOpen(false)} />
+      )}
       <Layout>
+        <div className="mobile-topbar">
+          <button
+            type="button"
+            className="mobile-menu-button"
+            aria-label="打开菜单"
+            onClick={() => setMobileNavOpen(true)}
+          >
+            <MenuOutlined />
+          </button>
+          <span className="mobile-topbar-title">SPOOL</span>
+        </div>
         <Content style={{ padding: 16 }}>
           <Outlet />
         </Content>

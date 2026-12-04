@@ -299,7 +299,7 @@ export function ToolRunConsole({
 
   return (
     <Card style={{ marginBottom: 16 }} styles={{ body: { padding: 16 } }}>
-      <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
+      <div className="execution-split" style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
         <div style={{ width: 340, flex: "0 0 340px", maxHeight: 640, overflow: "auto" }}>
           <Input
             allowClear

@@ -133,7 +133,7 @@ export default function Tools() {
         }
       />
 
-      <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
+      <div className="page-split" style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
         <CategoryTree
           allLabel="全部工具"
           items={categories}

@@ -124,7 +124,7 @@ export default function ExecutionGraph({
   );
 
   return (
-    <div style={{ height }}>
+    <div className="execution-graph" style={{ height }}>
       <ReactFlow
         className={themeMode === "dark" ? "dark" : "light"}
         nodes={rfNodes}

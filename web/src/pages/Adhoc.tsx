@@ -40,7 +40,7 @@ export default function Adhoc() {
         title="临时命令"
         subtitle="不创建工具，直接在一批主机上执行 shell 命令；执行记录与输出同样保留"
       />
-      <div style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
+      <div className="page-split-mobile" style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
         <Card style={{ flex: "1 1 520px", minWidth: 0 }}>
       <Form<FormValues>
         form={form}

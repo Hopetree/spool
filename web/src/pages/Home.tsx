@@ -173,7 +173,7 @@ export default function Home() {
         }
         styles={{ body: { padding: "16px 20px 12px" } }}
       >
-        <div style={{ display: "flex", gap: 24, alignItems: "flex-end" }}>
+        <div className="trend-layout" style={{ display: "flex", gap: 24, alignItems: "flex-end" }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "flex-end", gap: 12, height: 132 }}>
               {trend.buckets.map((b) => {
@@ -230,7 +230,7 @@ export default function Home() {
               })}
             </div>
           </div>
-          <div style={{ display: "flex", gap: 24, flex: "none" }}>
+          <div className="trend-stats" style={{ display: "flex", gap: 24, flex: "none" }}>
             <Statistic title="总执行" value={trend.total} valueStyle={{ fontSize: 22 }} />
             <Statistic
               title="成功率"

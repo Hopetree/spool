@@ -235,7 +235,7 @@ export default function Hosts() {
         }
       />
 
-      <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
+      <div className="page-split" style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
         <Card
           size="small"
           title="分组"

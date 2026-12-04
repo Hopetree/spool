@@ -108,7 +108,7 @@ export default function Flows() {
         }
       />
 
-      <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
+      <div className="page-split" style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
         <CategoryTree allLabel="全部流程" items={categories} selected={selected} onSelect={setSelected} />
 
         <div style={{ flex: 1, minWidth: 0 }}>

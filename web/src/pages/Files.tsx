@@ -364,7 +364,7 @@ export default function Files() {
   };
 
   const uploadTab = canOperate ? (
-    <div style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
+    <div className="page-split-mobile" style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
       <Card title="新建分发" style={{ flex: "1 1 560px", minWidth: 0 }}>
         <Form<UploadForm>
           form={form}
@@ -513,7 +513,7 @@ export default function Files() {
   );
 
   const downloadTab = canOperate ? (
-    <div style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
+    <div className="page-split-mobile" style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
       <Card title="从主机下载" style={{ flex: "1 1 560px", minWidth: 0 }}>
         <Typography.Paragraph type="secondary" style={{ marginBottom: 20 }}>
           从一台主机下载文件到本地，单文件上限由服务端配置。每次下载都会记录传输历史。
