@@ -7,5 +7,12 @@ export default defineConfig({
     port: 5173,
     proxy: { "/api": "http://127.0.0.1:8080" },
   },
-  build: { outDir: "dist" },
+  build: {
+    outDir: "dist",
+    rollupOptions: {
+      output: {
+        manualChunks: { react: ["react", "react-dom", "react-router-dom"] },
+      },
+    },
+  },
 });

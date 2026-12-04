@@ -1,33 +1,55 @@
+import { lazy, Suspense, type ComponentType } from "react";
+import { Spin } from "antd";
 import { Navigate, RouterProvider, createBrowserRouter } from "react-router-dom";
-import AppLayout from "./components/AppLayout";
 import ProtectedRoute from "./components/ProtectedRoute";
-import Adhoc from "./pages/Adhoc";
-import Audit from "./pages/Audit";
-import Channels from "./pages/Channels";
-import Credentials from "./pages/Credentials";
-import EnVars from "./pages/EnVars";
-import ExecutionDetail from "./pages/ExecutionDetail";
-import Files from "./pages/Files";
-import FlowDetail from "./pages/FlowDetail";
-import FlowEditor from "./pages/FlowEditor";
-import FlowExecutions from "./pages/FlowExecutions";
-import Flows from "./pages/Flows";
-import Groups from "./pages/Groups";
-import Home from "./pages/Home";
-import Hosts from "./pages/Hosts";
-import Login from "./pages/Login";
-import Mcp from "./pages/Mcp";
-import Password from "./pages/Password";
-import ScheduleDetail from "./pages/ScheduleDetail";
-import ScheduleEditor from "./pages/ScheduleEditor";
-import ScheduleExecutions from "./pages/ScheduleExecutions";
-import Schedules from "./pages/Schedules";
-import ToolDetail from "./pages/ToolDetail";
-import ToolEditor from "./pages/ToolEditor";
-import ToolExecutions from "./pages/ToolExecutions";
-import ToolVersionCompare from "./pages/ToolVersionCompare";
-import Tools from "./pages/Tools";
-import Users from "./pages/Users";
+
+function PageLoading() {
+  return (
+    <div style={{ display: "flex", justifyContent: "center", padding: 48 }}>
+      <Spin />
+    </div>
+  );
+}
+
+function lazyPage(loader: () => Promise<{ default: ComponentType }>) {
+  const Page = lazy(loader);
+  return function LazyPage() {
+    return (
+      <Suspense fallback={<PageLoading />}>
+        <Page />
+      </Suspense>
+    );
+  };
+}
+
+const AppLayout = lazyPage(() => import("./components/AppLayout"));
+const Adhoc = lazyPage(() => import("./pages/Adhoc"));
+const Audit = lazyPage(() => import("./pages/Audit"));
+const Channels = lazyPage(() => import("./pages/Channels"));
+const Credentials = lazyPage(() => import("./pages/Credentials"));
+const EnVars = lazyPage(() => import("./pages/EnVars"));
+const ExecutionDetail = lazyPage(() => import("./pages/ExecutionDetail"));
+const Files = lazyPage(() => import("./pages/Files"));
+const FlowDetail = lazyPage(() => import("./pages/FlowDetail"));
+const FlowEditor = lazyPage(() => import("./pages/FlowEditor"));
+const FlowExecutions = lazyPage(() => import("./pages/FlowExecutions"));
+const Flows = lazyPage(() => import("./pages/Flows"));
+const Groups = lazyPage(() => import("./pages/Groups"));
+const Home = lazyPage(() => import("./pages/Home"));
+const Hosts = lazyPage(() => import("./pages/Hosts"));
+const Login = lazyPage(() => import("./pages/Login"));
+const Mcp = lazyPage(() => import("./pages/Mcp"));
+const Password = lazyPage(() => import("./pages/Password"));
+const ScheduleDetail = lazyPage(() => import("./pages/ScheduleDetail"));
+const ScheduleEditor = lazyPage(() => import("./pages/ScheduleEditor"));
+const ScheduleExecutions = lazyPage(() => import("./pages/ScheduleExecutions"));
+const Schedules = lazyPage(() => import("./pages/Schedules"));
+const ToolDetail = lazyPage(() => import("./pages/ToolDetail"));
+const ToolEditor = lazyPage(() => import("./pages/ToolEditor"));
+const ToolExecutions = lazyPage(() => import("./pages/ToolExecutions"));
+const ToolVersionCompare = lazyPage(() => import("./pages/ToolVersionCompare"));
+const Tools = lazyPage(() => import("./pages/Tools"));
+const Users = lazyPage(() => import("./pages/Users"));
 
 const router = createBrowserRouter([
   { path: "/login", element: <Login /> },

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { App as AntApp, Button, Checkbox, Input, Space } from "antd";
 import { CopyOutlined, DownloadOutlined } from "@ant-design/icons";
 import { listEvents, logDownloadUrl, type ExecutionEvent } from "../api/executions";
+import { logWindow } from "../utils/logWindow";
 
 interface LogLine {
   key: string;
@@ -17,6 +18,8 @@ interface ViewerState {
 }
 
 const maxLogLines = 20000;
+const defaultRenderLimit = 2000;
+const renderStep = 2000;
 
 function emptyViewer(): ViewerState {
   return { lines: [], pending: "", pendingStream: "stdout", pendingSeq: 0 };
@@ -92,12 +95,14 @@ export default function LogViewer({
   const [wrap, setWrap] = useState(true);
   const [lineNumbers, setLineNumbers] = useState(true);
   const [query, setQuery] = useState("");
+  const [renderLimit, setRenderLimit] = useState(defaultRenderLimit);
   const boxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelled = false;
     let source: EventSource | undefined;
     setViewer(emptyViewer());
+    setRenderLimit(defaultRenderLimit);
 
     const append = (ev: ExecutionEvent) => {
       if (cancelled || ev.type !== "log" || !ev.data) return;
@@ -132,7 +137,11 @@ export default function LogViewer({
     if (follow && boxRef.current) {
       boxRef.current.scrollTop = boxRef.current.scrollHeight;
     }
-  }, [viewer, follow]);
+  }, [viewer, follow, renderLimit]);
+
+  useEffect(() => {
+    setRenderLimit(defaultRenderLimit);
+  }, [query]);
 
   const displayLines: LogLine[] = viewer.pending
     ? [
@@ -143,6 +152,7 @@ export default function LogViewer({
   const visible = displayLines
     .map((line, idx) => ({ ...line, no: idx + 1 }))
     .filter((line) => !query || line.text.toLowerCase().includes(query.toLowerCase()));
+  const { items: rendered, hidden: hiddenCount } = logWindow(visible, renderLimit);
 
   const copyAll = async () => {
     try {
@@ -156,8 +166,16 @@ export default function LogViewer({
   };
 
   const scrollToStart = () => {
-    if (boxRef.current) boxRef.current.scrollTop = 0;
+    setRenderLimit(Math.max(defaultRenderLimit, visible.length));
     setFollow(false);
+    requestAnimationFrame(() => {
+      if (boxRef.current) boxRef.current.scrollTop = 0;
+    });
+  };
+
+  const loadEarlier = () => {
+    setFollow(false);
+    setRenderLimit((value) => value + renderStep);
   };
 
   const scrollToEnd = () => {
@@ -218,6 +236,28 @@ export default function LogViewer({
           {query ? `${visible.length} / ${displayLines.length} 行` : `${displayLines.length} 行输出`}
         </span>
       </Space>
+      {hiddenCount > 0 && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            marginBottom: 6,
+            fontSize: 12,
+            color: "var(--app-text-secondary)",
+          }}
+        >
+          <span>
+            仅显示最近 {renderLimit} 行，已隐藏更早的 {hiddenCount} 行
+          </span>
+          <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={loadEarlier}>
+            加载更早
+          </Button>
+          <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => setRenderLimit(visible.length)}>
+            加载全部
+          </Button>
+        </div>
+      )}
       <div
         ref={boxRef}
         className="log-viewer"
@@ -237,7 +277,7 @@ export default function LogViewer({
         ) : visible.length === 0 ? (
           <div style={{ padding: 12, color: "#6b7a90" }}>没有匹配的日志</div>
         ) : (
-          visible.map((line) => (
+          rendered.map((line) => (
             <div key={line.key} className="log-line" style={{ display: "flex", alignItems: "stretch" }}>
               {lineNumbers && (
                 <span
