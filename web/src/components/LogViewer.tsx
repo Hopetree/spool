@@ -270,6 +270,7 @@ export default function LogViewer({
           fontSize: 12,
           lineHeight: 1.5,
           borderRadius: 6,
+          padding: "6px 0",
         }}
       >
         {displayLines.length === 0 ? (
