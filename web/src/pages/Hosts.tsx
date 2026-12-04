@@ -332,16 +332,17 @@ export default function Hosts() {
           },
           {
             title: "地址",
-            width: 90,
-            ellipsis: true,
-            render: (_, r) => r.address,
+            width: wideLayout ? 130 : 110,
+            render: (_, r) => (
+              <span style={{ wordBreak: "break-all", lineHeight: 1.4 }}>{r.address}</span>
+            ),
           },
           ...(wideLayout
             ? [
                 {
                   title: "备注",
                   dataIndex: "note",
-                  width: 150,
+                  width: 110,
                   ellipsis: true,
                   render: (v: string) => v || "—",
                 },
