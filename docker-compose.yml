@@ -4,7 +4,6 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        VERSION: ${SPOOL_VERSION:-latest}
         NPM_CONFIG_REGISTRY: "${NPM_CONFIG_REGISTRY:-https://registry.npmmirror.com}"
         GOPROXY: "${GOPROXY:-https://goproxy.cn,direct}"
     image: spool:${SPOOL_VERSION:-latest}

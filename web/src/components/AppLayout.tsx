@@ -18,12 +18,15 @@ import {
   MoonOutlined,
   SettingOutlined,
   SunOutlined,
+  TagOutlined,
   TeamOutlined,
   ToolOutlined,
   UserOutlined,
 } from "@ant-design/icons";
 import { Avatar, Dropdown, Layout, Tooltip } from "antd";
+import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { getVersion } from "../api/version";
 import { useAuthStore, type Role } from "../stores/auth";
 import { useThemeStore } from "../stores/theme";
 
@@ -113,6 +116,16 @@ export default function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const isAdmin = user?.role === "admin";
+  const { data: versionInfo } = useQuery({
+    queryKey: ["version"],
+    queryFn: getVersion,
+    staleTime: Infinity,
+  });
+  const versionLabel = versionInfo?.version
+    ? versionInfo.version === "dev"
+      ? "dev"
+      : `v${versionInfo.version}`
+    : "—";
 
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("spool.sidebar.collapsed") === "true");
   const current = selectedKey(location.pathname);
@@ -306,6 +319,13 @@ export default function AppLayout() {
                     icon: themeMode === "dark" ? <SunOutlined /> : <MoonOutlined />,
                     label: themeMode === "dark" ? "切换到亮色主题" : "切换到暗色主题",
                     onClick: toggleTheme,
+                  },
+                  {
+                    key: "version",
+                    className: "menu-version",
+                    icon: <TagOutlined />,
+                    label: `版本 ${versionLabel}`,
+                    disabled: true,
                   },
                   { type: "divider" },
                   {

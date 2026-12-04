@@ -567,3 +567,17 @@ html[data-theme="dark"] .app-sider.ant-layout-sider {
 html[data-theme="dark"] .recent-access-tag.ant-tag a {
   color: #69b1ff;
 }
+
+/* Version is informational but should read like the other menu rows. */
+.ant-dropdown-menu-item.menu-version,
+.ant-dropdown-menu-item.menu-version .anticon {
+  color: var(--app-text) !important;
+}
+
+.ant-dropdown-menu-item.menu-version {
+  cursor: default;
+}
+
+.ant-dropdown-menu-item.menu-version:hover {
+  background: transparent;
+}

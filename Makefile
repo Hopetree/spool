@@ -1,4 +1,4 @@
-VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+VERSION ?= $(shell cat VERSION 2>/dev/null || echo dev)
 
 .PHONY: build web-build go-build test test-go test-web dev-api dev-web seed clean docker-build docker-up docker-down docker-logs docker-config
 

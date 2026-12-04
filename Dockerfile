@@ -26,8 +26,9 @@ RUN rm -rf internal/web/dist \
     && cp -r web/dist/. internal/web/dist/ \
     && touch internal/web/dist/.gitkeep
 
-ARG VERSION=dev
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
+ARG VERSION
+RUN VERSION="${VERSION:-$(cat VERSION)}" && \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath \
     -ldflags "-s -w -X main.version=${VERSION}" \
     -o /out/spool ./cmd/spool
 
