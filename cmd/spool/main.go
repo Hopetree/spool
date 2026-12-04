@@ -117,6 +117,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	cleanupCtx, stopCleanup := context.WithCancel(context.Background())
+	defer stopCleanup()
+	go engine.RunCleanupLoop(cleanupCtx, cfg.Execution.RetentionDays, loc)
 	scheduleSvc := schedule.NewService(st.DB, toolSvc, flowSvc, credSvc, engine, notifySvc, loc)
 	runnerSvc := runner.New(toolSvc, flowSvc, engine)
 	mcpSvc := mcp.NewService(st.DB, authSvc, auditSvc, hostSvc, toolSvc, flowSvc, scheduleSvc,

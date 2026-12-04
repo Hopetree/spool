@@ -38,6 +38,7 @@
 - 状态：queued/running/success/partial/failed/cancelled/interrupted；服务重启后未完成执行标记 interrupted
 - 临时命令：不建工具直接对一批主机执行 shell，保留执行记录与实时输出；历史支持状态/时间/命令搜索与服务端分页
 - 执行历史按资产类型隔离：工具、流程、临时命令、定时任务各自独立；资产详情只显示自身记录
+- 执行记录默认保留 90 天，每日 03:00（配置时区）清理已结束的过期执行、主机/步骤结果、通知投递、MCP 幂等记录和 JSONL 日志；自动清理只写服务日志，不写人为审计
 
 ### 流程编排（DAG）
 
@@ -258,7 +259,7 @@ systemd 备份：使用 `sqlite3 /var/lib/spool/spool.db ".backup '/backup/spool
 | `execution.max_concurrent_host_runs` | `50` | 全局并行主机执行上限 |
 | `execution.default_step_timeout_sec` | `300` | 默认步骤超时 |
 | `execution.step_output_limit_mb` | `20` | 单步输出截断阈值 |
-| `execution.retention_days` | `90` | 执行记录保留天数（清理任务待实现） |
+| `execution.retention_days` | `90` | 执行记录保留天数，每日 03:00 自动清理 |
 | `transfer.max_upload_mb` | `512` | 单次分发文件大小上限 |
 | `transfer.max_download_mb` | `200` | 单次下载文件大小上限 |
 | `transfer.concurrency` | `10` | 分发并发数 |
