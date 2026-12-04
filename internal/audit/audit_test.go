@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/Hopetree/spool/internal/store"
 )
@@ -51,6 +52,74 @@ func TestWriteAndList(t *testing.T) {
 	}
 	if summary["address"] != "10.0.0.1" {
 		t.Fatalf("summary = %v", summary)
+	}
+}
+
+func TestListFiltersByResourceTypeAndKeyword(t *testing.T) {
+	svc, _ := newTestAudit(t)
+	ctx := context.Background()
+	entries := []Entry{
+		{ActorID: "u1", ActorName: "alice", Action: "host.create", ResourceType: "host", ResourceName: "web-1", Summary: map[string]any{"address": "10.0.0.1"}, IP: "10.0.0.5"},
+		{ActorID: "u2", ActorName: "bob", Action: "tool.update", ResourceType: "tool", ResourceName: "deploy", IP: "10.0.0.6"},
+		{ActorID: "u1", ActorName: "alice", Action: "login", IP: "10.0.0.7"},
+	}
+	for _, e := range entries {
+		if err := svc.Write(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cases := []struct {
+		name   string
+		filter Filter
+		want   int64
+	}{
+		{"resource type", Filter{ResourceType: "host"}, 1},
+		{"resource name", Filter{Keyword: "deploy"}, 1},
+		{"actor", Filter{Keyword: " ALICE "}, 2},
+		{"ip", Filter{Keyword: "10.0.0.7"}, 1},
+		{"action", Filter{Keyword: "tool.update"}, 1},
+		{"summary", Filter{Keyword: "10.0.0.1"}, 1},
+		{"combined", Filter{ResourceType: "host", Keyword: "alice"}, 1},
+		{"no match", Filter{Keyword: "missing"}, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			recs, total, err := svc.List(ctx, tc.filter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if total != tc.want || int64(len(recs)) != tc.want {
+				t.Fatalf("total=%d len=%d, want %d", total, len(recs), tc.want)
+			}
+		})
+	}
+}
+
+func TestListFiltersByTimeRange(t *testing.T) {
+	svc, _ := newTestAudit(t)
+	ctx := context.Background()
+	base := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	for i := 0; i < 3; i++ {
+		at := base.Add(time.Duration(i) * time.Hour)
+		svc.now = func() time.Time { return at }
+		if err := svc.Write(ctx, Entry{Action: "host.create"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	recs, total, err := svc.List(ctx, Filter{
+		FromTS: base.Add(30 * time.Minute).UnixMilli(),
+		ToTS:   base.Add(90 * time.Minute).UnixMilli(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 || len(recs) != 1 {
+		t.Fatalf("total=%d len=%d, want 1", total, len(recs))
+	}
+	if recs[0].TS != base.Add(time.Hour).UnixMilli() {
+		t.Fatalf("ts=%d", recs[0].TS)
 	}
 }
 

@@ -18,6 +18,8 @@ export interface AuditRecord {
 export interface AuditFilters {
   action?: string;
   actor_id?: string;
+  resource_type?: string;
+  keyword?: string;
   from?: number;
   to?: number;
   page?: number;

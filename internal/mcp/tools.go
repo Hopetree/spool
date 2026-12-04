@@ -484,10 +484,12 @@ func (s *Service) toolDefs() []toolDefinition {
 			Name: "audit_list", Category: "系统管理", Title: "审计日志", scope: "admin", role: "admin", readOnly: true,
 			Description: "查询人为操作审计记录。仅 admin 角色且 Token 具备 admin 权限可用。",
 			InputSchema: pagedSchema(map[string]any{
-				"actor_id": strProp("操作人用户 ID"),
-				"action":   strProp("操作动作，如 login、execution.start"),
-				"from":     intProp("开始时间，Unix 毫秒"),
-				"to":       intProp("结束时间，Unix 毫秒"),
+				"actor_id":      strProp("操作人用户 ID"),
+				"action":        strProp("操作动作，如 login、execution.start"),
+				"resource_type": strProp("资源类型，如 host、tool、flow、execution、schedule、mcp_token"),
+				"keyword":       strProp("关键字，匹配操作人、资源名、动作、摘要或 IP"),
+				"from":          intProp("开始时间，Unix 毫秒"),
+				"to":            intProp("结束时间，Unix 毫秒"),
 			}),
 			handler: s.auditList,
 		},
@@ -741,6 +743,7 @@ func (s *Service) auditList(ctx context.Context, info *AuthInfo, args map[string
 	page, size := pageArgs(args)
 	records, total, err := s.audit.List(ctx, audit.Filter{
 		ActorID: argString(args, "actor_id"), Action: argString(args, "action"),
+		ResourceType: argString(args, "resource_type"), Keyword: argString(args, "keyword"),
 		FromTS: argInt64(args, "from", 0), ToTS: argInt64(args, "to", 0),
 		Page: page, PageSize: size,
 	})

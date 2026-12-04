@@ -160,12 +160,14 @@ var toolGuides = map[string]toolGuide{
 	"audit_list": {
 		Description: "用途：查询人为操作审计记录。场景：管理员排查谁在什么时候修改了资源、执行了什么操作。返回：审计 id、时间、操作人、动作、资源、摘要、IP。仅 admin 角色且 Token 具备 admin scope 可用。",
 		Params: map[string]string{
-			"actor_id":  "操作人用户 ID，来自 users_list。",
-			"action":    "动作名，例如 login、tool.update、execution.start、transfer.upload。",
-			"from":      "开始时间，Unix 毫秒。",
-			"to":        "结束时间，Unix 毫秒。",
-			"page":      "页码，从 1 开始；默认 1。",
-			"page_size": "每页数量，1-100，默认 20。",
+			"actor_id":      "操作人用户 ID，来自 users_list。",
+			"action":        "动作名，例如 login、tool.update、execution.start、transfer.upload。",
+			"resource_type": "资源类型，例如 host、tool、flow、execution、schedule、mcp_token。",
+			"keyword":       "关键字，匹配操作人、资源名、动作、摘要或 IP。",
+			"from":          "开始时间，Unix 毫秒。",
+			"to":            "结束时间，Unix 毫秒。",
+			"page":          "页码，从 1 开始；默认 1。",
+			"page_size":     "每页数量，1-100，默认 20。",
 		},
 	},
 	"users_list": {

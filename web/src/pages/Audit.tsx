@@ -1,8 +1,8 @@
 import { useState, type CSSProperties } from "react";
-import { Card, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
+import { Card, DatePicker, Select, Space, Table, Tag, Tooltip } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import PageHeader from "../components/PageHeader";
-import dayjs from "dayjs";
+import dayjs, { type Dayjs } from "dayjs";
 import { listAudit, type AuditRecord } from "../api/audit";
 import { listUsers } from "../api/users";
 
@@ -62,7 +62,10 @@ const actionLabels: Record<string, string> = {
   "envar.delete": "删除环境变量",
   "envar.reveal": "查看环境变量值",
   "mcp.token.create": "创建 MCP Token",
+  "mcp.token.update": "编辑 MCP Token",
+  "mcp.token.rotate": "轮换 MCP Token",
   "mcp.token.revoke": "吊销 MCP Token",
+  "mcp.token.delete": "删除 MCP Token",
   "mcp.call": "MCP 调用",
 };
 
@@ -82,11 +85,27 @@ const resourceLabels: Record<string, string> = {
   notify_channel: "通知渠道",
   notify: "通知渠道",
   user: "用户",
-  transfer: "传输",
+  transfer: "文件传输",
   platform_env: "环境变量",
   mcp_token: "MCP Token",
-  mcp: "MCP",
+  mcp: "MCP 调用",
 };
+
+const resourceFilterOptions = [
+  { value: "host", label: "主机" },
+  { value: "host_group", label: "主机分组" },
+  { value: "credential", label: "凭据" },
+  { value: "tool", label: "工具" },
+  { value: "flow", label: "流程" },
+  { value: "execution", label: "执行" },
+  { value: "schedule", label: "定时任务" },
+  { value: "transfer", label: "文件传输" },
+  { value: "notify_channel", label: "通知渠道" },
+  { value: "platform_env", label: "环境变量" },
+  { value: "user", label: "用户" },
+  { value: "mcp_token", label: "MCP Token" },
+  { value: "mcp", label: "MCP 调用" },
+];
 
 const summaryLabels: Record<string, string> = {
   role: "角色",
@@ -267,7 +286,17 @@ function ellipsisStyle(): CSSProperties {
 export default function Audit() {
   const [action, setAction] = useState("");
   const [actor, setActor] = useState("");
+  const [resourceType, setResourceType] = useState("");
+  const [range, setRange] = useState<[Dayjs, Dayjs] | null>(null);
+  const [from, setFrom] = useState<number>();
+  const [to, setTo] = useState<number>();
   const [page, setPage] = useState(1);
+
+  const rangePresets: { label: string; value: [Dayjs, Dayjs] }[] = [
+    { label: "今天", value: [dayjs().startOf("day"), dayjs().endOf("day")] },
+    { label: "近 7 天", value: [dayjs().subtract(6, "day").startOf("day"), dayjs().endOf("day")] },
+    { label: "近 30 天", value: [dayjs().subtract(29, "day").startOf("day"), dayjs().endOf("day")] },
+  ];
 
   const { data: users = [] } = useQuery({
     queryKey: ["users", "audit-filter"],
@@ -279,8 +308,17 @@ export default function Audit() {
   }));
 
   const { data, isLoading } = useQuery({
-    queryKey: ["audit", { action, actor, page }],
-    queryFn: () => listAudit({ action, actor_id: actor, page, page_size: 20 }),
+    queryKey: ["audit", { action, actor, resourceType, from, to, page }],
+    queryFn: () =>
+      listAudit({
+        action,
+        actor_id: actor,
+        resource_type: resourceType,
+        from,
+        to,
+        page,
+        page_size: 20,
+      }),
   });
 
   return (
@@ -288,6 +326,27 @@ export default function Audit() {
       <PageHeader title="审计日志" subtitle="只读，保留 180 天" />
       <Card size="small" style={{ marginBottom: 16 }} styles={{ body: { padding: 12 } }}>
         <Space wrap>
+          <DatePicker.RangePicker
+            showTime
+            allowClear
+            value={range}
+            style={{ width: 360 }}
+            format="YYYY-MM-DD HH:mm:ss"
+            placeholder={["开始时间", "结束时间"]}
+            presets={rangePresets}
+            onChange={(values) => {
+              if (values?.[0] && values?.[1]) {
+                setRange([values[0], values[1]]);
+                setFrom(values[0].valueOf());
+                setTo(values[1].valueOf());
+              } else {
+                setRange(null);
+                setFrom(undefined);
+                setTo(undefined);
+              }
+              setPage(1);
+            }}
+          />
           <Select
             allowClear
             showSearch
@@ -305,6 +364,19 @@ export default function Audit() {
             allowClear
             showSearch
             optionFilterProp="label"
+            placeholder="全部资源"
+            style={{ width: 160 }}
+            value={resourceType || undefined}
+            onChange={(v) => {
+              setResourceType(v ?? "");
+              setPage(1);
+            }}
+            options={resourceFilterOptions}
+          />
+          <Select
+            allowClear
+            showSearch
+            optionFilterProp="label"
             placeholder="全部用户"
             style={{ width: 240 }}
             value={actor || undefined}
@@ -314,7 +386,6 @@ export default function Audit() {
             }}
             options={userOptions}
           />
-          <Typography.Text type="secondary">审计日志只读，保留 180 天</Typography.Text>
         </Space>
       </Card>
       <Table<AuditRecord>

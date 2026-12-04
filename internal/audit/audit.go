@@ -43,12 +43,14 @@ type Record struct {
 
 // Filter narrows audit list queries.
 type Filter struct {
-	ActorID  string
-	Action   string
-	FromTS   int64
-	ToTS     int64
-	Page     int
-	PageSize int
+	ActorID      string
+	Action       string
+	ResourceType string
+	Keyword      string
+	FromTS       int64
+	ToTS         int64
+	Page         int
+	PageSize     int
 }
 
 // Service appends and queries audit records. There is no update or delete API.
@@ -104,6 +106,18 @@ func (s *Service) List(ctx context.Context, f Filter) ([]Record, int64, error) {
 	if f.Action != "" {
 		where = append(where, "action = ?")
 		args = append(args, f.Action)
+	}
+	if f.ResourceType != "" {
+		where = append(where, "resource_type = ?")
+		args = append(args, f.ResourceType)
+	}
+	if kw := strings.ToLower(strings.TrimSpace(f.Keyword)); kw != "" {
+		where = append(where, `(instr(lower(username_snapshot), ?) > 0
+			OR instr(lower(resource_name), ?) > 0
+			OR instr(lower(action), ?) > 0
+			OR instr(lower(summary_json), ?) > 0
+			OR instr(lower(ip), ?) > 0)`)
+		args = append(args, kw, kw, kw, kw, kw)
 	}
 	if f.FromTS > 0 {
 		where = append(where, "ts >= ?")

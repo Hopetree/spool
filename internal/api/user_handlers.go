@@ -157,10 +157,12 @@ func listAuditHandler(d Deps) gin.HandlerFunc {
 		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 		pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
 		f := audit.Filter{
-			ActorID:  c.Query("actor_id"),
-			Action:   c.Query("action"),
-			Page:     page,
-			PageSize: pageSize,
+			ActorID:      c.Query("actor_id"),
+			Action:       c.Query("action"),
+			ResourceType: c.Query("resource_type"),
+			Keyword:      c.Query("keyword"),
+			Page:         page,
+			PageSize:     pageSize,
 		}
 		if v := c.Query("from"); v != "" {
 			if ms, err := strconv.ParseInt(v, 10, 64); err == nil {
