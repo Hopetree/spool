@@ -22,6 +22,7 @@ import RowActions from "../components/RowActions";
 import { loadRecentItems } from "../utils/recent";
 import { useAuthStore } from "../stores/auth";
 import { canManageAssets } from "../utils/permissions";
+import { useWideLayout } from "../hooks/useWideLayout";
 
 export default function Tools() {
   const qc = useQueryClient();
@@ -30,6 +31,7 @@ export default function Tools() {
   const user = useAuthStore((s) => s.user);
   const canManage = canManageAssets(user?.role);
   const canRun = canManage;
+  const wideLayout = useWideLayout();
 
   const [keyword, setKeyword] = useState("");
   const [enabled, setEnabled] = useState<string>();
@@ -190,18 +192,30 @@ export default function Tools() {
           size="small"
           loading={loading}
           dataSource={tools}
+          tableLayout="fixed"
+          scroll={{ x: 740 }}
           locale={{ emptyText: "没有匹配的工具" }}
           columns={[
             {
               title: "名称",
-              width: 180,
               ellipsis: true,
               render: (_, r) => <Link to={`/tools/${r.id}`}>{r.name}</Link>,
             },
+            ...(wideLayout
+              ? [
+                  {
+                    title: "描述",
+                    dataIndex: "description",
+                    width: 150,
+                    ellipsis: true,
+                    render: (v: string) => v || "—",
+                  },
+                ]
+              : []),
             {
               title: "分类",
               dataIndex: "category",
-              width: 140,
+              width: 110,
               ellipsis: true,
               render: (v: string) => (v ? <Tag>{v}</Tag> : <Tag>默认</Tag>),
             },
@@ -213,11 +227,11 @@ export default function Tools() {
                 <Tag color={v === "python" ? "blue" : "geekblue"}>{v === "python" ? "Python" : "Shell"}</Tag>
               ),
             },
-            { title: "版本", dataIndex: "version_no", width: 70, render: (v: number) => `v${v}` },
+            { title: "版本", dataIndex: "version_no", width: 60, render: (v: number) => `v${v}` },
             {
               title: "状态",
               dataIndex: "enabled",
-              width: 80,
+              width: 70,
               render: (v: boolean, r) => (
                 <Switch
                   checked={v}
@@ -230,12 +244,12 @@ export default function Tools() {
             {
               title: "更新时间",
               dataIndex: "updated_at",
-              width: 150,
+              width: 140,
               render: (v: number) => dayjs(v).format("YYYY-MM-DD HH:mm"),
             },
             {
               title: "操作",
-              width: 180,
+              width: 155,
               render: (_, r) => (
                 <RowActions
                   inline={2}

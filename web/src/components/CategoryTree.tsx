@@ -82,7 +82,7 @@ export default function CategoryTree({
   items,
   selected,
   onSelect,
-  width = 260,
+  width = 230,
   showDefault = true,
 }: {
   title?: string;

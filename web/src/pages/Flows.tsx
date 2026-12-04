@@ -21,6 +21,7 @@ import RowActions from "../components/RowActions";
 import { loadRecentItems } from "../utils/recent";
 import { useAuthStore } from "../stores/auth";
 import { canManageAssets } from "../utils/permissions";
+import { useWideLayout } from "../hooks/useWideLayout";
 
 export default function Flows() {
   const qc = useQueryClient();
@@ -29,6 +30,7 @@ export default function Flows() {
   const user = useAuthStore((s) => s.user);
   const canManage = canManageAssets(user?.role);
   const canRun = canManage;
+  const wideLayout = useWideLayout();
 
   const [keyword, setKeyword] = useState("");
   const [enabled, setEnabled] = useState<string>();
@@ -134,24 +136,38 @@ export default function Flows() {
         size="small"
         loading={isLoading}
         dataSource={flows}
+        tableLayout="fixed"
+        scroll={{ x: 740 }}
         columns={[
           {
             title: "名称",
+            ellipsis: true,
             render: (_, r) => <Link to={`/flows/${r.id}`}>{r.name}</Link>,
           },
+          ...(wideLayout
+            ? [
+                {
+                  title: "描述",
+                  dataIndex: "description",
+                  width: 150,
+                  ellipsis: true,
+                  render: (v: string) => v || "—",
+                },
+              ]
+            : []),
           {
             title: "分类",
             dataIndex: "category",
-            width: 160,
+            width: 140,
             ellipsis: true,
             render: (v: string) => (v ? <Tag>{v}</Tag> : <Tag>默认</Tag>),
           },
-          { title: "工具节点", dataIndex: "node_count", width: 90 },
-          { title: "连线", dataIndex: "edge_count", width: 80 },
+          { title: "工具节点", dataIndex: "node_count", width: 75 },
+          { title: "连线", dataIndex: "edge_count", width: 50 },
           {
             title: "状态",
             dataIndex: "enabled",
-            width: 90,
+            width: 60,
             render: (v: boolean, r) => (
               <Switch
                 checked={v}
@@ -164,12 +180,12 @@ export default function Flows() {
           {
             title: "更新时间",
             dataIndex: "updated_at",
-            width: 170,
+            width: 140,
             render: (v: number) => dayjs(v).format("YYYY-MM-DD HH:mm"),
           },
           {
             title: "操作",
-            width: 160,
+            width: 155,
             render: (_, r) => (
               <RowActions
                 inline={2}

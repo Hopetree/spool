@@ -354,12 +354,12 @@ export default function McpAccess() {
           loading={isLoading}
           dataSource={tokens}
           pagination={false}
-          scroll={{ x: 1140 }}
+          scroll={{ x: 1120 }}
           columns={[
-            { title: "名称", dataIndex: "name", width: 150, ellipsis: true },
+            { title: "名称", dataIndex: "name", width: 140, ellipsis: true },
             {
               title: "所属用户",
-              width: 170,
+              width: 150,
               render: (_, token) => (
                 <Space direction="vertical" size={0}>
                   <span>{token.display_name || token.username}</span>
@@ -385,12 +385,12 @@ export default function McpAccess() {
             {
               title: "创建时间",
               dataIndex: "created_at",
-              width: 160,
+              width: 150,
               render: (v: number) => dayjs(v).format("YYYY-MM-DD HH:mm"),
             },
             {
               title: "最近使用",
-              width: 190,
+              width: 160,
               render: (_, token) => {
                 if (!token.last_used_at) return "—";
                 const line = dayjs(token.last_used_at).format("YYYY-MM-DD HH:mm");
@@ -403,12 +403,12 @@ export default function McpAccess() {
             },
             {
               title: "有效期",
-              width: 150,
+              width: 130,
               render: (_, token) => (token.expires_at ? dayjs(token.expires_at).format("YYYY-MM-DD") : "永不过期"),
             },
             {
               title: "状态",
-              width: 100,
+              width: 80,
               render: (_, token) => {
                 if (token.revoked) return <Tag>已吊销</Tag>;
                 if (tokenExpired(token)) return <Tag color="orange">已过期</Tag>;

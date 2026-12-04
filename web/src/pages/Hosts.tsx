@@ -40,6 +40,7 @@ import PageHeader from "../components/PageHeader";
 import RowActions from "../components/RowActions";
 import { useAuthStore } from "../stores/auth";
 import { canManageSensitiveAssets, canViewSensitiveAssets } from "../utils/permissions";
+import { useWideLayout } from "../hooks/useWideLayout";
 
 interface Filters {
   group_id?: string;
@@ -63,6 +64,7 @@ export default function Hosts() {
   const canManage = canManageSensitiveAssets(user?.role);
   const canOperate = canManage;
   const canViewCredentials = canViewSensitiveAssets(user?.role);
+  const wideLayout = useWideLayout();
 
   const [filters, setFilters] = useState<Filters>({});
   const [page, setPage] = useState(1);
@@ -177,7 +179,7 @@ export default function Hosts() {
   const credentialOptions = (credentials as Credential[]).map((c) => ({ value: c.id, label: c.name }));
 
   const exportCSV = () => {
-    const header = ["主机名称", "地址", "端口", "分组", "标签", "状态", "备注", "最近测试"];
+    const header = ["主机名称", "地址", "端口", "分组", "标签", "状态", "备注", "最近测试", "测试结果"];
     const lines = hosts.map((h) =>
       [
         h.name,
@@ -188,6 +190,7 @@ export default function Hosts() {
         h.enabled ? "启用" : "停用",
         h.note,
         h.last_test_at ? dayjs(h.last_test_at).format("YYYY-MM-DD HH:mm") : "",
+        h.last_test_at ? (h.last_test_ok ? "通过" : "失败") : "",
       ]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`)
         .join(","),
@@ -317,47 +320,93 @@ export default function Hosts() {
         size="small"
         loading={isLoading}
         dataSource={hosts}
+        tableLayout="fixed"
+        scroll={{ x: 740 }}
         pagination={{ current: page, pageSize: 20, onChange: setPage, showSizeChanger: false }}
         columns={[
           {
             title: "名称",
             dataIndex: "name",
+            ellipsis: true,
             render: (v: string, r) => <a onClick={() => setViewing(r)}>{v}</a>,
           },
           {
             title: "地址",
+            width: 90,
+            ellipsis: true,
             render: (_, r) => r.address,
           },
-          { title: "分组", dataIndex: "group_name" },
+          ...(wideLayout
+            ? [
+                {
+                  title: "备注",
+                  dataIndex: "note",
+                  width: 150,
+                  ellipsis: true,
+                  render: (v: string) => v || "—",
+                },
+              ]
+            : []),
           {
-            title: "标签",
-            dataIndex: "tags",
-            render: (tags: string[]) => (tags.length ? tags.map((t) => <Tag key={t}>{t}</Tag>) : "—"),
+            title: "分组 / 标签",
+            width: 126,
+            render: (_, r) => (
+              <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+                <span
+                  style={{
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                    fontSize: 12,
+                    color: "var(--app-text-secondary)",
+                  }}
+                >
+                  {r.group_name || "未分组"}
+                </span>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
+                  {r.tags.length
+                    ? r.tags.map((t) => (
+                        <Tag key={t} style={{ marginInlineEnd: 0 }}>
+                          {t}
+                        </Tag>
+                      ))
+                    : "—"}
+                </div>
+              </div>
+            ),
           },
           {
-            title: "状态",
-            dataIndex: "enabled",
-            render: (v: boolean) => (v ? <Tag color="green">启用</Tag> : <Tag>停用</Tag>),
+            title: "状态 / 信任",
+            width: 115,
+            render: (_, r) => (
+              <Space size={4} wrap>
+                <Tag color={r.enabled ? "green" : undefined} style={{ marginInlineEnd: 0 }}>
+                  {r.enabled ? "启用" : "停用"}
+                </Tag>
+                <Tag color={r.fingerprint ? "green" : "orange"} style={{ marginInlineEnd: 0 }}>
+                  {r.fingerprint ? "已信任" : "待确认"}
+                </Tag>
+              </Space>
+            ),
           },
           {
             title: "最近测试",
+            width: 95,
+            render: (_, r) => (r.last_test_at ? dayjs(r.last_test_at).format("MM-DD HH:mm") : "—"),
+          },
+          {
+            title: "测试结果",
+            width: 76,
             render: (_, r) =>
               r.last_test_at ? (
-                <Space size={4}>
-                  {dayjs(r.last_test_at).format("MM-DD HH:mm")}
-                  <Tag color={r.last_test_ok ? "green" : "red"}>{r.last_test_ok ? "通过" : "失败"}</Tag>
-                </Space>
+                <Tag color={r.last_test_ok ? "green" : "red"}>{r.last_test_ok ? "通过" : "失败"}</Tag>
               ) : (
                 "—"
               ),
           },
           {
-            title: "指纹",
-            render: (_, r) => (r.fingerprint ? <Tag color="green">已信任</Tag> : <Tag color="orange">待确认</Tag>),
-          },
-          {
             title: "操作",
-            width: 170,
+            width: 155,
             render: (_, r) => (
               <RowActions
                 inline={2}
@@ -556,13 +605,17 @@ export default function Hosts() {
                 {
                   key: "lasttest",
                   label: "最近测试",
+                  children: viewing.last_test_at
+                    ? dayjs(viewing.last_test_at).format("YYYY-MM-DD HH:mm:ss")
+                    : "—",
+                },
+                {
+                  key: "testresult",
+                  label: "测试结果",
                   children: viewing.last_test_at ? (
-                    <Space size={6}>
-                      {dayjs(viewing.last_test_at).format("YYYY-MM-DD HH:mm:ss")}
-                      <Tag color={viewing.last_test_ok ? "green" : "red"}>
-                        {viewing.last_test_ok ? "通过" : "失败"}
-                      </Tag>
-                    </Space>
+                    <Tag color={viewing.last_test_ok ? "green" : "red"}>
+                      {viewing.last_test_ok ? "通过" : "失败"}
+                    </Tag>
                   ) : (
                     "—"
                   ),

@@ -155,37 +155,59 @@ export default function Schedules() {
             size="small"
             loading={isLoading}
             dataSource={items}
-            scroll={{ x: 1400 }}
+            tableLayout="fixed"
+            scroll={{ x: 940 }}
             columns={[
               {
                 title: "名称",
-                width: 180,
-                ellipsis: true,
-                render: (_, r) => <Link to={`/schedules/${r.id}`}>{r.name}</Link>,
-              },
-              {
-                title: "分类",
-                dataIndex: "category",
-                width: 160,
-                ellipsis: true,
-                render: (v: string) => (v ? <Tag>{v}</Tag> : <Tag>默认</Tag>),
+                width: 165,
+                render: (_, r) => (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+                    <Link
+                      to={`/schedules/${r.id}`}
+                      style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                    >
+                      {r.name}
+                    </Link>
+                    <span
+                      style={{
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                        fontSize: 12,
+                        color: "var(--app-text-secondary)",
+                      }}
+                    >
+                      {r.category || "默认"}
+                    </span>
+                  </div>
+                ),
               },
               {
                 title: "执行对象",
-                width: 220,
+                width: 180,
                 render: (_, r) => (
-                  <Space size={4}>
-                    <Tag color={r.target_kind === "flow" ? "purple" : "geekblue"}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>
+                    <Tag color={r.target_kind === "flow" ? "purple" : "geekblue"} style={{ marginInlineEnd: 0 }}>
                       {r.target_kind === "flow" ? "流程" : "工具"}
                     </Tag>
-                    {r.target_name || r.target_ref_id}
-                  </Space>
+                    <span
+                      style={{
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                        minWidth: 0,
+                      }}
+                    >
+                      {r.target_name || r.target_ref_id}
+                    </span>
+                  </div>
                 ),
               },
               {
                 title: "cron",
                 dataIndex: "cron_expr",
-                width: 180,
+                width: 160,
                 render: (v: string) => (
                   <div>
                     <code style={{ fontSize: 12 }}>{v}</code>
@@ -194,29 +216,26 @@ export default function Schedules() {
                 ),
               },
               {
-                title: "下次运行",
-                dataIndex: "next_run_at",
+                title: "运行时间",
                 width: 180,
-                render: (v: number | null) =>
-                  v ? (
+                render: (_, r) => (
+                  <div style={{ fontSize: 12, lineHeight: 1.7 }}>
                     <div>
-                      {dayjs(v).format("YYYY-MM-DD HH:mm")}
-                      <div style={{ fontSize: 11, color: "var(--app-text-secondary)" }}>{relativeFuture(v)}</div>
+                      下次 {r.next_run_at ? dayjs(r.next_run_at).format("MM-DD HH:mm") : "—"}
+                      {r.next_run_at && (
+                        <span style={{ color: "var(--app-text-secondary)" }}> · {relativeFuture(r.next_run_at)}</span>
+                      )}
                     </div>
-                  ) : (
-                    "—"
-                  ),
-              },
-              {
-                title: "上次运行",
-                dataIndex: "last_run_at",
-                width: 170,
-                render: (v: number | null) => (v ? dayjs(v).format("YYYY-MM-DD HH:mm") : "—"),
+                    <div style={{ color: "var(--app-text-secondary)" }}>
+                      上次 {r.last_run_at ? dayjs(r.last_run_at).format("MM-DD HH:mm") : "—"}
+                    </div>
+                  </div>
+                ),
               },
               {
                 title: "状态",
                 dataIndex: "enabled",
-                width: 90,
+                width: 70,
                 render: (v: boolean, r) => (
                   <Switch
                     checked={v}
@@ -228,7 +247,7 @@ export default function Schedules() {
               },
               {
                 title: "操作",
-                width: 190,
+                width: 183,
                 render: (_, r) => (
                   <RowActions
                     inline={2}
