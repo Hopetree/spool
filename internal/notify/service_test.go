@@ -1,12 +1,16 @@
 package notify
 
 import (
+	"bufio"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -66,6 +70,177 @@ func TestChannelCRUDAndSecret(t *testing.T) {
 	}
 	if _, err := svc.Get(ctx, ch.ID); err != ErrNotFound {
 		t.Fatalf("get deleted = %v", err)
+	}
+}
+
+func TestEmailChannelValidationAndSecret(t *testing.T) {
+	svc, _ := newNotifyFixture(t, "")
+	ctx := context.Background()
+	ch, err := svc.Create(ctx, Input{
+		Name: "mail", Type: "email", Enabled: true, Secret: "smtp-password",
+		Email: EmailConfig{
+			Host: "smtp.example.com", Port: 465, Username: "sender@example.com",
+			From: "sender@example.com", FromName: "Spool", TLS: "ssl",
+			To: []string{"ops@example.com", "ops@example.com", "dev@example.com"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ch.Email == nil || ch.Email.Host != "smtp.example.com" || ch.Email.Port != 465 ||
+		len(ch.Email.To) != 2 || ch.URL != "" || !ch.HasSecret {
+		t.Fatalf("email channel = %+v", ch)
+	}
+	raw, _ := json.Marshal(ch)
+	if strings.Contains(string(raw), "smtp-password") {
+		t.Fatal("SMTP password leaked in JSON")
+	}
+
+	updated, err := svc.Update(ctx, ch.ID, Input{
+		Name: "mail", Type: "email", Enabled: true,
+		Email: EmailConfig{
+			Host: "smtp.example.com", Port: 465, Username: "sender@example.com",
+			From: "sender@example.com", TLS: "ssl", To: []string{"ops@example.com"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !updated.HasSecret {
+		t.Fatal("empty password on update should keep the stored secret")
+	}
+	webhook, err := svc.Update(ctx, ch.ID, Input{
+		Name: "mail", Type: "webhook", URL: "https://example.com/hook", Enabled: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if webhook.HasSecret {
+		t.Fatal("changing channel type should clear the previous secret")
+	}
+
+	invalid := []Input{
+		{Name: "bad", Type: "email", Enabled: true, Email: EmailConfig{From: "a@b.com", To: []string{"x@y.com"}, TLS: "ssl"}},
+		{Name: "bad", Type: "email", Enabled: true, Email: EmailConfig{Host: "smtp.example.com", From: "not-an-email", To: []string{"x@y.com"}, TLS: "ssl"}},
+		{Name: "bad", Type: "email", Enabled: true, Email: EmailConfig{Host: "smtp.example.com", From: "a@b.com", TLS: "ssl"}},
+		{Name: "bad", Type: "email", Enabled: true, Email: EmailConfig{Host: "smtp.example.com", From: "a@b.com", To: []string{"bad"}, TLS: "ssl"}},
+		{Name: "bad", Type: "email", Enabled: true, Email: EmailConfig{Host: "smtp.example.com", From: "a@b.com", To: []string{"x@y.com"}, TLS: "ftp"}},
+		{Name: "bad", Type: "email", Enabled: true, Email: EmailConfig{Host: "smtp.example.com", Port: 70000, From: "a@b.com", To: []string{"x@y.com"}, TLS: "ssl"}},
+	}
+	for i, in := range invalid {
+		if _, err := svc.Create(ctx, in); err == nil {
+			t.Fatalf("invalid email case %d should fail", i)
+		}
+	}
+}
+
+func startTestSMTPServer(t *testing.T) (string, int, <-chan string) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, portText, err := net.SplitHostPort(ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	messages := make(chan string, 4)
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				write := func(line string) { _, _ = conn.Write([]byte(line + "\r\n")) }
+				reader := bufio.NewReader(conn)
+				write("220 test ESMTP")
+				for {
+					line, err := reader.ReadString('\n')
+					if err != nil {
+						return
+					}
+					command := strings.TrimRight(line, "\r\n")
+					upper := strings.ToUpper(command)
+					switch {
+					case strings.HasPrefix(upper, "EHLO"):
+						write("250-test")
+						write("250 OK")
+					case strings.HasPrefix(upper, "HELO"),
+						strings.HasPrefix(upper, "MAIL FROM"),
+						strings.HasPrefix(upper, "RCPT TO"):
+						write("250 OK")
+					case upper == "DATA":
+						write("354 End data with <CR><LF>.<CR><LF>")
+						var body strings.Builder
+						for {
+							part, err := reader.ReadString('\n')
+							if err != nil {
+								return
+							}
+							if strings.TrimRight(part, "\r\n") == "." {
+								break
+							}
+							body.WriteString(part)
+						}
+						messages <- body.String()
+						write("250 OK")
+					case upper == "QUIT":
+						write("221 Bye")
+						return
+					default:
+						write("250 OK")
+					}
+				}
+			}(conn)
+		}
+	}()
+	t.Cleanup(func() { _ = ln.Close() })
+	return host, port, messages
+}
+
+func TestEmailSend(t *testing.T) {
+	host, port, messages := startTestSMTPServer(t)
+	svc, _ := newNotifyFixture(t, "")
+	ch, err := svc.Create(context.Background(), Input{
+		Name: "mail", Type: "email", Enabled: true,
+		Email: EmailConfig{
+			Host: host, Port: port, From: "spool@example.com", FromName: "Spool",
+			To: []string{"ops@example.com"}, TLS: "none",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, resp, err := svc.Send(context.Background(), *ch, "第一行\n第二行")
+	if err != nil {
+		t.Fatalf("send email: %v", err)
+	}
+	if !strings.Contains(resp, "邮件已发送") {
+		t.Fatalf("response = %q", resp)
+	}
+	select {
+	case message := <-messages:
+		if !strings.Contains(message, "From: ") || !strings.Contains(message, "To: ops@example.com") ||
+			!strings.Contains(message, "Subject: ") {
+			t.Fatalf("message headers = %q", message)
+		}
+		parts := strings.SplitN(message, "\r\n\r\n", 2)
+		if len(parts) != 2 {
+			t.Fatalf("message body missing: %q", message)
+		}
+		encoded := strings.ReplaceAll(parts[1], "\r\n", "")
+		decoded, err := base64.StdEncoding.DecodeString(encoded)
+		if err != nil || string(decoded) != "第一行\n第二行" {
+			t.Fatalf("message body = %q err=%v", decoded, err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("SMTP server did not receive the message")
 	}
 }
 

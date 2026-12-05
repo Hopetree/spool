@@ -5,13 +5,18 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/tls"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"mime"
+	"net"
 	"net/http"
+	"net/mail"
+	"net/smtp"
 	"net/url"
 	"strconv"
 	"strings"
@@ -33,16 +38,29 @@ func (e *ValidationError) Error() string { return e.Message }
 
 func invalid(msg string) error { return &ValidationError{Message: msg} }
 
+// EmailConfig describes an SMTP email channel. The password is stored
+// separately, encrypted, and is never part of this public config.
+type EmailConfig struct {
+	Host     string   `json:"host"`
+	Port     int      `json:"port"`
+	Username string   `json:"username"`
+	From     string   `json:"from"`
+	FromName string   `json:"from_name"`
+	To       []string `json:"to"`
+	TLS      string   `json:"tls"` // ssl | starttls | none
+}
+
 // Channel is the public view of a notification channel.
 type Channel struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Type      string `json:"type"`
-	URL       string `json:"url"`
-	HasSecret bool   `json:"has_secret"`
-	Enabled   bool   `json:"enabled"`
-	CreatedAt int64  `json:"created_at"`
-	UpdatedAt int64  `json:"updated_at"`
+	ID        string       `json:"id"`
+	Name      string       `json:"name"`
+	Type      string       `json:"type"`
+	URL       string       `json:"url"`
+	Email     *EmailConfig `json:"email,omitempty"`
+	HasSecret bool         `json:"has_secret"`
+	Enabled   bool         `json:"enabled"`
+	CreatedAt int64        `json:"created_at"`
+	UpdatedAt int64        `json:"updated_at"`
 }
 
 // Input carries channel create/update fields. Empty Secret means unchanged.
@@ -51,6 +69,7 @@ type Input struct {
 	Type    string
 	URL     string
 	Secret  string
+	Email   EmailConfig
 	Enabled bool
 }
 
@@ -66,17 +85,23 @@ type row struct {
 }
 
 type channelConfig struct {
-	URL string `json:"url"`
+	URL   string       `json:"url,omitempty"`
+	Email *EmailConfig `json:"email,omitempty"`
 }
 
 func (r row) toChannel() Channel {
 	cfg := channelConfig{}
 	_ = json.Unmarshal([]byte(r.ConfigJSON), &cfg)
-	return Channel{
+	ch := Channel{
 		ID: r.ID, Name: r.Name, Type: r.Type, URL: cfg.URL,
 		HasSecret: len(r.SecretEnc) > 0, Enabled: r.Enabled,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
+	if cfg.Email != nil {
+		email := *cfg.Email
+		ch.Email = &email
+	}
+	return ch
 }
 
 // ExecutionNotice is the subset of execution data used for messages.
@@ -114,20 +139,92 @@ func NewService(db *sqlx.DB, creds *credential.Service, baseURL string) *Service
 
 func (s *Service) nowMs() int64 { return s.now().UnixMilli() }
 
-func validateInput(in Input) error {
+func validateInput(in *Input) error {
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Name == "" || len(in.Name) > 64 {
 		return invalid("渠道名称不能为空且不能超过 64 个字符")
 	}
 	switch in.Type {
 	case "webhook", "feishu", "dingtalk", "wecom":
+		u, err := url.Parse(strings.TrimSpace(in.URL))
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return invalid("请填写有效的 http(s) Webhook 地址")
+		}
+		in.URL = strings.TrimSpace(in.URL)
+	case "email":
+		return validateEmail(&in.Email)
 	default:
-		return invalid("渠道类型必须是 webhook/feishu/dingtalk/wecom")
+		return invalid("渠道类型必须是 webhook/feishu/dingtalk/wecom/email")
 	}
-	u, err := url.Parse(strings.TrimSpace(in.URL))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return invalid("请填写有效的 http(s) Webhook 地址")
+	return nil
+}
+
+func validateEmail(cfg *EmailConfig) error {
+	cfg.Host = strings.TrimSpace(cfg.Host)
+	if cfg.Host == "" {
+		return invalid("SMTP 服务器不能为空")
 	}
+	if strings.ContainsAny(cfg.Host, " /") {
+		return invalid("SMTP 服务器格式不正确")
+	}
+	cfg.TLS = strings.ToLower(strings.TrimSpace(cfg.TLS))
+	if cfg.TLS == "" {
+		cfg.TLS = "ssl"
+	}
+	switch cfg.TLS {
+	case "ssl", "starttls", "none":
+	default:
+		return invalid("加密方式必须是 ssl、starttls 或 none")
+	}
+	if cfg.Port == 0 {
+		switch cfg.TLS {
+		case "ssl":
+			cfg.Port = 465
+		case "starttls":
+			cfg.Port = 587
+		default:
+			cfg.Port = 25
+		}
+	}
+	if cfg.Port < 1 || cfg.Port > 65535 {
+		return invalid("SMTP 端口必须在 1-65535 之间")
+	}
+	cfg.Username = strings.TrimSpace(cfg.Username)
+	cfg.FromName = strings.TrimSpace(cfg.FromName)
+	if len(cfg.FromName) > 100 {
+		return invalid("发件人名称不能超过 100 个字符")
+	}
+	from, err := mail.ParseAddress(strings.TrimSpace(cfg.From))
+	if err != nil {
+		return invalid("发件人邮箱格式不正确")
+	}
+	cfg.From = from.Address
+
+	seen := map[string]bool{}
+	to := make([]string, 0, len(cfg.To))
+	for _, raw := range cfg.To {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
+		}
+		addr, err := mail.ParseAddress(raw)
+		if err != nil {
+			return invalid(fmt.Sprintf("收件人邮箱格式不正确：%s", raw))
+		}
+		key := strings.ToLower(addr.Address)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		to = append(to, addr.Address)
+	}
+	if len(to) == 0 {
+		return invalid("至少填写一个收件人")
+	}
+	if len(to) > 20 {
+		return invalid("收件人不能超过 20 个")
+	}
+	cfg.To = to
 	return nil
 }
 
@@ -175,7 +272,7 @@ func (s *Service) saveSecret(id, secret string) ([]byte, error) {
 
 // Create inserts a channel.
 func (s *Service) Create(ctx context.Context, in Input) (*Channel, error) {
-	if err := validateInput(in); err != nil {
+	if err := validateInput(&in); err != nil {
 		return nil, err
 	}
 	id := store.NewULID()
@@ -183,10 +280,16 @@ func (s *Service) Create(ctx context.Context, in Input) (*Channel, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg, _ := json.Marshal(channelConfig{URL: strings.TrimSpace(in.URL)})
+	cfg := channelConfig{}
+	if in.Type == "email" {
+		cfg.Email = &in.Email
+	} else {
+		cfg.URL = strings.TrimSpace(in.URL)
+	}
+	cfgJSON, _ := json.Marshal(cfg)
 	now := s.nowMs()
 	_, err = s.db.ExecContext(ctx, `INSERT INTO notify_channels (id, name, type, config_json, secret_enc, enabled, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, in.Name, in.Type, string(cfg), secretEnc, in.Enabled, now, now)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, in.Name, in.Type, string(cfgJSON), secretEnc, in.Enabled, now, now)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return nil, invalid("渠道名称已存在")
@@ -202,19 +305,29 @@ func (s *Service) Update(ctx context.Context, id string, in Input) (*Channel, er
 	if err != nil {
 		return nil, err
 	}
-	if err := validateInput(in); err != nil {
+	if err := validateInput(&in); err != nil {
 		return nil, err
 	}
 	secretEnc := existing.SecretEnc
+	if existing.Type != in.Type && in.Secret == "" {
+		// A webhook signing secret and an SMTP password are not interchangeable.
+		secretEnc = nil
+	}
 	if in.Secret != "" {
 		secretEnc, err = s.saveSecret(id, in.Secret)
 		if err != nil {
 			return nil, err
 		}
 	}
-	cfg, _ := json.Marshal(channelConfig{URL: strings.TrimSpace(in.URL)})
+	cfg := channelConfig{}
+	if in.Type == "email" {
+		cfg.Email = &in.Email
+	} else {
+		cfg.URL = strings.TrimSpace(in.URL)
+	}
+	cfgJSON, _ := json.Marshal(cfg)
 	_, err = s.db.ExecContext(ctx, `UPDATE notify_channels SET name = ?, type = ?, config_json = ?, secret_enc = ?, enabled = ?, updated_at = ?
-		WHERE id = ?`, in.Name, in.Type, string(cfg), secretEnc, in.Enabled, s.nowMs(), id)
+		WHERE id = ?`, in.Name, in.Type, string(cfgJSON), secretEnc, in.Enabled, s.nowMs(), id)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return nil, invalid("渠道名称已存在")
@@ -307,6 +420,9 @@ func (s *Service) Send(ctx context.Context, ch Channel, text string) (string, st
 	if err != nil {
 		return "", "", fmt.Errorf("decrypt channel secret: %w", err)
 	}
+	if ch.Type == "email" {
+		return s.sendEmail(ctx, r, secret, text)
+	}
 	req, err := s.buildRequest(ch, secret, text)
 	if err != nil {
 		return "", "", err
@@ -323,6 +439,101 @@ func (s *Service) Send(ctx context.Context, ch Channel, text string) (string, st
 		return reqSnippet, respSnippet, fmt.Errorf("通知返回 HTTP %d", resp.StatusCode)
 	}
 	return reqSnippet, respSnippet, nil
+}
+
+func firstLine(text string) string {
+	if i := strings.IndexByte(text, '\n'); i >= 0 {
+		text = text[:i]
+	}
+	return strings.TrimSpace(text)
+}
+
+func buildEmailMessage(cfg EmailConfig, subject, text string) string {
+	from := mail.Address{Name: cfg.FromName, Address: cfg.From}
+	var b strings.Builder
+	b.WriteString("From: " + from.String() + "\r\n")
+	b.WriteString("To: " + strings.Join(cfg.To, ", ") + "\r\n")
+	b.WriteString("Subject: " + mime.QEncoding.Encode("UTF-8", subject) + "\r\n")
+	b.WriteString("Date: " + time.Now().Format(time.RFC1123Z) + "\r\n")
+	b.WriteString("MIME-Version: 1.0\r\n")
+	b.WriteString("Content-Type: text/plain; charset=UTF-8\r\n")
+	b.WriteString("Content-Transfer-Encoding: base64\r\n\r\n")
+	encoded := base64.StdEncoding.EncodeToString([]byte(text))
+	for len(encoded) > 76 {
+		b.WriteString(encoded[:76] + "\r\n")
+		encoded = encoded[76:]
+	}
+	b.WriteString(encoded + "\r\n")
+	return b.String()
+}
+
+func (s *Service) sendEmail(ctx context.Context, r row, secret, text string) (string, string, error) {
+	cfg := channelConfig{}
+	if err := json.Unmarshal([]byte(r.ConfigJSON), &cfg); err != nil || cfg.Email == nil {
+		return "", "", errors.New("邮件渠道配置不完整")
+	}
+	emailCfg := *cfg.Email
+	addr := net.JoinHostPort(emailCfg.Host, strconv.Itoa(emailCfg.Port))
+	reqSnip := "SMTP " + addr + " -> " + strings.Join(emailCfg.To, ", ")
+
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return reqSnip, "", fmt.Errorf("SMTP 连接失败: %w", err)
+	}
+	defer conn.Close()
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(deadline)
+	}
+
+	tlsConfig := &tls.Config{ServerName: emailCfg.Host, MinVersion: tls.VersionTLS12}
+	if emailCfg.TLS == "ssl" {
+		tlsConn := tls.Client(conn, tlsConfig)
+		if err := tlsConn.HandshakeContext(ctx); err != nil {
+			return reqSnip, "", fmt.Errorf("SMTP TLS 握手失败: %w", err)
+		}
+		conn = tlsConn
+	}
+
+	client, err := smtp.NewClient(conn, emailCfg.Host)
+	if err != nil {
+		return reqSnip, "", fmt.Errorf("SMTP 初始化失败: %w", err)
+	}
+	defer client.Close()
+	if emailCfg.TLS == "starttls" {
+		if err := client.StartTLS(tlsConfig); err != nil {
+			return reqSnip, "", fmt.Errorf("SMTP STARTTLS 失败: %w", err)
+		}
+	}
+	if emailCfg.Username != "" {
+		if err := client.Auth(smtp.PlainAuth("", emailCfg.Username, secret, emailCfg.Host)); err != nil {
+			return reqSnip, "", fmt.Errorf("SMTP 登录失败: %w", err)
+		}
+	}
+	from, err := mail.ParseAddress(emailCfg.From)
+	if err != nil {
+		return reqSnip, "", fmt.Errorf("发件人地址无效: %w", err)
+	}
+	if err := client.Mail(from.Address); err != nil {
+		return reqSnip, "", fmt.Errorf("SMTP MAIL FROM 失败: %w", err)
+	}
+	for _, to := range emailCfg.To {
+		if err := client.Rcpt(to); err != nil {
+			return reqSnip, "", fmt.Errorf("SMTP RCPT TO %s 失败: %w", to, err)
+		}
+	}
+	writer, err := client.Data()
+	if err != nil {
+		return reqSnip, "", fmt.Errorf("SMTP DATA 失败: %w", err)
+	}
+	if _, err := writer.Write([]byte(buildEmailMessage(emailCfg, firstLine(text), text))); err != nil {
+		return reqSnip, "", fmt.Errorf("SMTP 写入邮件失败: %w", err)
+	}
+	if err := writer.Close(); err != nil {
+		return reqSnip, "", fmt.Errorf("SMTP 发送邮件失败: %w", err)
+	}
+	_ = client.Quit()
+	return reqSnip, "邮件已发送至 " + strings.Join(emailCfg.To, ", "), nil
 }
 
 type scheduleNotifyConfig struct {

@@ -1,12 +1,25 @@
 import { request } from "./client";
 
-export type ChannelType = "webhook" | "feishu" | "dingtalk" | "wecom";
+export type ChannelType = "webhook" | "feishu" | "dingtalk" | "wecom" | "email";
+
+export type EmailTLS = "ssl" | "starttls" | "none";
+
+export interface EmailConfig {
+  host: string;
+  port: number;
+  username: string;
+  from: string;
+  from_name: string;
+  to: string[];
+  tls: EmailTLS;
+}
 
 export interface Channel {
   id: string;
   name: string;
   type: ChannelType;
   url: string;
+  email?: EmailConfig;
   has_secret: boolean;
   enabled: boolean;
   created_at: number;
@@ -18,6 +31,7 @@ export interface ChannelInput {
   type: ChannelType;
   url: string;
   secret?: string;
+  email?: EmailConfig;
   enabled: boolean;
 }
 

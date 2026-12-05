@@ -100,7 +100,7 @@ var toolGuides = map[string]toolGuide{
 		},
 	},
 	"notify_channels_list": {
-		Description: "用途：查询可用于定时任务通知的渠道元数据。场景：创建/更新定时任务需要 notify_channel_ids 时。返回：渠道 id、名称、类型、启用状态、是否有密钥；不返回 Webhook 地址或密钥。下一步：把渠道 id 放入 schedules_create/schedules_update 的 notify_channel_ids。",
+		Description: "用途：查询可用于定时任务通知的渠道元数据。场景：创建/更新定时任务需要 notify_channel_ids 时。返回：渠道 id、名称、类型、启用状态、是否有密钥；类型包含 webhook/feishu/dingtalk/wecom/email；不返回 Webhook 地址、邮件收件人或密钥。下一步：把渠道 id 放入 schedules_create/schedules_update 的 notify_channel_ids。",
 	},
 	"executions_list": {
 		Description: "用途：查询执行历史并获取 execution_id。场景：用户问“刚才执行成功了吗”“某工具/流程/定时任务的历史”“最近的临时命令”。返回：执行 id、类型、状态、名称、主机数、创建人、时间；可按资产和状态筛选。下一步：executions_get 看结果，executions_events/log 看输出。",

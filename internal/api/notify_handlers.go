@@ -11,11 +11,12 @@ import (
 )
 
 type channelInput struct {
-	Name    string `json:"name"`
-	Type    string `json:"type"`
-	URL     string `json:"url"`
-	Secret  string `json:"secret"`
-	Enabled *bool  `json:"enabled"`
+	Name    string             `json:"name"`
+	Type    string             `json:"type"`
+	URL     string             `json:"url"`
+	Secret  string             `json:"secret"`
+	Email   notify.EmailConfig `json:"email"`
+	Enabled *bool              `json:"enabled"`
 }
 
 func (in channelInput) toServiceInput() notify.Input {
@@ -23,7 +24,7 @@ func (in channelInput) toServiceInput() notify.Input {
 	if in.Enabled != nil {
 		enabled = *in.Enabled
 	}
-	return notify.Input{Name: in.Name, Type: in.Type, URL: in.URL, Secret: in.Secret, Enabled: enabled}
+	return notify.Input{Name: in.Name, Type: in.Type, URL: in.URL, Secret: in.Secret, Email: in.Email, Enabled: enabled}
 }
 
 func writeChannelError(c *gin.Context, err error) {
