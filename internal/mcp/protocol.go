@@ -117,7 +117,7 @@ func (s *Service) initialize(params json.RawMessage) map[string]any {
 			"title":   "Spool 内网运维平台",
 			"version": s.version,
 		},
-		"instructions": "Spool 是内网 Linux 运维平台，工具按平台功能分类（工具管理、流程管理、定时任务、执行管理等）。推荐工作流：1) 先调用 spool_overview 确认当前用户/角色、资源规模和可用工具；2) 用 *_list 按名称或关键字查找目标 id：主机 hosts_list、工具 tools_list、流程 flows_list、定时任务 schedules_list、执行历史 executions_list；3) 用 *_get 读取详情、参数定义和默认主机，不要猜测 id 或参数名；4) 执行类工具 tools_run、flows_run、adhoc_run、schedules_run 返回 execution_id，随后用 executions_wait 等待终态，用 executions_get/events/log 查看结果。操作员可管理工具、流程、定时任务并执行；主机/凭据写操作和主机测试仅管理员；平台环境变量可用 envars_list/envars_get 查询（敏感值不返回明文），增删改与批量导入仅管理员；文件传输 MCP 只读，仅 transfers_list/transfers_get，上传/下载/取消请使用 Web 控制台。params 的 key 必须与工具/流程参数名一致；敏感值可以传入，服务端加密保存且不写入审计。流程执行输入由节点 mapping.source=\"input\" 推导，input_name/input_label 必须唯一且推导出的 default 为空。平台 SP_ 环境变量自动注入工具/流程执行（显式同名参数优先），临时命令不注入。cron 按服务器 SPOOL_TIMEZONE 解释。所有调用按真实用户写入审计。",
+		"instructions": "Spool 是内网 Linux 运维平台，工具按平台功能分类（工具管理、流程管理、定时任务、执行管理等）。推荐工作流：1) 先调用 spool_overview 确认当前用户/角色、资源规模和可用工具；2) 用 *_list 按名称或关键字查找目标 id：主机 hosts_list、工具 tools_list、流程 flows_list、定时任务 schedules_list、执行历史 executions_list；3) 用 *_get 读取详情、参数定义和默认主机，不要猜测 id 或参数名；4) 执行类工具 tools_run、flows_run、adhoc_run、schedules_run 返回 execution_id，随后用 executions_wait 等待终态，用 executions_get/events/log 查看结果。操作员可管理工具、流程、定时任务并执行；主机/凭据写操作和主机测试仅管理员；平台环境变量可用 envars_list/envars_get 查询（敏感值不返回明文），增删改与批量导入仅管理员；通知渠道可用 notify_channels_list/notify_channels_get 查询（不返回地址、收件人或密钥），增删改与测试发送仅管理员；文件传输 MCP 只读，仅 transfers_list/transfers_get，上传/下载/取消请使用 Web 控制台。params 的 key 必须与工具/流程参数名一致；敏感值可以传入，服务端加密保存且不写入审计。流程执行输入由节点 mapping.source=\"input\" 推导，input_name/input_label 必须唯一且推导出的 default 为空。平台 SP_ 环境变量自动注入工具/流程执行（显式同名参数优先），临时命令不注入。cron 按服务器 SPOOL_TIMEZONE 解释。所有调用按真实用户写入审计。",
 	}
 }
 

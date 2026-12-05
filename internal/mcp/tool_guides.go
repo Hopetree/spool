@@ -100,7 +100,42 @@ var toolGuides = map[string]toolGuide{
 		},
 	},
 	"notify_channels_list": {
-		Description: "用途：查询可用于定时任务通知的渠道元数据。场景：创建/更新定时任务需要 notify_channel_ids 时。返回：渠道 id、名称、类型、启用状态、是否有密钥；类型包含 webhook/feishu/dingtalk/wecom/email；不返回 Webhook 地址、邮件收件人或密钥。下一步：把渠道 id 放入 schedules_create/schedules_update 的 notify_channel_ids。",
+		Description: "用途：查询可用于定时任务通知的渠道元数据。场景：创建/更新定时任务需要 notify_channel_ids 时。返回：渠道 id、名称、类型（webhook/feishu/dingtalk/wecom/email）、启用状态、是否有密钥；不返回 Webhook 地址、邮件收件人或密钥。权限：只读及以上。下一步：把渠道 id 放入 schedules_create/schedules_update 的 notify_channel_ids；管理员可用 notify_channels_create/update/delete/test 管理渠道。",
+	},
+	"notify_channels_get": {
+		Description: "用途：按 ID 查看单个通知渠道的元数据。场景：确认渠道类型、名称和启用状态，或执行更新前读取 ID。返回：渠道 id、名称、类型、启用状态、是否有密钥；不返回地址、收件人或密钥。权限：只读及以上。",
+		Params:      map[string]string{"id": "通知渠道 ID，来自 notify_channels_list。"},
+	},
+	"notify_channels_create": {
+		Description: "用途：新增通知渠道（仅管理员）。场景：为定时任务准备 Webhook、飞书、钉钉、企业微信机器人或 SMTP 邮件通知。返回：新渠道 id、名称、类型、启用状态。注意：secret 只写入不返回；email 类型必须提供 email 对象，其他类型必须提供 url。",
+		Params: map[string]string{
+			"name":    "渠道名称，平台内唯一。",
+			"type":    "渠道类型：webhook、feishu、dingtalk、wecom 或 email。",
+			"enabled": "是否启用，默认 true。",
+			"url":     "Webhook 或机器人地址；非 email 类型必填。",
+			"secret":  "加签密钥或 SMTP 密码；只写入，不会在响应中返回，留空表示不使用认证。",
+			"email":   "SMTP 配置对象：host、port、username、from、from_name、to、tls（ssl/starttls/none）；to 为收件人数组，最多 20 个。",
+		},
+	},
+	"notify_channels_update": {
+		Description: "用途：更新通知渠道（仅管理员）。场景：改名、调整地址或 SMTP 配置、轮换密钥、启停渠道。返回：更新后的渠道元数据。注意：省略字段保留原值；secret 留空表示不修改；切换类型且未提供新 secret 时会清空旧密钥。",
+		Params: map[string]string{
+			"id":      "通知渠道 ID，来自 notify_channels_list。",
+			"name":    "新名称；省略保留原值。",
+			"type":    "新类型；省略保留原类型。",
+			"enabled": "是否启用；省略保留原状态。",
+			"url":     "Webhook 或机器人地址；省略保留原地址。",
+			"secret":  "新加签密钥或 SMTP 密码；留空保持原值。",
+			"email":   "完整 SMTP 配置对象；省略保留原配置。",
+		},
+	},
+	"notify_channels_delete": {
+		Description: "用途：删除通知渠道（仅管理员）。场景：渠道废弃或机器人失效。返回：deleted=true。注意：引用该渠道的定时任务之后不会再收到通知；删除不可恢复。",
+		Params:      map[string]string{"id": "通知渠道 ID，来自 notify_channels_list。"},
+	},
+	"notify_channels_test": {
+		Description: "用途：向指定通知渠道发送一条测试消息（仅管理员）。场景：新增或修改渠道后验证配置是否可用。返回：ok=true 和渠道响应摘要；邮件渠道会真实发送 SMTP 邮件。",
+		Params:      map[string]string{"id": "通知渠道 ID，来自 notify_channels_list。"},
 	},
 	"executions_list": {
 		Description: "用途：查询执行历史并获取 execution_id。场景：用户问“刚才执行成功了吗”“某工具/流程/定时任务的历史”“最近的临时命令”。返回：执行 id、类型、状态、名称、主机数、创建人、时间；可按资产和状态筛选。下一步：executions_get 看结果，executions_events/log 看输出。",

@@ -88,13 +88,14 @@
 
 - 独立 Bearer Token：绑定平台用户，scope 为 `read`/`execute`/`admin`，支持编辑名称/权限/有效期、轮换密钥、吊销和删除，明文只在创建或轮换时显示一次
 - `/mcp`：Streamable HTTP + JSON-RPC 2.0，支持 `initialize`、`tools/list`、`tools/call`
-- 65 个工具，按平台功能分类；`tools/list` 按 Token scope 与用户角色过滤
+- 70 个工具，按平台功能分类；`tools/list` 按 Token scope 与用户角色过滤
 - 每个工具描述包含用途、适用场景、返回结果、下一步工具和参数来源；`initialize` 返回推荐工作流，便于 Agent 按场景选择工具
-- 25 个只读工具：23 个常规只读（含凭据元数据、通知渠道列表，需操作员及以上；环境变量查询对所有角色开放，敏感值不返回明文）；审计、用户查询为 admin 专用
+- 26 个只读工具：24 个常规只读（凭据元数据需操作员及以上；通知渠道与环境变量查询对所有角色开放，敏感值不返回明文）；审计、用户查询为 admin 专用
 - 7 个执行工具：工具/流程/临时命令执行、等待、取消、重跑、立即触发定时任务；支持可选 `idempotency_key`
 - 17 个运维资产管理工具：工具/流程/定时任务的新增、编辑、克隆、启停、回滚、删除，cron 预览
 - 12 个主机与凭据工具（仅管理员）：主机/分组/凭据的新增、编辑、删除、导入、指纹更新和主机测试
 - 4 个环境变量管理工具（仅管理员）：新增、编辑、删除、批量导入；查询工具 `envars_list`/`envars_get` 对所有角色开放
+- 4 个通知渠道工具（仅管理员）：新增、编辑、删除、测试发送；查询工具 `notify_channels_list`/`notify_channels_get` 对所有角色开放
 - `/mcp` 接入页：Token 管理、端点、Claude Desktop/Cursor/Cline 配置片段、按分类查看的能力清单；所有调用按真实用户写审计
 
 ## 技术栈
@@ -305,5 +306,5 @@ docker-compose.yml       推荐部署方式
 ## 文档
 
 - [角色与权限](docs/roles-and-permissions.md)：管理员、操作员、只读角色与 MCP scope 矩阵。
-- [MCP 接入](docs/mcp.md)：端点、Token、65 个工具目录、Agent 工作流与安全边界。
+- [MCP 接入](docs/mcp.md)：端点、Token、70 个工具目录、Agent 工作流与安全边界。
 - [后续计划](docs/backlog.md)：MCP 限流与客户端验证、工具版本导入导出、执行记录清理和前端性能。
