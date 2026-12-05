@@ -157,7 +157,7 @@ export default function Schedules() {
             columns={[
               {
                 title: "名称",
-                width: 165,
+                width: 213,
                 render: (_, r) => (
                   <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
                     <Link
@@ -204,7 +204,7 @@ export default function Schedules() {
               {
                 title: "cron",
                 dataIndex: "cron_expr",
-                width: 160,
+                width: 120,
                 render: (v: string) => (
                   <div>
                     <code style={{ fontSize: 12 }}>{v}</code>
@@ -232,7 +232,7 @@ export default function Schedules() {
               {
                 title: "状态",
                 dataIndex: "enabled",
-                width: 70,
+                width: 64,
                 render: (v: boolean, r) => (
                   <Switch
                     checked={v}
