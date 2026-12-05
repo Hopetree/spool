@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AppstoreOutlined, CodeOutlined, UnorderedListOutlined } from "@ant-design/icons";
+import { AppstoreOutlined, UnorderedListOutlined } from "@ant-design/icons";
 import { App as AntApp, Button, Card, Checkbox, Col, Empty, Input, Pagination, Row, Segmented, Select, Space, Switch, Table, Tag, Tooltip } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
@@ -16,6 +16,7 @@ import {
 } from "../api/tools";
 import CategoryTree from "../components/CategoryTree";
 import ExecuteToolModal from "../components/ExecuteToolModal";
+import ToolTypeIcon from "../components/ToolTypeIcon";
 import PageHeader from "../components/PageHeader";
 import RecentAccess from "../components/RecentAccess";
 import RowActions from "../components/RowActions";
@@ -313,7 +314,7 @@ export default function Tools() {
                           background: tool.type === "python" ? "rgba(22,119,255,0.15)" : "rgba(82,196,26,0.15)",
                         }}
                       >
-                        <CodeOutlined />
+                        <ToolTypeIcon type={tool.type} />
                       </span>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <Link to={`/tools/${tool.id}`} style={{ fontWeight: 600 }}>
