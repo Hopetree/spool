@@ -289,6 +289,8 @@ export default function Tools() {
                   <Card
                     size="small"
                     hoverable
+                    onClick={() => navigate(`/tools/${tool.id}`)}
+                    style={{ cursor: "pointer" }}
                     styles={{
                       body: {
                         padding: 16,
@@ -317,7 +319,11 @@ export default function Tools() {
                         <ToolTypeIcon type={tool.type} />
                       </span>
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <Link to={`/tools/${tool.id}`} style={{ fontWeight: 600 }}>
+                        <Link
+                          to={`/tools/${tool.id}`}
+                          style={{ fontWeight: 600 }}
+                          onClick={(event) => event.stopPropagation()}
+                        >
                           {tool.name}
                         </Link>
                         <div
@@ -358,7 +364,13 @@ export default function Tools() {
                         {tool.type === "python" ? "Python" : "Shell"}
                       </Tag>
                       {canRun && (
-                        <Button size="small" onClick={() => setExecTool(tool)}>
+                        <Button
+                          size="small"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setExecTool(tool);
+                          }}
+                        >
                           执行
                         </Button>
                       )}
