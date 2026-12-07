@@ -200,16 +200,6 @@ export default function ExecutionTable({
         }
         onRow={(r) => ({ onClick: () => navigate(`/executions/${r.id}`), style: { cursor: "pointer" } })}
         columns={[
-          {
-            title: showSchedule ? "执行对象" : "执行",
-            width: showSchedule ? 170 : undefined,
-            ellipsis: true,
-            render: (_, r) => (
-              <Link to={`/executions/${r.id}`} onClick={(e) => e.stopPropagation()}>
-                {r.name || r.id}
-              </Link>
-            ),
-          },
           ...(showSchedule
             ? [
                 {
@@ -225,6 +215,20 @@ export default function ExecutionTable({
                       "—"
                     ),
                 },
+              ]
+            : []),
+          {
+            title: showSchedule ? "执行对象" : "执行",
+            width: showSchedule ? 170 : undefined,
+            ellipsis: true,
+            render: (_, r) => (
+              <Link to={`/executions/${r.id}`} onClick={(e) => e.stopPropagation()}>
+                {r.name || r.id}
+              </Link>
+            ),
+          },
+          ...(showSchedule
+            ? [
                 {
                   title: "触发",
                   dataIndex: "source",
