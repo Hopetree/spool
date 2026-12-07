@@ -380,7 +380,7 @@ var toolGuides = map[string]toolGuide{
 		}},
 	},
 	"tools_update": {
-		Description: "用途：保存工具新版本（不可变版本，不覆盖旧版本）。场景：修改脚本、参数、默认主机或超时。返回：新的 version_no。注意：必须传完整字段；先 tools_get 读取当前版本再修改；每次保存都会新增版本，可用 tools_rollback 回滚。",
+		Description: "用途：保存工具新版本（不可变版本，不覆盖旧版本）。场景：修改脚本、参数、默认主机或超时；需要跳号时手动指定新版本号。返回：新的 version_no。注意：必须传完整字段；先 tools_get 读取当前版本再修改；version_no 必须大于当前版本，留空自动递增；可用 tools_rollback 回滚。",
 		Params: map[string]string{
 			"id":          "工具 ID，来自 tools_list。",
 			"name":        "工具名称，平台内唯一。",
@@ -394,6 +394,7 @@ var toolGuides = map[string]toolGuide{
 			"timeout_sec": "默认超时秒数。",
 			"sudo":        "是否 sudo -n 执行。",
 			"change_note": "本次变更说明，建议写明改了什么。",
+			"version_no":  "可选新版本号；必须大于当前版本，留空自动递增。",
 		},
 	},
 	"tools_copy": {

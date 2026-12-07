@@ -263,6 +263,19 @@ func (s *Service) Get(ctx context.Context, id string) (*Host, error) {
 	return &h, nil
 }
 
+// GetByName returns one host by its unique name.
+func (s *Service) GetByName(ctx context.Context, name string) (*Host, error) {
+	var id string
+	err := s.db.GetContext(ctx, &id, `SELECT id FROM hosts WHERE name = ?`, name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get host by name: %w", err)
+	}
+	return s.Get(ctx, id)
+}
+
 // Create inserts a host and its tags.
 func (s *Service) Create(ctx context.Context, in Input) (*Host, error) {
 	if in.Port == 0 {

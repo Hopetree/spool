@@ -125,6 +125,7 @@ func NewRouter(d Deps) *gin.Engine {
 	authed.GET("/tool-categories", toolCategoriesHandler(d))
 	authed.GET("/tools", listToolsHandler(d))
 	authed.GET("/tools/:id", getToolHandler(d))
+	authed.GET("/tools/:id/export", exportToolHandler(d))
 	authed.GET("/tools/:id/versions", toolVersionsHandler(d))
 	authed.GET("/tools/:id/versions/:no", toolVersionHandler(d))
 	authed.GET("/tools/:id/references", toolReferencesHandler(d))
@@ -149,6 +150,8 @@ func NewRouter(d Deps) *gin.Engine {
 	// Operators may view credential metadata but cannot manage hosts or credentials.
 	ops.GET("/credentials", listCredentialsHandler(d))
 	ops.POST("/tools", createToolHandler(d))
+	ops.POST("/tools/import/preview", previewToolImportHandler(d))
+	ops.POST("/tools/import", importToolHandler(d))
 	ops.PUT("/tools/:id", updateToolHandler(d))
 	ops.DELETE("/tools/:id", deleteToolHandler(d))
 	ops.DELETE("/tools/:id/versions/:no", deleteToolVersionHandler(d))

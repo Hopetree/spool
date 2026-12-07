@@ -23,6 +23,7 @@ type toolInput struct {
 	TimeoutSec  int            `json:"timeout_sec"`
 	Sudo        bool           `json:"sudo"`
 	ChangeNote  string         `json:"change_note"`
+	VersionNo   int            `json:"version_no"`
 }
 
 func (in toolInput) toServiceInput() tool.Input {
@@ -38,6 +39,7 @@ func (in toolInput) toServiceInput() tool.Input {
 		TimeoutSec:  in.TimeoutSec,
 		Sudo:        in.Sudo,
 		ChangeNote:  in.ChangeNote,
+		VersionNo:   in.VersionNo,
 	}
 }
 

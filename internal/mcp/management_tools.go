@@ -633,6 +633,7 @@ type toolArg struct {
 	TimeoutSec  int            `json:"timeout_sec"`
 	Sudo        bool           `json:"sudo"`
 	ChangeNote  string         `json:"change_note"`
+	VersionNo   int            `json:"version_no"`
 }
 
 func (in toolArg) toInput() tool.Input {
@@ -640,7 +641,7 @@ func (in toolArg) toInput() tool.Input {
 		Name: in.Name, Category: in.Category, Description: in.Description,
 		Type: in.Type, Interpreter: in.Interpreter, Content: in.Content,
 		Params: in.Params, HostParam: in.HostParam, TimeoutSec: in.TimeoutSec,
-		Sudo: in.Sudo, ChangeNote: in.ChangeNote,
+		Sudo: in.Sudo, ChangeNote: in.ChangeNote, VersionNo: in.VersionNo,
 	}
 }
 
@@ -658,6 +659,7 @@ func toolSchema(create bool) map[string]any {
 		return schema(props, "name", "type", "content")
 	}
 	props["id"] = strProp("工具 ID")
+	props["version_no"] = intProp("新版本号，可选；必须大于当前版本，留空自动递增")
 	return schema(props, "id", "name", "type", "content")
 }
 

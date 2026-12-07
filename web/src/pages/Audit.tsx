@@ -30,6 +30,8 @@ const actionLabels: Record<string, string> = {
   "tool.copy": "克隆工具",
   "tool.rollback": "回滚版本",
   "tool.version_delete": "删除版本",
+  "tool.export": "导出工具版本",
+  "tool.import": "导入工具版本",
   "flow.create": "新建流程",
   "flow.update": "更新流程",
   "flow.delete": "删除流程",

@@ -53,6 +53,7 @@ interface FormValues {
   timeout_sec?: number;
   sudo?: boolean;
   change_note?: string;
+  version_no?: number | null;
   host_default_ids?: string[];
   params?: ParamForm[];
 }
@@ -107,6 +108,7 @@ export default function ToolEditor() {
       timeout_sec: detail.version.timeout_sec,
       sudo: detail.version.sudo,
       change_note: "",
+      version_no: undefined,
       host_default_ids: detail.host_param?.default_host_ids ?? [],
       params: detail.version.params.map((p) => ({ ...p, optionsText: (p.options ?? []).join(", ") })),
     });
@@ -124,6 +126,7 @@ export default function ToolEditor() {
         timeout_sec: values.timeout_sec ?? 300,
         sudo: !!values.sudo,
         change_note: values.change_note ?? "",
+        version_no: values.version_no ?? undefined,
         host_param: {
           default_host_ids: values.host_default_ids ?? [],
         },
@@ -361,9 +364,33 @@ export default function ToolEditor() {
 
         {!isNew && (
           <Card title="版本说明">
-            <Form.Item name="change_note" label="本次变更说明">
-              <Input placeholder="例如：修复日志路径" maxLength={200} />
-            </Form.Item>
+            <Space wrap align="start">
+              <Form.Item name="change_note" label="本次变更说明">
+                <Input placeholder="例如：修复日志路径" maxLength={200} style={{ width: 320 }} />
+              </Form.Item>
+              <Form.Item
+                name="version_no"
+                label="新版本号（可选）"
+                extra={`留空自动递增；填写必须大于当前版本 v${detail?.version_no ?? "?"}`}
+                rules={[
+                  {
+                    validator: (_, value) => {
+                      if (value && detail && Number(value) <= detail.version_no) {
+                        return Promise.reject(new Error(`必须大于当前版本 v${detail.version_no}`));
+                      }
+                      return Promise.resolve();
+                    },
+                  },
+                ]}
+              >
+                <InputNumber
+                  min={(detail?.version_no ?? 0) + 1}
+                  precision={0}
+                  style={{ width: 160 }}
+                  placeholder="自动"
+                />
+              </Form.Item>
+            </Space>
           </Card>
         )}
       </Form>

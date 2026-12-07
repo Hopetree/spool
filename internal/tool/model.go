@@ -128,6 +128,7 @@ type Input struct {
 	TimeoutSec  int
 	Sudo        bool
 	ChangeNote  string
+	VersionNo   int // optional; 0 means automatic
 }
 
 // ListFilter narrows tool list queries.

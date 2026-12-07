@@ -79,6 +79,11 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 - `node_count` 只统计 `tool` 节点，不含 `start`/`gateway`；`total_node_count` 是全部节点数。
 - `layout:"auto"` 按 DAG 层级生成坐标；`manual` 使用传入的 `x`/`y`。`nodes`/`edges`/`mapping` 均有 JSON Schema 约束，`mapping` 用 `oneOf` 区分 literal/input/node。
 
+## 工具版本
+
+- `tools_update` 支持可选 `version_no`：必须大于当前版本，留空自动递增；用于跳号或为导入预留版本号。
+- 工具版本 tar.gz 导入导出在 Web 控制台和 HTTP API 提供，MCP 不传输二进制包；导出仅当前版本。
+
 ## 环境变量注入
 
 - 平台环境变量统一使用 `SP_` 前缀。

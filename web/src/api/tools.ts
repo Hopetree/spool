@@ -1,4 +1,4 @@
-import { request } from "./client";
+import { ApiError, parseApiError, request } from "./client";
 
 export type ParamType = "string" | "int" | "bool" | "select" | "host";
 export type ToolType = "shell" | "python";
@@ -71,6 +71,30 @@ export interface ToolInput {
   timeout_sec: number;
   sudo: boolean;
   change_note: string;
+  version_no?: number | null;
+}
+
+export interface ToolImportPreview {
+  action: "create" | "update";
+  tool_id: string;
+  name: string;
+  category: string;
+  description: string;
+  enabled: boolean;
+  type: ToolType;
+  version_no: number;
+  current_version_no?: number;
+  param_count: number;
+  conflicts: string[];
+  warnings: string[];
+}
+
+export interface ToolImportResult {
+  action: "created" | "updated";
+  tool_id: string;
+  name: string;
+  version_no: number;
+  warnings: string[];
 }
 
 export interface ToolList {
@@ -171,4 +195,61 @@ export async function listToolCategories(): Promise<ToolCategory[]> {
 
 export function getToolReferences(id: string): Promise<ToolReferences> {
   return request<ToolReferences>("GET", `/tools/${id}/references`);
+}
+
+async function uploadToolPackage<T>(path: string, file: File): Promise<T> {
+  const form = new FormData();
+  form.append("file", file);
+  let res: Response;
+  try {
+    res = await fetch(`/api/v1${path}`, { method: "POST", credentials: "same-origin", body: form });
+  } catch {
+    throw new ApiError(0, "network_error", "无法连接服务器，请检查网络后重试");
+  }
+  if (!res.ok) throw await parseApiError(res);
+  return (await res.json()) as T;
+}
+
+export function previewToolImport(file: File): Promise<ToolImportPreview> {
+  return uploadToolPackage<ToolImportPreview>("/tools/import/preview", file);
+}
+
+export function importToolPackage(file: File): Promise<ToolImportResult> {
+  return uploadToolPackage<ToolImportResult>("/tools/import", file);
+}
+
+function exportFileName(disposition: string | null, fallback: string): string {
+  if (disposition) {
+    const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+    if (encoded) {
+      try {
+        return decodeURIComponent(encoded[1]);
+      } catch {
+        // Fall through to unencoded filename.
+      }
+    }
+    const quoted = /filename="([^"]*)"/i.exec(disposition);
+    if (quoted?.[1]) return quoted[1];
+  }
+  return fallback;
+}
+
+export async function downloadToolExport(id: string): Promise<{ blob: Blob; fileName: string }> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/v1/tools/${id}/export`, { credentials: "same-origin" });
+  } catch {
+    throw new ApiError(0, "network_error", "无法连接服务器，请检查网络后重试");
+  }
+  if (!res.ok) throw await parseApiError(res);
+  let blob: Blob;
+  try {
+    blob = await res.blob();
+  } catch {
+    throw new ApiError(0, "download_failed", "下载中断，请稍后重试");
+  }
+  return {
+    blob,
+    fileName: exportFileName(res.headers.get("Content-Disposition"), `tool-${id}.tar.gz`),
+  };
 }

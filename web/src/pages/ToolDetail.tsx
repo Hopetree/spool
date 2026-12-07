@@ -12,7 +12,7 @@ import {
   Tag,
   Typography,
 } from "antd";
-import { DownOutlined } from "@ant-design/icons";
+import { DownloadOutlined, DownOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import dayjs from "dayjs";
@@ -22,6 +22,7 @@ import {
   copyTool,
   deleteTool,
   deleteToolVersion,
+  downloadToolExport,
   getTool,
   getToolReferences,
   listVersions,
@@ -101,6 +102,20 @@ export default function ToolDetail() {
       void qc.invalidateQueries({ queryKey: ["tool", id] });
     },
     onError: (err) => message.error(err instanceof ApiError ? err.message : "删除版本失败"),
+  });
+
+  const exportVersion = useMutation({
+    mutationFn: () => downloadToolExport(id!),
+    onSuccess: ({ blob, fileName }) => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+      message.success("已导出当前版本");
+    },
+    onError: (err) => message.error(err instanceof ApiError ? err.message : "导出失败"),
   });
 
   const clone = useMutation({
@@ -321,6 +336,13 @@ export default function ToolDetail() {
         crumbs={[{ title: "工具", to: "/tools" }, { title: "工具详情" }]}
         extra={
           <>
+            <Button
+              icon={<DownloadOutlined />}
+              loading={exportVersion.isPending}
+              onClick={() => exportVersion.mutate()}
+            >
+              导出
+            </Button>
             {canRun && (
               <Button type="primary" onClick={() => setExecOpen(true)}>
                 执行

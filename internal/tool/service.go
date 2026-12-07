@@ -243,10 +243,18 @@ func uniqueNameError(err error) error {
 	return nil
 }
 
-// Create inserts a tool with version 1.
+// Create inserts a tool. VersionNo may set a non-default initial version;
+// zero keeps the usual version 1.
 func (s *Service) Create(ctx context.Context, in Input, actorID string) (*Detail, error) {
 	if err := validateInput(&in); err != nil {
 		return nil, err
+	}
+	versionNo := in.VersionNo
+	if versionNo == 0 {
+		versionNo = 1
+	}
+	if versionNo < 1 {
+		return nil, invalid("版本号必须大于 0")
 	}
 	id := store.NewULID()
 	now := s.nowMs()
@@ -265,7 +273,7 @@ func (s *Service) Create(ctx context.Context, in Input, actorID string) (*Detail
 		}
 		return nil, fmt.Errorf("insert tool: %w", err)
 	}
-	versionID, err := s.insertVersion(ctx, tx, id, in, 1, actorID)
+	versionID, err := s.insertVersion(ctx, tx, id, in, versionNo, actorID)
 	if err != nil {
 		return nil, err
 	}
@@ -287,9 +295,11 @@ func (s *Service) nextVersionNo(ctx context.Context, tx *sqlx.Tx, toolID string)
 	return no, nil
 }
 
-// Update creates a new version and makes it current.
+// Update creates a new version and makes it current. VersionNo may skip ahead;
+// a manual value must be greater than the current version.
 func (s *Service) Update(ctx context.Context, id string, in Input, actorID string) (*Detail, error) {
-	if _, err := s.Get(ctx, id); err != nil {
+	existing, err := s.Get(ctx, id)
+	if err != nil {
 		return nil, err
 	}
 	if err := validateInput(&in); err != nil {
@@ -300,9 +310,16 @@ func (s *Service) Update(ctx context.Context, id string, in Input, actorID strin
 		return nil, fmt.Errorf("begin tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	no, err := s.nextVersionNo(ctx, tx, id)
-	if err != nil {
-		return nil, err
+	no := in.VersionNo
+	if no != 0 {
+		if no <= existing.VersionNo {
+			return nil, invalid(fmt.Sprintf("新版本号 v%d 必须大于当前版本 v%d", no, existing.VersionNo))
+		}
+	} else {
+		no, err = s.nextVersionNo(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
 	}
 	versionID, err := s.insertVersion(ctx, tx, id, in, no, actorID)
 	if err != nil {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AppstoreOutlined, UnorderedListOutlined } from "@ant-design/icons";
+import { AppstoreOutlined, ImportOutlined, UnorderedListOutlined } from "@ant-design/icons";
 import { App as AntApp, Button, Card, Checkbox, Col, Empty, Input, Pagination, Row, Segmented, Select, Space, Switch, Table, Tag, Tooltip } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
@@ -20,6 +20,7 @@ import ToolTypeIcon from "../components/ToolTypeIcon";
 import PageHeader from "../components/PageHeader";
 import RecentAccess from "../components/RecentAccess";
 import RowActions from "../components/RowActions";
+import ToolImportModal from "../components/ToolImportModal";
 import { loadRecentItems } from "../utils/recent";
 import { useAuthStore } from "../stores/auth";
 import { canManageAssets } from "../utils/permissions";
@@ -42,6 +43,7 @@ export default function Tools() {
     localStorage.getItem("spool.tools.view") === "card" ? "card" : "list",
   );
   const [execTool, setExecTool] = useState<ToolSummary | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [cardPage, setCardPage] = useState(1);
   const cardPageSize = 9;
 
@@ -127,9 +129,14 @@ export default function Tools() {
         subtitle={`共 ${tools.length} 个`}
         extra={
           canManage && (
-            <Button type="primary" onClick={() => navigate("/tools/new")}>
-              新建工具
-            </Button>
+            <Space>
+              <Button icon={<ImportOutlined />} onClick={() => setImportOpen(true)}>
+                导入工具
+              </Button>
+              <Button type="primary" onClick={() => navigate("/tools/new")}>
+                新建工具
+              </Button>
+            </Space>
           )
         }
       />
@@ -400,6 +407,16 @@ export default function Tools() {
         </div>
       </div>
 
+      <ToolImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={(toolID) => {
+          void qc.invalidateQueries({ queryKey: ["tools"] });
+          void qc.invalidateQueries({ queryKey: ["tool-categories"] });
+          void qc.invalidateQueries({ queryKey: ["tool", toolID] });
+          navigate(`/tools/${toolID}`);
+        }}
+      />
       <ExecuteToolModal toolID={execTool?.id ?? null} open={!!execTool} onClose={() => setExecTool(null)} />
     </div>
   );
