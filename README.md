@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="docs/screenshots/home.webp" alt="Spool 工作台" width="100%">
-</p>
-
 <h1 align="center">Spool</h1>
 
 <p align="center">
@@ -36,6 +32,9 @@
 ## 截图
 
 <table>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/home.webp" width="100%" loading="lazy" alt="工作台"><br><sub>工作台：资源统计、近 7 天执行趋势与可筛选的执行历史</sub></td>
+  </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/hosts.webp" width="100%" loading="lazy" alt="主机与凭据"><br><sub>主机分组、标签、连通性测试与指纹状态</sub></td>
     <td width="50%"><img src="docs/screenshots/tools.webp" width="100%" loading="lazy" alt="工具库"><br><sub>带版本的 Shell/Python 工具与分类</sub></td>
