@@ -204,7 +204,7 @@ export default function ExecutionTable({
             ? [
                 {
                   title: "定时任务",
-                  width: 180,
+                  width: 295,
                   ellipsis: true,
                   render: (_: unknown, r: Execution) =>
                     r.schedule_id ? (
@@ -219,7 +219,7 @@ export default function ExecutionTable({
             : []),
           {
             title: showSchedule ? "执行对象" : "执行",
-            width: showSchedule ? 170 : undefined,
+            width: showSchedule ? 215 : undefined,
             ellipsis: true,
             render: (_, r) => {
               if (showSchedule) {
@@ -250,7 +250,7 @@ export default function ExecutionTable({
                 {
                   title: "触发",
                   dataIndex: "source",
-                  width: 70,
+                  width: 56,
                   render: (v: string) => (v === "schedule" ? "定时" : "手动"),
                 },
               ]
@@ -260,7 +260,7 @@ export default function ExecutionTable({
                 {
                   title: "类型",
                   dataIndex: "kind",
-                  width: 80,
+                  width: showSchedule ? 60 : 80,
                   render: (v: string) => kindLabels[v] ?? v,
                 },
               ]
@@ -278,17 +278,17 @@ export default function ExecutionTable({
           {
             title: "状态",
             dataIndex: "status",
-            width: 90,
+            width: showSchedule ? 74 : 90,
             render: (v: string) => <ExecutionStatusTag status={v} />,
           },
           {
             title: "主机",
-            width: 70,
+            width: showSchedule ? 60 : 70,
             render: (_, r) => `${r.host_success}/${r.host_total}`,
           },
           {
             title: "操作人",
-            width: 120,
+            width: showSchedule ? 90 : 120,
             render: (_, r) => r.created_by_name || r.created_by || "—",
           },
           {
