@@ -208,7 +208,7 @@ export default function ExecutionTable({
                   ellipsis: true,
                   render: (_: unknown, r: Execution) =>
                     r.schedule_id ? (
-                      <Link to={`/schedules/${r.schedule_id}`} onClick={(e) => e.stopPropagation()}>
+                      <Link to={`/executions/${r.id}`} onClick={(e) => e.stopPropagation()}>
                         {scheduleName(r.schedule_id)}
                       </Link>
                     ) : (
@@ -221,11 +221,29 @@ export default function ExecutionTable({
             title: showSchedule ? "执行对象" : "执行",
             width: showSchedule ? 170 : undefined,
             ellipsis: true,
-            render: (_, r) => (
-              <Link to={`/executions/${r.id}`} onClick={(e) => e.stopPropagation()}>
-                {r.name || r.id}
-              </Link>
-            ),
+            render: (_, r) => {
+              if (showSchedule) {
+                const target =
+                  r.kind === "tool" && r.ref_id
+                    ? `/tools/${r.ref_id}`
+                    : r.kind === "flow" && r.ref_id
+                      ? `/flows/${r.ref_id}`
+                      : null;
+                if (target) {
+                  return (
+                    <Link to={target} onClick={(e) => e.stopPropagation()}>
+                      {r.name || r.id}
+                    </Link>
+                  );
+                }
+                return r.name || r.id;
+              }
+              return (
+                <Link to={`/executions/${r.id}`} onClick={(e) => e.stopPropagation()}>
+                  {r.name || r.id}
+                </Link>
+              );
+            },
           },
           ...(showSchedule
             ? [
