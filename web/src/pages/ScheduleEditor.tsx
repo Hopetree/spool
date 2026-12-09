@@ -18,7 +18,7 @@ import dayjs from "dayjs";
 import { ApiError } from "../api/client";
 import { getFlow, listFlows } from "../api/flows";
 import { listHosts } from "../api/hosts";
-import { listChannels } from "../api/notify";
+import { listChannels, listNotifyRecipients } from "../api/notify";
 import {
   createSchedule,
   getSchedule,
@@ -46,6 +46,7 @@ interface FormValues {
   cron_expr: string;
   concurrency_policy: ConcurrencyPolicy;
   notify_channel_ids?: string[];
+  notify_user_ids?: string[];
   notify_events: NotifyEvents;
   enabled: boolean;
 }
@@ -141,6 +142,11 @@ export default function ScheduleEditor() {
   const { data: flowPage } = useQuery({ queryKey: ["flows", "schedule-editor"], queryFn: () => listFlows() });
   const { data: hostPage } = useQuery({ queryKey: ["hosts", "schedule-editor"], queryFn: () => listHosts({ page: 1, page_size: 100 }) });
   const { data: channels = [] } = useQuery({ queryKey: ["notify-channels"], queryFn: listChannels, enabled: canManage });
+  const { data: recipients = [] } = useQuery({
+    queryKey: ["notify-recipients"],
+    queryFn: listNotifyRecipients,
+    enabled: canManage,
+  });
 
   const kind = Form.useWatch("target_kind", form);
   const targetRef = Form.useWatch("target_ref_id", form);
@@ -175,6 +181,7 @@ export default function ScheduleEditor() {
       cron_expr: detail.cron_expr,
       concurrency_policy: detail.concurrency_policy,
       notify_channel_ids: detail.notify_channel_ids,
+      notify_user_ids: detail.notify_user_ids,
       notify_events: detail.notify_events,
       enabled: detail.enabled,
     });
@@ -217,6 +224,7 @@ export default function ScheduleEditor() {
         cron_expr: values.cron_expr,
         concurrency_policy: values.concurrency_policy,
         notify_channel_ids: values.notify_channel_ids ?? [],
+        notify_user_ids: values.notify_user_ids ?? [],
         notify_events: values.notify_events,
         enabled: values.enabled,
       };
@@ -411,7 +419,38 @@ export default function ScheduleEditor() {
                 mode="multiple"
                 optionFilterProp="label"
                 placeholder="可选，多渠道"
-                options={channels.map((c) => ({ value: c.id, label: `${c.name} (${c.type})` }))}
+                options={channels.map((c) => ({ value: c.id, label: c.name }))}
+              />
+            </Form.Item>
+            <Form.Item
+              name="notify_user_ids"
+              label="通知对象"
+              style={{ minWidth: 320 }}
+              extra="邮件发送到所选用户个人信息中的邮箱"
+              dependencies={["notify_channel_ids"]}
+              rules={[
+                ({ getFieldValue }) => ({
+                  validator(_, value: string[] | undefined) {
+                    const channelIDs: string[] = getFieldValue("notify_channel_ids") ?? [];
+                    if (channelIDs.length > 0 && (value ?? []).length === 0) {
+                      return Promise.reject(new Error("配置通知渠道后请选择通知对象"));
+                    }
+                    return Promise.resolve();
+                  },
+                }),
+              ]}
+            >
+              <Select
+                mode="multiple"
+                optionFilterProp="label"
+                placeholder="选择接收通知的用户"
+                options={recipients.map((u) => ({
+                  value: u.id,
+                  label: `${u.display_name} (${u.username})${
+                    !u.enabled ? " [已停用]" : !u.has_email ? " · 未配置邮箱" : ""
+                  }`,
+                  disabled: !u.enabled || !u.has_email,
+                }))}
               />
             </Form.Item>
             <Form.Item name="notify_events" label="通知时机" style={{ width: 160 }}>

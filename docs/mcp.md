@@ -27,13 +27,13 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 
 | scope | 效果 |
 |---|---|
-| `read` | 操作员/管理员可调用 24 个常规只读工具（包含凭据元数据、通知渠道查询和环境变量查询）；只读用户可调用 23 个 |
+| `read` | 操作员/管理员可调用 25 个常规只读工具（包含凭据元数据、通知渠道与通知对象查询和环境变量查询）；只读用户可调用 24 个 |
 | `execute` | 操作员/管理员可调用 24 个执行与管理工具：工具/流程/定时任务增删改、克隆、启停、回滚、版本删除、cron 预览、发起执行、等待、取消、重跑、立即触发定时任务 |
-| `admin` | 管理员可调用全部 70 个工具，包括 12 个主机/分组/凭据管理与主机测试工具、4 个环境变量写工具、4 个通知渠道配置/测试工具、审计和用户查询 |
+| `admin` | 管理员可调用全部 71 个工具，包括 12 个主机/分组/凭据管理与主机测试工具、4 个环境变量写工具、4 个通知渠道配置/测试工具、审计和用户查询 |
 
 - 主机、分组、凭据的写操作和主机测试仅管理员可用；操作员的 `execute` Token 不能修改主机或凭据。
 - 平台环境变量查询对所有角色开放（敏感值不返回明文）；新增、编辑、删除和批量导入仅管理员，操作员的 `execute` Token 不能修改环境变量。
-- 通知渠道查询对所有角色开放（不返回地址、收件人或密钥）；新增、编辑、删除和测试发送仅管理员。
+- 通知渠道查询对所有角色开放（仅邮件，不返回 SMTP 地址或密码）；通知对象查询对所有角色开放（不返回邮箱地址）；新增、编辑、删除和测试发送仅管理员，测试必须指定接收用户。
 - 文件传输 MCP 只提供 `transfers_list` / `transfers_get` 查询；上传、下载、取消在 Web 控制台。
 - 用户和 MCP Token 的管理仍只在 Web 控制台；审计日志和用户列表在 MCP 中保持只读查询。
 - 管理员可以创建、编辑名称/权限/有效期、轮换密钥、吊销和删除 Token；明文只在创建或轮换时显示一次。
@@ -41,7 +41,7 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 
 ## 工具目录
 
-当前共 70 个工具，按平台功能分类。
+当前共 71 个工具，按平台功能分类。
 
 | 分类 | 数量 | 工具 |
 |---|---:|---|
@@ -50,7 +50,7 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 | 工具管理 | 12 | `tools_list`、`tools_get`、`tools_versions_list`、`tools_references`、`tools_run`、`tools_create`、`tools_update`、`tools_delete`、`tools_copy`、`tools_enable`、`tools_rollback`、`tools_version_delete` |
 | 流程管理 | 8 | `flows_list`、`flows_get`、`flows_run`、`flows_create`、`flows_update`、`flows_delete`、`flows_copy`、`flows_enable` |
 | 定时任务 | 9 | `schedules_list`、`schedules_get`、`schedules_next_runs`、`schedules_run`、`schedules_create`、`schedules_update`、`schedules_delete`、`schedules_enable`、`schedules_preview` |
-| 通知渠道 | 6 | `notify_channels_list`、`notify_channels_get`（只读及以上）；`notify_channels_create`、`notify_channels_update`、`notify_channels_delete`、`notify_channels_test`（admin scope + 管理员角色） |
+| 通知渠道 | 7 | `notify_channels_list`、`notify_channels_get`、`notify_recipients_list`（只读及以上）；`notify_channels_create`、`notify_channels_update`、`notify_channels_delete`、`notify_channels_test`（admin scope + 管理员角色） |
 | 执行管理 | 8 | `executions_list`、`executions_get`、`executions_events`、`executions_log`、`adhoc_run`、`executions_cancel`、`executions_rerun`、`executions_wait` |
 | 文件传输 | 2 | `transfers_list`、`transfers_get` |
 | 系统管理 | 8 | `envars_list`、`envars_get`（只读及以上）、`envars_create`、`envars_update`、`envars_delete`、`envars_import`（admin scope + 管理员角色）、`audit_list`、`users_list`（admin scope + 管理员角色） |
@@ -64,7 +64,7 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 | 定时任务 | 列表、详情、下次运行、通知渠道 | 创建、更新、删除、启停 | `schedules_preview`、`schedules_run` |
 | 临时命令 | 执行历史、详情、事件、日志 | — | `adhoc_run`，取消/重跑/等待复用 `executions_*` |
 | 平台环境变量 | 列表、详情（敏感值不返回明文） | — | —（增删改与批量导入仅管理员） |
-| 通知渠道 | 列表、详情（不返回地址/收件人/密钥） | — | —（增删改与测试发送仅管理员） |
+| 通知渠道 | 列表、详情（不返回 SMTP 地址/密码）、通知对象（不返回邮箱） | — | —（增删改与测试发送仅管理员；测试需 user_id） |
 | 文件传输 | 历史、详情 | — | — |
 | 执行记录 | 历史、详情、事件、日志 | 取消、重跑 | `executions_wait` |
 
@@ -83,6 +83,27 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 
 - `tools_update` 支持可选 `version_no`：必须大于当前版本，留空自动递增；用于跳号或为导入预留版本号。
 - 工具版本 tar.gz 导入导出在 Web 控制台和 HTTP API 提供，MCP 不传输二进制包；导出仅当前版本。
+
+## 通知
+
+- 通知渠道目前仅支持邮件，只配置 SMTP（服务器、端口、加密方式、发件人、密码），不保存收件人。
+- 定时任务通过 `notify_channel_ids` 选择发信渠道，通过 `notify_user_ids` 选择通知对象；配置渠道后必须同时提供通知对象。发送时读取各用户个人信息中的邮箱。
+- 推荐流程：`notify_channels_list` 取启用渠道 → `notify_recipients_list` 取 `has_email=true` 的用户 → 在 `schedules_create` / `schedules_update` 同时传入两组 ID。只选未配置邮箱的用户时任务可以保存，但发送阶段会跳过该用户。
+- `notify_recipients_list` 返回可选用户及 `has_email`，不返回邮箱地址；`notify_channels_test` 必须传入 `user_id`，测试邮件发送到该用户的邮箱。
+- 不再需要通知时，`schedules_update` 同时传入 `notify_channel_ids: []` 和 `notify_user_ids: []`。
+
+```json
+{
+  "name": "每日备份",
+  "target_kind": "tool",
+  "target_ref_id": "<tools_list 返回的 id>",
+  "host_ids": ["<hosts_list 返回的 id>"],
+  "cron_expr": "0 2 * * *",
+  "notify_channel_ids": ["<notify_channels_list 返回的 id>"],
+  "notify_user_ids": ["<notify_recipients_list 中 has_email=true 的用户 id>"],
+  "notify_events": "failure"
+}
+```
 
 ## 环境变量注入
 
@@ -109,7 +130,7 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 
 ## 安全边界
 
-- 凭据密码、私钥、平台敏感环境变量值、工具敏感参数值和通知渠道密钥不会通过 MCP 响应或审计摘要返回；非敏感环境变量值会在查询结果中返回，通知渠道查询只返回元数据。
+- 凭据密码、私钥、平台敏感环境变量值、工具敏感参数值、通知渠道 SMTP 密码和用户邮箱地址不会通过 MCP 响应或审计摘要返回；非敏感环境变量值会在查询结果中返回，通知渠道与通知对象查询只返回元数据。
 - 只读 Token 不能调用执行或管理工具；viewer 角色即使持有 `execute` scope 也不能执行。
 - Token 使用 SHA-256 哈希存储，可设置过期时间，可随时吊销、轮换或删除。
 - 管理员 Token 的 `admin` scope 仍受管理员角色限制，不能跨角色提权。

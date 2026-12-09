@@ -6,6 +6,7 @@ import {
   Dropdown,
   Space,
   Tag,
+  Typography,
 } from "antd";
 import { DownOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,7 +14,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import dayjs from "dayjs";
 import { ApiError } from "../api/client";
 import { listHosts } from "../api/hosts";
-import { listChannels } from "../api/notify";
+import { listChannels, listNotifyRecipients } from "../api/notify";
 import {
   deleteSchedule,
   getSchedule,
@@ -52,11 +53,19 @@ export default function ScheduleDetail() {
     queryFn: listChannels,
     enabled: canManage,
   });
+  const { data: recipients = [] } = useQuery({
+    queryKey: ["notify-recipients"],
+    queryFn: listNotifyRecipients,
+  });
 
   const hostName = (hostID: string) =>
     hostPage?.items.find((h) => h.id === hostID)?.name ?? hostID;
   const channelName = (channelID: string) =>
     channels.find((c) => c.id === channelID)?.name ?? channelID;
+  const recipientName = (userID: string) => {
+    const found = recipients.find((u) => u.id === userID);
+    return found ? found.display_name || found.username : userID;
+  };
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ["schedules"] });
@@ -219,14 +228,26 @@ export default function ScheduleDetail() {
                 key: "notify",
                 label: "通知",
                 children:
-                  detail.notify_channel_ids.length > 0 ? (
-                    <Space wrap>
-                      <Tag>{eventLabel[detail.notify_events] ?? detail.notify_events}</Tag>
-                      {detail.notify_channel_ids.map((c) => (
-                        <Tag key={c} color="blue">
-                          {channelName(c)}
-                        </Tag>
-                      ))}
+                  detail.notify_channel_ids.length > 0 || detail.notify_user_ids.length > 0 ? (
+                    <Space direction="vertical" size={4}>
+                      <Space wrap>
+                        <Tag>{eventLabel[detail.notify_events] ?? detail.notify_events}</Tag>
+                        {detail.notify_channel_ids.map((c) => (
+                          <Tag key={c} color="blue">
+                            {channelName(c)}
+                          </Tag>
+                        ))}
+                      </Space>
+                      <Space wrap>
+                        <Typography.Text type="secondary">通知对象：</Typography.Text>
+                        {detail.notify_user_ids.length > 0
+                          ? detail.notify_user_ids.map((u) => (
+                              <Tag key={u} color="green">
+                                {recipientName(u)}
+                              </Tag>
+                            ))
+                          : "—"}
+                      </Space>
                     </Space>
                   ) : (
                     "—"

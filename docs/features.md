@@ -64,11 +64,16 @@
 
 ## 通知、文件与系统管理
 
-- 通知：Webhook / 飞书 / 钉钉 / 企业微信机器人 / 邮件（SMTP，SSL/STARTTLS），失败或每次都通知，加签密钥与邮箱密码加密，投递重试与投递记录
+- 通知：邮件（SMTP，SSL/STARTTLS/不加密）；渠道只维护发信配置，定时任务选择用户作为通知对象，发送时读取用户个人信息中的邮箱；失败或每次都通知，SMTP 密码加密，投递重试与投递记录；渠道测试必须选择接收用户
+  - 渠道接口：`GET /notify-channels`、`POST /notify-channels`、`PUT/DELETE /notify-channels/:id`；字段为 `name`、`type=email`、`email{host,port,username,from,from_name,tls}`、`secret`、`enabled`，不含收件人
+  - 测试接口：`POST /notify-channels/:id/test`，请求体 `{"user_id":"..."}`，必填
+  - 通知对象：`GET /notify-recipients` 返回 `id/username/display_name/enabled/has_email`，不返回邮箱地址
+  - 个人信息：`PUT /auth/profile` 请求体 `{"email":"..."}`；`GET /auth/me` 返回当前用户 `email`
+  - 定时任务字段：`notify_channel_ids[]`、`notify_user_ids[]`、`notify_events`；渠道非空时用户必填，发送时读取所选用户个人邮箱，未配置邮箱的用户会被跳过
 - 文件分发：上传文件并并发 SFTP 分发到多台主机（目录/文件名/权限/覆盖策略/进度/取消），左侧配置、右侧传输详情与最近分发
 - 文件下载：从主机流式下载，左侧配置、右侧传输详情与最近下载
 - 传输历史：支持按文件/路径/主机/操作人搜索，按方向、状态、时间范围过滤和服务端分页
-- 用户：管理员/操作员/只读三级角色；管理员管理全部与系统配置，操作员管理工具/流程/定时任务并执行，主机与凭据只读，只读角色仅查看；支持创建/编辑/停用、重置密码（强制改密）、强制下线、删除，保护最后一个管理员；权限矩阵见 [角色与权限](roles-and-permissions.md)
+- 用户：管理员/操作员/只读三级角色；管理员管理全部与系统配置，操作员管理工具/流程/定时任务并执行，主机与凭据只读，只读角色仅查看；用户可在个人信息中维护通知邮箱；支持创建/编辑/停用、重置密码（强制改密）、强制下线、删除，保护最后一个管理员；权限矩阵见 [角色与权限](roles-and-permissions.md)
 - 环境变量：系统管理下集中维护，统一 `SP_` 前缀；值可见，敏感值默认掩码并可点击查看；支持 CSV 批量导入（模板/预览/逐行校验）；查看与变更写审计
 - 审计日志：筛选查询人为操作（登录、主机、凭据、工具、流程、执行、定时任务管理/手动触发、通知、用户、传输等）；自动调度执行不写入审计
 
@@ -84,4 +89,4 @@
 
 ## MCP 接入
 
-内置 MCP Streamable HTTP 服务，按平台功能提供 70 个工具，Token 权限 = 用户角色 ∩ scope。端点、工具目录、Agent 工作流与安全边界见 [MCP 接入](mcp.md)。
+内置 MCP Streamable HTTP 服务，按平台功能提供 71 个工具，Token 权限 = 用户角色 ∩ scope。端点、工具目录、Agent 工作流与安全边界见 [MCP 接入](mcp.md)。

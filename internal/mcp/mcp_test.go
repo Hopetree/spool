@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Hopetree/spool/internal/auth"
+	"github.com/Hopetree/spool/internal/schedule"
 	"github.com/Hopetree/spool/internal/store"
 )
 
@@ -155,7 +156,8 @@ func TestProtocolInitializeAndToolsList(t *testing.T) {
 	body, _ := json.Marshal(resp.Result)
 	viewerBody := string(body)
 	if !strings.Contains(viewerBody, "hosts_list") || !strings.Contains(viewerBody, "envars_list") ||
-		!strings.Contains(viewerBody, "notify_channels_list") || !strings.Contains(viewerBody, "notify_channels_get") {
+		!strings.Contains(viewerBody, "notify_channels_list") || !strings.Contains(viewerBody, "notify_channels_get") ||
+		!strings.Contains(viewerBody, "notify_recipients_list") {
 		t.Fatalf("tools = %s", viewerBody)
 	}
 	for _, name := range []string{"audit_list", "credentials_list", "notify_channels_create", "notify_channels_test", "envars_create", "envars_import"} {
@@ -166,7 +168,8 @@ func TestProtocolInitializeAndToolsList(t *testing.T) {
 
 	resp, has = svc.HandleRPC(ctx, operator, []byte(`{"jsonrpc":"2.0","id":3,"method":"tools/list"}`), CallMeta{})
 	operatorBody := mustJSON(t, resp.Result)
-	if !has || !strings.Contains(operatorBody, "credentials_list") || !strings.Contains(operatorBody, "notify_channels_list") || strings.Contains(operatorBody, "audit_list") {
+	if !has || !strings.Contains(operatorBody, "credentials_list") || !strings.Contains(operatorBody, "notify_channels_list") ||
+		!strings.Contains(operatorBody, "notify_recipients_list") || strings.Contains(operatorBody, "audit_list") {
 		t.Fatalf("operator tools = %+v", resp)
 	}
 
@@ -174,7 +177,7 @@ func TestProtocolInitializeAndToolsList(t *testing.T) {
 		Scopes: map[string]bool{"read": true, "execute": true}}
 	resp, has = svc.HandleRPC(ctx, operatorExec, []byte(`{"jsonrpc":"2.0","id":6,"method":"tools/list"}`), CallMeta{})
 	execBody := mustJSON(t, resp.Result)
-	for _, name := range []string{"tools_create", "flows_create", "schedules_create", "tools_run", "credentials_list", "envars_list"} {
+	for _, name := range []string{"tools_create", "flows_create", "schedules_create", "tools_run", "credentials_list", "envars_list", "notify_recipients_list"} {
 		if !strings.Contains(execBody, `"name":"`+name+`"`) {
 			t.Fatalf("operator execute token missing %s", name)
 		}
@@ -232,7 +235,7 @@ func TestCatalogUsesFunctionalCategories(t *testing.T) {
 		"工具管理":  12,
 		"流程管理":  8,
 		"定时任务":  9,
-		"通知渠道":  6,
+		"通知渠道":  7,
 		"执行管理":  8,
 		"文件传输":  2,
 		"系统管理":  8,
@@ -245,8 +248,24 @@ func TestCatalogUsesFunctionalCategories(t *testing.T) {
 	if _, ok := counts["执行操作"]; ok {
 		t.Fatalf("execution tools must use functional categories, got %v", counts)
 	}
-	if total := len(svc.Catalog()); total != 70 {
-		t.Fatalf("catalog total = %d, want 70", total)
+	if total := len(svc.Catalog()); total != 71 {
+		t.Fatalf("catalog total = %d, want 71", total)
+	}
+}
+
+func TestScheduleNotificationErrorsIncludeHint(t *testing.T) {
+	info := classifyToolError(&schedule.ValidationError{Message: "配置通知渠道后请选择通知对象"})
+	if info.Code != "validation_error" {
+		t.Fatalf("code = %q", info.Code)
+	}
+	for _, want := range []string{"notify_channel_ids", "notify_user_ids", "notify_recipients_list"} {
+		if !strings.Contains(info.Hint, want) {
+			t.Fatalf("hint missing %q: %s", want, info.Hint)
+		}
+	}
+	info = classifyToolError(&schedule.ValidationError{Message: "包含不存在的通知渠道"})
+	if !strings.Contains(info.Hint, "notify_channels_list") {
+		t.Fatalf("channel hint = %s", info.Hint)
 	}
 }
 
@@ -256,7 +275,7 @@ func TestToolAnnotationsReflectWriteTools(t *testing.T) {
 	for _, def := range svc.toolDefs() {
 		found[def.Name] = def.public()
 	}
-	for _, name := range []string{"hosts_list", "tools_get", "audit_list", "notify_channels_list", "notify_channels_get"} {
+	for _, name := range []string{"hosts_list", "tools_get", "audit_list", "notify_channels_list", "notify_recipients_list", "notify_channels_get"} {
 		if found[name].Annotations["readOnlyHint"] != true {
 			t.Fatalf("%s should be read-only: %v", name, found[name].Annotations)
 		}

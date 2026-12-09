@@ -28,6 +28,7 @@ type userDTO struct {
 	ID                 string `json:"id"`
 	Username           string `json:"username"`
 	DisplayName        string `json:"display_name"`
+	Email              string `json:"email"`
 	Role               string `json:"role"`
 	MustChangePassword bool   `json:"must_change_password"`
 }
@@ -37,6 +38,7 @@ func toUserDTO(u *auth.User) userDTO {
 		ID:                 u.ID,
 		Username:           u.Username,
 		DisplayName:        u.DisplayName,
+		Email:              u.Email,
 		Role:               u.Role,
 		MustChangePassword: u.MustChangePassword,
 	}

@@ -1,23 +1,18 @@
 package notify
 
 import (
-	"bytes"
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
 	"crypto/tls"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
+	"log/slog"
 	"mime"
 	"net"
-	"net/http"
 	"net/mail"
 	"net/smtp"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -38,16 +33,16 @@ func (e *ValidationError) Error() string { return e.Message }
 
 func invalid(msg string) error { return &ValidationError{Message: msg} }
 
-// EmailConfig describes an SMTP email channel. The password is stored
-// separately, encrypted, and is never part of this public config.
+// EmailConfig describes an SMTP email channel. Recipients are not part of the
+// channel: they come from the users selected by each schedule. The password is
+// stored separately, encrypted, and is never part of this public config.
 type EmailConfig struct {
-	Host     string   `json:"host"`
-	Port     int      `json:"port"`
-	Username string   `json:"username"`
-	From     string   `json:"from"`
-	FromName string   `json:"from_name"`
-	To       []string `json:"to"`
-	TLS      string   `json:"tls"` // ssl | starttls | none
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	Username string `json:"username"`
+	From     string `json:"from"`
+	FromName string `json:"from_name"`
+	TLS      string `json:"tls"` // ssl | starttls | none
 }
 
 // Channel is the public view of a notification channel.
@@ -55,7 +50,6 @@ type Channel struct {
 	ID        string       `json:"id"`
 	Name      string       `json:"name"`
 	Type      string       `json:"type"`
-	URL       string       `json:"url"`
 	Email     *EmailConfig `json:"email,omitempty"`
 	HasSecret bool         `json:"has_secret"`
 	Enabled   bool         `json:"enabled"`
@@ -67,7 +61,6 @@ type Channel struct {
 type Input struct {
 	Name    string
 	Type    string
-	URL     string
 	Secret  string
 	Email   EmailConfig
 	Enabled bool
@@ -85,7 +78,6 @@ type row struct {
 }
 
 type channelConfig struct {
-	URL   string       `json:"url,omitempty"`
 	Email *EmailConfig `json:"email,omitempty"`
 }
 
@@ -93,7 +85,7 @@ func (r row) toChannel() Channel {
 	cfg := channelConfig{}
 	_ = json.Unmarshal([]byte(r.ConfigJSON), &cfg)
 	ch := Channel{
-		ID: r.ID, Name: r.Name, Type: r.Type, URL: cfg.URL,
+		ID: r.ID, Name: r.Name, Type: r.Type,
 		HasSecret: len(r.SecretEnc) > 0, Enabled: r.Enabled,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
@@ -125,7 +117,6 @@ type Service struct {
 	db      *sqlx.DB
 	creds   *credential.Service
 	baseURL string
-	client  *http.Client
 	now     func() time.Time
 }
 
@@ -133,7 +124,7 @@ type Service struct {
 func NewService(db *sqlx.DB, creds *credential.Service, baseURL string) *Service {
 	return &Service{
 		db: db, creds: creds, baseURL: strings.TrimRight(baseURL, "/"),
-		client: &http.Client{Timeout: 10 * time.Second}, now: time.Now,
+		now: time.Now,
 	}
 }
 
@@ -144,19 +135,13 @@ func validateInput(in *Input) error {
 	if in.Name == "" || len(in.Name) > 64 {
 		return invalid("渠道名称不能为空且不能超过 64 个字符")
 	}
-	switch in.Type {
-	case "webhook", "feishu", "dingtalk", "wecom":
-		u, err := url.Parse(strings.TrimSpace(in.URL))
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return invalid("请填写有效的 http(s) Webhook 地址")
-		}
-		in.URL = strings.TrimSpace(in.URL)
-	case "email":
-		return validateEmail(&in.Email)
-	default:
-		return invalid("渠道类型必须是 webhook/feishu/dingtalk/wecom/email")
+	if in.Type == "" {
+		in.Type = "email"
 	}
-	return nil
+	if in.Type != "email" {
+		return invalid("目前仅支持邮件通知渠道")
+	}
+	return validateEmail(&in.Email)
 }
 
 func validateEmail(cfg *EmailConfig) error {
@@ -199,32 +184,6 @@ func validateEmail(cfg *EmailConfig) error {
 		return invalid("发件人邮箱格式不正确")
 	}
 	cfg.From = from.Address
-
-	seen := map[string]bool{}
-	to := make([]string, 0, len(cfg.To))
-	for _, raw := range cfg.To {
-		raw = strings.TrimSpace(raw)
-		if raw == "" {
-			continue
-		}
-		addr, err := mail.ParseAddress(raw)
-		if err != nil {
-			return invalid(fmt.Sprintf("收件人邮箱格式不正确：%s", raw))
-		}
-		key := strings.ToLower(addr.Address)
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		to = append(to, addr.Address)
-	}
-	if len(to) == 0 {
-		return invalid("至少填写一个收件人")
-	}
-	if len(to) > 20 {
-		return invalid("收件人不能超过 20 个")
-	}
-	cfg.To = to
 	return nil
 }
 
@@ -280,13 +239,7 @@ func (s *Service) Create(ctx context.Context, in Input) (*Channel, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg := channelConfig{}
-	if in.Type == "email" {
-		cfg.Email = &in.Email
-	} else {
-		cfg.URL = strings.TrimSpace(in.URL)
-	}
-	cfgJSON, _ := json.Marshal(cfg)
+	cfgJSON, _ := json.Marshal(channelConfig{Email: &in.Email})
 	now := s.nowMs()
 	_, err = s.db.ExecContext(ctx, `INSERT INTO notify_channels (id, name, type, config_json, secret_enc, enabled, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, in.Name, in.Type, string(cfgJSON), secretEnc, in.Enabled, now, now)
@@ -309,23 +262,13 @@ func (s *Service) Update(ctx context.Context, id string, in Input) (*Channel, er
 		return nil, err
 	}
 	secretEnc := existing.SecretEnc
-	if existing.Type != in.Type && in.Secret == "" {
-		// A webhook signing secret and an SMTP password are not interchangeable.
-		secretEnc = nil
-	}
 	if in.Secret != "" {
 		secretEnc, err = s.saveSecret(id, in.Secret)
 		if err != nil {
 			return nil, err
 		}
 	}
-	cfg := channelConfig{}
-	if in.Type == "email" {
-		cfg.Email = &in.Email
-	} else {
-		cfg.URL = strings.TrimSpace(in.URL)
-	}
-	cfgJSON, _ := json.Marshal(cfg)
+	cfgJSON, _ := json.Marshal(channelConfig{Email: &in.Email})
 	_, err = s.db.ExecContext(ctx, `UPDATE notify_channels SET name = ?, type = ?, config_json = ?, secret_enc = ?, enabled = ?, updated_at = ?
 		WHERE id = ?`, in.Name, in.Type, string(cfgJSON), secretEnc, in.Enabled, s.nowMs(), id)
 	if err != nil {
@@ -360,87 +303,6 @@ func (s *Service) secret(ctx context.Context, r row) (string, error) {
 	return string(b), nil
 }
 
-func hmacBase64(key, msg string) string {
-	mac := hmac.New(sha256.New, []byte(key))
-	mac.Write([]byte(msg))
-	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
-}
-
-func (s *Service) buildRequest(ch Channel, secret, text string) (*http.Request, error) {
-	var body []byte
-	var err error
-	target := ch.URL
-	switch ch.Type {
-	case "webhook":
-		body, err = json.Marshal(map[string]any{"text": text})
-	case "wecom":
-		body, err = json.Marshal(map[string]any{"msgtype": "text", "text": map[string]string{"content": text}})
-	case "dingtalk":
-		payload := map[string]any{"msgtype": "text", "text": map[string]string{"content": text}}
-		if secret != "" {
-			ts := strconv.FormatInt(s.now().UnixMilli(), 10)
-			sign := hmacBase64(secret, ts+"\n"+secret)
-			sep := "?"
-			if strings.Contains(target, "?") {
-				sep = "&"
-			}
-			target += sep + "timestamp=" + ts + "&sign=" + url.QueryEscape(sign)
-		}
-		body, err = json.Marshal(payload)
-	case "feishu":
-		payload := map[string]any{"msg_type": "text", "content": map[string]string{"text": text}}
-		if secret != "" {
-			ts := strconv.FormatInt(s.now().Unix(), 10)
-			sign := hmacBase64(ts+"\n"+secret, "")
-			payload["timestamp"] = ts
-			payload["sign"] = sign
-		}
-		body, err = json.Marshal(payload)
-	default:
-		return nil, fmt.Errorf("unsupported channel type %q", ch.Type)
-	}
-	if err != nil {
-		return nil, err
-	}
-	req, err := http.NewRequest(http.MethodPost, target, bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json; charset=utf-8")
-	return req, nil
-}
-
-// Send posts one message and returns request/response snippets.
-func (s *Service) Send(ctx context.Context, ch Channel, text string) (string, string, error) {
-	r, err := s.load(ctx, ch.ID)
-	if err != nil {
-		return "", "", err
-	}
-	secret, err := s.secret(ctx, r)
-	if err != nil {
-		return "", "", fmt.Errorf("decrypt channel secret: %w", err)
-	}
-	if ch.Type == "email" {
-		return s.sendEmail(ctx, r, secret, text)
-	}
-	req, err := s.buildRequest(ch, secret, text)
-	if err != nil {
-		return "", "", err
-	}
-	reqSnippet := req.Method + " " + req.URL.Redacted()
-	resp, err := s.client.Do(req.WithContext(ctx))
-	if err != nil {
-		return reqSnippet, "", err
-	}
-	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-	respSnippet := string(respBody)
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return reqSnippet, respSnippet, fmt.Errorf("通知返回 HTTP %d", resp.StatusCode)
-	}
-	return reqSnippet, respSnippet, nil
-}
-
 func firstLine(text string) string {
 	if i := strings.IndexByte(text, '\n'); i >= 0 {
 		text = text[:i]
@@ -448,11 +310,11 @@ func firstLine(text string) string {
 	return strings.TrimSpace(text)
 }
 
-func buildEmailMessage(cfg EmailConfig, subject, text string) string {
+func buildEmailMessage(cfg EmailConfig, recipients []string, subject, text string) string {
 	from := mail.Address{Name: cfg.FromName, Address: cfg.From}
 	var b strings.Builder
 	b.WriteString("From: " + from.String() + "\r\n")
-	b.WriteString("To: " + strings.Join(cfg.To, ", ") + "\r\n")
+	b.WriteString("To: " + strings.Join(recipients, ", ") + "\r\n")
 	b.WriteString("Subject: " + mime.QEncoding.Encode("UTF-8", subject) + "\r\n")
 	b.WriteString("Date: " + time.Now().Format(time.RFC1123Z) + "\r\n")
 	b.WriteString("MIME-Version: 1.0\r\n")
@@ -467,14 +329,14 @@ func buildEmailMessage(cfg EmailConfig, subject, text string) string {
 	return b.String()
 }
 
-func (s *Service) sendEmail(ctx context.Context, r row, secret, text string) (string, string, error) {
+func (s *Service) sendEmail(ctx context.Context, r row, secret, text string, recipients []string) (string, string, error) {
 	cfg := channelConfig{}
 	if err := json.Unmarshal([]byte(r.ConfigJSON), &cfg); err != nil || cfg.Email == nil {
 		return "", "", errors.New("邮件渠道配置不完整")
 	}
 	emailCfg := *cfg.Email
 	addr := net.JoinHostPort(emailCfg.Host, strconv.Itoa(emailCfg.Port))
-	reqSnip := "SMTP " + addr + " -> " + strings.Join(emailCfg.To, ", ")
+	reqSnip := "SMTP " + addr + " -> " + strings.Join(recipients, ", ")
 
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	conn, err := dialer.DialContext(ctx, "tcp", addr)
@@ -517,7 +379,7 @@ func (s *Service) sendEmail(ctx context.Context, r row, secret, text string) (st
 	if err := client.Mail(from.Address); err != nil {
 		return reqSnip, "", fmt.Errorf("SMTP MAIL FROM 失败: %w", err)
 	}
-	for _, to := range emailCfg.To {
+	for _, to := range recipients {
 		if err := client.Rcpt(to); err != nil {
 			return reqSnip, "", fmt.Errorf("SMTP RCPT TO %s 失败: %w", to, err)
 		}
@@ -526,19 +388,34 @@ func (s *Service) sendEmail(ctx context.Context, r row, secret, text string) (st
 	if err != nil {
 		return reqSnip, "", fmt.Errorf("SMTP DATA 失败: %w", err)
 	}
-	if _, err := writer.Write([]byte(buildEmailMessage(emailCfg, firstLine(text), text))); err != nil {
+	if _, err := writer.Write([]byte(buildEmailMessage(emailCfg, recipients, firstLine(text), text))); err != nil {
 		return reqSnip, "", fmt.Errorf("SMTP 写入邮件失败: %w", err)
 	}
 	if err := writer.Close(); err != nil {
 		return reqSnip, "", fmt.Errorf("SMTP 发送邮件失败: %w", err)
 	}
 	_ = client.Quit()
-	return reqSnip, "邮件已发送至 " + strings.Join(emailCfg.To, ", "), nil
+	return reqSnip, "邮件已发送至 " + strings.Join(recipients, ", "), nil
 }
 
-type scheduleNotifyConfig struct {
-	ChannelIDs []string `json:"channel_ids"`
-	Events     string   `json:"events"`
+// Send delivers one message to the given recipients through the channel.
+func (s *Service) Send(ctx context.Context, ch Channel, text string, recipients []string) (string, string, error) {
+	if ch.Type != "email" {
+		return "", "", fmt.Errorf("unsupported channel type %q", ch.Type)
+	}
+	recipients = dedupeEmails(recipients)
+	if len(recipients) == 0 {
+		return "", "", invalid("缺少通知对象")
+	}
+	r, err := s.load(ctx, ch.ID)
+	if err != nil {
+		return "", "", err
+	}
+	secret, err := s.secret(ctx, r)
+	if err != nil {
+		return "", "", fmt.Errorf("decrypt channel secret: %w", err)
+	}
+	return s.sendEmail(ctx, r, secret, text, recipients)
 }
 
 func (s *Service) format(ex ExecutionNotice) string {
@@ -565,14 +442,17 @@ func (s *Service) NotifyExecution(ctx context.Context, ex ExecutionNotice) {
 	}
 	var raw struct {
 		ChannelIDsJSON string `db:"notify_channel_ids_json"`
+		UserIDsJSON    string `db:"notify_user_ids_json"`
 		Events         string `db:"notify_events"`
 	}
-	if err := s.db.GetContext(ctx, &raw, `SELECT notify_channel_ids_json, notify_events FROM schedules WHERE id = ?`, ex.ScheduleID); err != nil {
+	if err := s.db.GetContext(ctx, &raw, `SELECT notify_channel_ids_json, notify_user_ids_json, notify_events FROM schedules WHERE id = ?`, ex.ScheduleID); err != nil {
 		return
 	}
-	ids := []string{}
-	_ = json.Unmarshal([]byte(raw.ChannelIDsJSON), &ids)
-	if len(ids) == 0 {
+	channelIDs := []string{}
+	_ = json.Unmarshal([]byte(raw.ChannelIDsJSON), &channelIDs)
+	userIDs := []string{}
+	_ = json.Unmarshal([]byte(raw.UserIDsJSON), &userIDs)
+	if len(channelIDs) == 0 || len(userIDs) == 0 {
 		return
 	}
 	if raw.Events != "always" {
@@ -580,17 +460,22 @@ func (s *Service) NotifyExecution(ctx context.Context, ex ExecutionNotice) {
 			return
 		}
 	}
+	recipients := s.recipientEmails(ctx, userIDs)
+	if len(recipients) == 0 {
+		slog.Warn("notify: no reachable recipients", "schedule", ex.ScheduleID, "users", len(userIDs))
+		return
+	}
 	text := s.format(ex)
-	for _, id := range ids {
+	for _, id := range channelIDs {
 		ch, err := s.Get(ctx, id)
 		if err != nil || !ch.Enabled {
 			continue
 		}
-		go s.deliver(*ch, text, ex.ID)
+		go s.deliver(*ch, text, recipients, ex.ID)
 	}
 }
 
-func (s *Service) deliver(ch Channel, text, execID string) {
+func (s *Service) deliver(ch Channel, text string, recipients []string, execID string) {
 	backoff := []time.Duration{time.Second, 5 * time.Second, 25 * time.Second}
 	var (
 		lastErr  error
@@ -600,7 +485,7 @@ func (s *Service) deliver(ch Channel, text, execID string) {
 	)
 	for attempts = 1; attempts <= 3; attempts++ {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		reqSnip, respSnip, lastErr = s.Send(ctx, ch, text)
+		reqSnip, respSnip, lastErr = s.Send(ctx, ch, text, recipients)
 		cancel()
 		if lastErr == nil {
 			break
@@ -627,14 +512,77 @@ func truncate(s string, n int) string {
 	return s[:n]
 }
 
-// Test sends a sample message and returns the response snippet.
-func (s *Service) Test(ctx context.Context, id string) (string, error) {
+func dedupeEmails(emails []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(emails))
+	for _, raw := range emails {
+		email := strings.TrimSpace(raw)
+		if email == "" {
+			continue
+		}
+		key := strings.ToLower(email)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, email)
+	}
+	return out
+}
+
+func (s *Service) recipientEmails(ctx context.Context, userIDs []string) []string {
+	if len(userIDs) == 0 {
+		return nil
+	}
+	q, args, err := sqlx.In(`SELECT email FROM users WHERE id IN (?) AND enabled = 1 AND email <> ''`, userIDs)
+	if err != nil {
+		return nil
+	}
+	emails := []string{}
+	if err := s.db.SelectContext(ctx, &emails, s.db.Rebind(q), args...); err != nil {
+		slog.Error("notify: load recipients", "err", err)
+		return nil
+	}
+	return dedupeEmails(emails)
+}
+
+func (s *Service) recipientEmail(ctx context.Context, userID string) (string, error) {
+	var u struct {
+		Email   string `db:"email"`
+		Enabled bool   `db:"enabled"`
+	}
+	err := s.db.GetContext(ctx, &u, `SELECT email, enabled FROM users WHERE id = ?`, userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", invalid("通知对象不存在")
+	}
+	if err != nil {
+		return "", fmt.Errorf("get recipient: %w", err)
+	}
+	if !u.Enabled {
+		return "", invalid("通知对象已停用")
+	}
+	email := strings.TrimSpace(u.Email)
+	if email == "" {
+		return "", invalid("该用户未配置接收邮箱")
+	}
+	return email, nil
+}
+
+// Test sends a sample message to the selected user's email address.
+func (s *Service) Test(ctx context.Context, id, userID string) (string, error) {
+	if strings.TrimSpace(userID) == "" {
+		return "", invalid("请选择测试接收用户")
+	}
 	ch, err := s.Get(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	email, err := s.recipientEmail(ctx, userID)
 	if err != nil {
 		return "", err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	_, resp, err := s.Send(ctx, *ch, "[Spool] 这是一条测试通知")
+	_, resp, err := s.Send(ctx, *ch, "[Spool] 这是一条测试通知", []string{email})
 	return resp, err
 }

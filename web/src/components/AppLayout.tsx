@@ -11,6 +11,7 @@ import {
   FolderOpenOutlined,
   HistoryOutlined,
   HomeOutlined,
+  IdcardOutlined,
   KeyOutlined,
   LockOutlined,
   LogoutOutlined,
@@ -348,6 +349,12 @@ export default function AppLayout() {
                     disabled: true,
                   },
                   { type: "divider" },
+                  {
+                    key: "profile",
+                    icon: <IdcardOutlined />,
+                    label: "个人信息",
+                    onClick: () => navigate("/profile"),
+                  },
                   {
                     key: "password",
                     icon: <LockOutlined />,

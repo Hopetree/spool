@@ -23,6 +23,7 @@ type scheduleInput struct {
 	CronExpr          string            `json:"cron_expr"`
 	ConcurrencyPolicy string            `json:"concurrency_policy"`
 	NotifyChannelIDs  []string          `json:"notify_channel_ids"`
+	NotifyUserIDs     []string          `json:"notify_user_ids"`
 	NotifyEvents      string            `json:"notify_events"`
 	Enabled           *bool             `json:"enabled"`
 }
@@ -36,7 +37,7 @@ func (in scheduleInput) toServiceInput() schedule.Input {
 		Name: in.Name, Category: in.Category, TargetKind: in.TargetKind, TargetRefID: in.TargetRefID,
 		Params: in.Params, HostIDs: in.HostIDs, CronExpr: in.CronExpr,
 		ConcurrencyPolicy: in.ConcurrencyPolicy, NotifyChannelIDs: in.NotifyChannelIDs,
-		NotifyEvents: in.NotifyEvents, Enabled: enabled,
+		NotifyUserIDs: in.NotifyUserIDs, NotifyEvents: in.NotifyEvents, Enabled: enabled,
 	}
 }
 

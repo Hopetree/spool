@@ -14,6 +14,7 @@ import (
 type userInput struct {
 	Username    string `json:"username"`
 	DisplayName string `json:"display_name"`
+	Email       string `json:"email"`
 	Role        string `json:"role"`
 	Password    string `json:"password"`
 	Enabled     *bool  `json:"enabled"`
@@ -50,6 +51,42 @@ func listUsersHandler(d Deps) gin.HandlerFunc {
 	}
 }
 
+func listNotifyRecipientsHandler(d Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		users, err := d.Auth.ListNotifyRecipients(c.Request.Context())
+		if err != nil {
+			writeUserError(c, err)
+			return
+		}
+		ok(c, gin.H{"items": users})
+	}
+}
+
+type updateProfileInput struct {
+	Email string `json:"email"`
+}
+
+func updateProfileHandler(d Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		u := currentUser(c)
+		var in updateProfileInput
+		if err := c.ShouldBindJSON(&in); err != nil {
+			fail(c, http.StatusBadRequest, "validation_failed", "请求格式不正确", nil)
+			return
+		}
+		updated, err := d.Auth.UpdateProfile(c.Request.Context(), u.ID, in.Email)
+		if err != nil {
+			writeUserError(c, err)
+			return
+		}
+		writeAudit(c, d, audit.Entry{
+			ActorID: u.ID, ActorName: u.Username, Action: "profile.update",
+			ResourceType: "user", ResourceID: u.ID, ResourceName: u.Username,
+		})
+		ok(c, updated)
+	}
+}
+
 func createUserHandler(d Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var in userInput
@@ -58,7 +95,7 @@ func createUserHandler(d Deps) gin.HandlerFunc {
 			return
 		}
 		u := currentUser(c)
-		created, err := d.Auth.CreateUser(c.Request.Context(), in.Username, in.DisplayName, in.Role, in.Password)
+		created, err := d.Auth.CreateUser(c.Request.Context(), in.Username, in.DisplayName, in.Role, in.Email, in.Password)
 		if err != nil {
 			writeUserError(c, err)
 			return
@@ -84,7 +121,7 @@ func updateUserHandler(d Deps) gin.HandlerFunc {
 			enabled = *in.Enabled
 		}
 		u := currentUser(c)
-		updated, err := d.Auth.UpdateUser(c.Request.Context(), c.Param("id"), in.DisplayName, in.Role, enabled)
+		updated, err := d.Auth.UpdateUser(c.Request.Context(), c.Param("id"), in.DisplayName, in.Role, in.Email, enabled)
 		if err != nil {
 			writeUserError(c, err)
 			return

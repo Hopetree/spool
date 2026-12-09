@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net/mail"
 	"regexp"
 	"strings"
 	"time"
@@ -33,6 +34,7 @@ type User struct {
 	ID                 string `db:"id"`
 	Username           string `db:"username"`
 	DisplayName        string `db:"display_name"`
+	Email              string `db:"email"`
 	PasswordHash       string `db:"password_hash"`
 	Role               string `db:"role"`
 	Enabled            bool   `db:"enabled"`
@@ -90,7 +92,7 @@ func ValidatePassword(password string) error {
 // Authenticate verifies credentials and updates last_login_at.
 func (s *Service) Authenticate(ctx context.Context, username, password string) (*User, error) {
 	var u User
-	err := s.db.GetContext(ctx, &u, `SELECT id, username, display_name, password_hash, role, enabled,
+	err := s.db.GetContext(ctx, &u, `SELECT id, username, display_name, email, password_hash, role, enabled,
 		must_change_password, last_login_at, created_at, updated_at
 		FROM users WHERE username = ?`, username)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -138,7 +140,7 @@ func (s *Service) CreateSession(ctx context.Context, userID, ip, userAgent strin
 // UserBySessionToken resolves a live session to its user.
 func (s *Service) UserBySessionToken(ctx context.Context, token string) (*User, error) {
 	var u User
-	err := s.db.GetContext(ctx, &u, `SELECT u.id, u.username, u.display_name, u.password_hash, u.role, u.enabled,
+	err := s.db.GetContext(ctx, &u, `SELECT u.id, u.username, u.display_name, u.email, u.password_hash, u.role, u.enabled,
 		u.must_change_password, u.last_login_at, u.created_at, u.updated_at
 		FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = ? AND s.expires_at > ? AND u.enabled = 1`, hashToken(token), s.nowMs())
@@ -252,6 +254,7 @@ type UserView struct {
 	ID                 string `json:"id"`
 	Username           string `json:"username"`
 	DisplayName        string `json:"display_name"`
+	Email              string `json:"email"`
 	Role               string `json:"role"`
 	Enabled            bool   `json:"enabled"`
 	MustChangePassword bool   `json:"must_change_password"`
@@ -262,7 +265,7 @@ type UserView struct {
 
 func (u User) view() UserView {
 	return UserView{
-		ID: u.ID, Username: u.Username, DisplayName: u.DisplayName, Role: u.Role,
+		ID: u.ID, Username: u.Username, DisplayName: u.DisplayName, Email: u.Email, Role: u.Role,
 		Enabled: u.Enabled, MustChangePassword: u.MustChangePassword,
 		LastLoginAt: u.LastLoginAt, CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt,
 	}
@@ -295,10 +298,26 @@ func (e *UserValidationError) Error() string { return e.Message }
 
 func invalidUser(msg string) error { return &UserValidationError{Message: msg} }
 
+// normalizeEmail validates an optional notification email address.
+func normalizeEmail(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	if len(raw) > 254 {
+		return "", invalidUser("邮箱不能超过 254 个字符")
+	}
+	addr, err := mail.ParseAddress(raw)
+	if err != nil || addr.Address != raw || !strings.Contains(addr.Address, "@") {
+		return "", invalidUser("邮箱格式不正确")
+	}
+	return addr.Address, nil
+}
+
 // ListUsers returns all accounts.
 func (s *Service) ListUsers(ctx context.Context) ([]UserView, error) {
 	users := []User{}
-	if err := s.db.SelectContext(ctx, &users, `SELECT id, username, display_name, password_hash, role, enabled,
+	if err := s.db.SelectContext(ctx, &users, `SELECT id, username, display_name, email, password_hash, role, enabled,
 		must_change_password, last_login_at, created_at, updated_at FROM users ORDER BY username`); err != nil {
 		return nil, fmt.Errorf("list users: %w", err)
 	}
@@ -311,7 +330,7 @@ func (s *Service) ListUsers(ctx context.Context) ([]UserView, error) {
 
 func (s *Service) getUser(ctx context.Context, id string) (*User, error) {
 	var u User
-	err := s.db.GetContext(ctx, &u, `SELECT id, username, display_name, password_hash, role, enabled,
+	err := s.db.GetContext(ctx, &u, `SELECT id, username, display_name, email, password_hash, role, enabled,
 		must_change_password, last_login_at, created_at, updated_at FROM users WHERE id = ?`, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrUserNotFound
@@ -323,10 +342,14 @@ func (s *Service) getUser(ctx context.Context, id string) (*User, error) {
 }
 
 // CreateUser adds an account that must change its password on first login.
-func (s *Service) CreateUser(ctx context.Context, username, displayName, role, password string) (*UserView, error) {
+func (s *Service) CreateUser(ctx context.Context, username, displayName, role, email, password string) (*UserView, error) {
 	username = strings.TrimSpace(username)
 	displayName = strings.TrimSpace(displayName)
 	if err := validateUserInput(username, displayName, role); err != nil {
+		return nil, err
+	}
+	email, err := normalizeEmail(email)
+	if err != nil {
 		return nil, err
 	}
 	if err := ValidatePassword(password); err != nil {
@@ -338,8 +361,8 @@ func (s *Service) CreateUser(ctx context.Context, username, displayName, role, p
 	}
 	id := store.NewULID()
 	now := s.nowMs()
-	_, err = s.db.ExecContext(ctx, `INSERT INTO users (id, username, display_name, password_hash, role, enabled, must_change_password, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?)`, id, username, displayName, hash, role, now, now)
+	_, err = s.db.ExecContext(ctx, `INSERT INTO users (id, username, display_name, email, password_hash, role, enabled, must_change_password, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, 1, 1, ?, ?)`, id, username, displayName, email, hash, role, now, now)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return nil, ErrUserExists
@@ -360,14 +383,18 @@ func (s *Service) enabledAdmins(ctx context.Context) (int, error) {
 	return n, err
 }
 
-// UpdateUser changes display name, role and enabled state.
-func (s *Service) UpdateUser(ctx context.Context, id, displayName, role string, enabled bool) (*UserView, error) {
+// UpdateUser changes display name, notification email, role and enabled state.
+func (s *Service) UpdateUser(ctx context.Context, id, displayName, role, email string, enabled bool) (*UserView, error) {
 	target, err := s.getUser(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	displayName = strings.TrimSpace(displayName)
 	if err := validateUserInput(target.Username, displayName, role); err != nil {
+		return nil, err
+	}
+	email, err = normalizeEmail(email)
+	if err != nil {
 		return nil, err
 	}
 	if target.Role == "admin" && (role != "admin" || !enabled) {
@@ -379,8 +406,8 @@ func (s *Service) UpdateUser(ctx context.Context, id, displayName, role string, 
 			return nil, ErrLastAdmin
 		}
 	}
-	_, err = s.db.ExecContext(ctx, `UPDATE users SET display_name = ?, role = ?, enabled = ?, updated_at = ? WHERE id = ?`,
-		displayName, role, enabled, s.nowMs(), id)
+	_, err = s.db.ExecContext(ctx, `UPDATE users SET display_name = ?, role = ?, email = ?, enabled = ?, updated_at = ? WHERE id = ?`,
+		displayName, role, email, enabled, s.nowMs(), id)
 	if err != nil {
 		return nil, fmt.Errorf("update user: %w", err)
 	}
@@ -392,7 +419,46 @@ func (s *Service) UpdateUser(ctx context.Context, id, displayName, role string, 
 	return &v, nil
 }
 
-// ResetPassword sets a new password and forces a change at next login.
+// UpdateProfile updates the signed-in user's notification email.
+func (s *Service) UpdateProfile(ctx context.Context, id, email string) (*UserView, error) {
+	if _, err := s.getUser(ctx, id); err != nil {
+		return nil, err
+	}
+	email, err := normalizeEmail(email)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE users SET email = ?, updated_at = ? WHERE id = ?`,
+		email, s.nowMs(), id); err != nil {
+		return nil, fmt.Errorf("update profile: %w", err)
+	}
+	u, err := s.getUser(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	v := u.view()
+	return &v, nil
+}
+
+// NotifyRecipient is a user that can be selected to receive notifications.
+type NotifyRecipient struct {
+	ID          string `db:"id" json:"id"`
+	Username    string `db:"username" json:"username"`
+	DisplayName string `db:"display_name" json:"display_name"`
+	Enabled     bool   `db:"enabled" json:"enabled"`
+	HasEmail    bool   `db:"has_email" json:"has_email"`
+}
+
+// ListNotifyRecipients returns users available as notification recipients.
+func (s *Service) ListNotifyRecipients(ctx context.Context) ([]NotifyRecipient, error) {
+	rows := []NotifyRecipient{}
+	if err := s.db.SelectContext(ctx, &rows, `SELECT id, username, display_name, enabled,
+		(email <> '') AS has_email FROM users ORDER BY username`); err != nil {
+		return nil, fmt.Errorf("list notify recipients: %w", err)
+	}
+	return rows, nil
+}
+
 func (s *Service) ResetPassword(ctx context.Context, id, password string) error {
 	if _, err := s.getUser(ctx, id); err != nil {
 		return err

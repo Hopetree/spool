@@ -29,7 +29,7 @@ export default function Users() {
   const [editing, setEditing] = useState<UserView | null>(null);
   const [resetting, setResetting] = useState<UserView | null>(null);
   const [createForm] = Form.useForm<CreateUserInput>();
-  const [editForm] = Form.useForm<{ display_name: string; role: Role; enabled: boolean }>();
+  const [editForm] = Form.useForm<{ display_name: string; email: string; role: Role; enabled: boolean }>();
   const [resetForm] = Form.useForm<{ password: string }>();
 
   const { data = [], isLoading } = useQuery({ queryKey: ["users"], queryFn: listUsers });
@@ -47,7 +47,7 @@ export default function Users() {
   });
 
   const update = useMutation({
-    mutationFn: (values: { display_name: string; role: Role; enabled: boolean }) =>
+    mutationFn: (values: { display_name: string; email: string; role: Role; enabled: boolean }) =>
       updateUser(editing!.id, values),
     onSuccess: () => {
       message.success("已保存");
@@ -103,6 +103,12 @@ export default function Users() {
           { title: "用户名", dataIndex: "username" },
           { title: "显示名", dataIndex: "display_name" },
           {
+            title: "通知邮箱",
+            dataIndex: "email",
+            ellipsis: true,
+            render: (v: string) => v || "—",
+          },
+          {
             title: "角色",
             dataIndex: "role",
             render: (v: Role) => <Tag color={roleColor[v]}>{roleLabel[v] ?? v}</Tag>,
@@ -134,7 +140,12 @@ export default function Users() {
                     label: "编辑",
                     onClick: () => {
                       setEditing(r);
-                      editForm.setFieldsValue({ display_name: r.display_name, role: r.role, enabled: r.enabled });
+                      editForm.setFieldsValue({
+                        display_name: r.display_name,
+                        email: r.email,
+                        role: r.role,
+                        enabled: r.enabled,
+                      });
                     },
                   },
                   {
@@ -183,6 +194,9 @@ export default function Users() {
           <Form.Item name="display_name" label="显示名" rules={[{ required: true, message: "请输入显示名" }]}>
             <Input />
           </Form.Item>
+          <Form.Item name="email" label="通知邮箱" rules={[{ type: "email", message: "邮箱格式不正确" }]}>
+            <Input placeholder="用于接收定时任务通知，可留空" />
+          </Form.Item>
           <Form.Item name="role" label="角色" rules={[{ required: true }]}>
             <Select
               options={(Object.keys(roleLabel) as Role[]).map((r) => ({ value: r, label: roleLabel[r] }))}
@@ -213,6 +227,9 @@ export default function Users() {
         <Form form={editForm} layout="vertical" onFinish={(values) => update.mutate(values)}>
           <Form.Item name="display_name" label="显示名" rules={[{ required: true, message: "请输入显示名" }]}>
             <Input />
+          </Form.Item>
+          <Form.Item name="email" label="通知邮箱" rules={[{ type: "email", message: "邮箱格式不正确" }]}>
+            <Input placeholder="用于接收定时任务通知，可留空" />
           </Form.Item>
           <Form.Item name="role" label="角色" rules={[{ required: true }]}>
             <Select

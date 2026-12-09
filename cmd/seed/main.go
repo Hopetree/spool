@@ -228,15 +228,15 @@ func (s *seeder) seed(skipExecutions bool, sshPassword string) error {
 
 func (s *seeder) seedUsers() error {
 	type spec struct {
-		username, display, role, password string
-		enabled                           bool
-		age                               time.Duration
+		username, display, role, password, email string
+		enabled                                  bool
+		age                                      time.Duration
 	}
 	specs := []spec{
-		{"admin", "系统管理员", "admin", "Admin@1234", true, 20 * 24 * time.Hour},
-		{"ops", "运维操作员", "operator", "Ops@12345", true, 12 * 24 * time.Hour},
-		{"viewer", "只读审计员", "viewer", "Viewer@123", true, 8 * 24 * time.Hour},
-		{"temp", "临时账号", "operator", "Temp@12345", false, 6 * 24 * time.Hour},
+		{"admin", "系统管理员", "admin", "Admin@1234", "admin@example.com", true, 20 * 24 * time.Hour},
+		{"ops", "运维操作员", "operator", "Ops@12345", "ops@example.com", true, 12 * 24 * time.Hour},
+		{"viewer", "只读审计员", "viewer", "Viewer@123", "viewer@example.com", true, 8 * 24 * time.Hour},
+		{"temp", "临时账号", "operator", "Temp@12345", "", false, 6 * 24 * time.Hour},
 	}
 	for _, item := range specs {
 		hash, err := s.auth.HashPassword(item.password)
@@ -246,9 +246,9 @@ func (s *seeder) seedUsers() error {
 		id := store.NewULID()
 		now := time.Now().Add(-item.age).UnixMilli()
 		_, err = s.store.DB.Exec(`INSERT INTO users
-			(id, username, display_name, password_hash, role, enabled, must_change_password, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
-			id, item.username, item.display, hash, item.role, item.enabled, now, now)
+			(id, username, display_name, email, password_hash, role, enabled, must_change_password, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+			id, item.username, item.display, item.email, hash, item.role, item.enabled, now, now)
 		if err != nil {
 			return err
 		}
@@ -287,8 +287,11 @@ func (s *seeder) seedEnvars() error {
 
 func (s *seeder) seedNotify() error {
 	ch, err := s.notify.Create(s.ctx, notify.Input{
-		Name: "demo-webhook", Type: "webhook", URL: "http://127.0.0.1:9999/hook",
-		Secret: "demo-secret", Enabled: true,
+		Name: "demo-smtp", Type: "email", Enabled: true,
+		Email: notify.EmailConfig{
+			Host: "127.0.0.1", Port: 1025, From: "spool@example.com",
+			FromName: "Spool Demo", TLS: "none",
+		},
 	})
 	if err != nil {
 		return err
@@ -929,6 +932,7 @@ func (s *seeder) seedSchedules() error {
 		cron                         string
 		enabled                      bool
 		channels                     []string
+		users                        []string
 		events                       string
 	}
 	h1, h2 := s.hostID("demo-local-1"), s.hostID("demo-local-2")
@@ -976,7 +980,8 @@ func (s *seeder) seedSchedules() error {
 			hostIDs: []string{h1}, params: map[string]string{
 				"SERVICE": "spool", "FAIL_MODE": "ok", "THRESHOLD": "80",
 			},
-			cron: "*/10 * * * *", enabled: true, channels: []string{s.channel.ID}, events: "always",
+			cron: "*/10 * * * *", enabled: true, channels: []string{s.channel.ID},
+			users: []string{s.adminID}, events: "always",
 		},
 	}
 	for _, item := range specs {
@@ -986,8 +991,8 @@ func (s *seeder) seedSchedules() error {
 		created, err := s.schedules.Create(s.ctx, schedule.Input{
 			Name: item.name, Category: item.category, TargetKind: item.kind, TargetRefID: item.target,
 			Params: item.params, HostIDs: item.hostIDs, CronExpr: item.cron,
-			ConcurrencyPolicy: "skip", NotifyChannelIDs: item.channels, NotifyEvents: item.events,
-			Enabled: item.enabled,
+			ConcurrencyPolicy: "skip", NotifyChannelIDs: item.channels, NotifyUserIDs: item.users,
+			NotifyEvents: item.events, Enabled: item.enabled,
 		}, s.adminID)
 		if err != nil {
 			return fmt.Errorf("%s: %w", item.name, err)

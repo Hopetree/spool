@@ -70,6 +70,10 @@ func toolErrorHint(err error) string {
 		return "input_label 需要在流程内唯一；可留空以使用工具参数的显示名。"
 	case strings.Contains(message, "参数名"):
 		return "工具参数名必须是合法环境变量名，且不能以 SP_ 或 SPOOL_ 开头。"
+	case strings.Contains(message, "通知对象"):
+		return "通知配置需要同时提供 notify_channel_ids 和 notify_user_ids；渠道来自 notify_channels_list，用户来自 notify_recipients_list，邮件发送到用户个人邮箱。"
+	case strings.Contains(message, "通知渠道"):
+		return "通知渠道 ID 来自 notify_channels_list；如果不再需要通知，请同时清空 notify_channel_ids 和 notify_user_ids。"
 	case strings.Contains(message, "cron"):
 		return "cron 使用 5 段格式，并按服务器 SPOOL_TIMEZONE 解释。"
 	}

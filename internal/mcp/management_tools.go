@@ -468,7 +468,7 @@ func (s *Service) managementToolDefs() []toolDefinition {
 		},
 		{
 			Name: "schedules_create", Category: "定时任务", Title: "新建定时任务", scope: "execute", role: "operator",
-			Description: "创建定时任务；工具目标必须提供 host_ids，流程目标使用流程内节点主机。",
+			Description: "创建定时任务；工具目标必须提供 host_ids，流程目标使用流程内节点主机。通知为可选项：提供 notify_channel_ids 时必须同时提供 notify_user_ids，邮件发送到所选用户个人信息中的邮箱。",
 			InputSchema: scheduleSchema(true),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
 				var in scheduleArg
@@ -484,7 +484,7 @@ func (s *Service) managementToolDefs() []toolDefinition {
 		},
 		{
 			Name: "schedules_update", Category: "定时任务", Title: "更新定时任务", scope: "execute", role: "operator",
-			Description: "更新定时任务配置；敏感参数留空表示沿用原值。",
+			Description: "更新定时任务配置；敏感参数留空表示沿用原值。通知渠道与通知对象必须成对配置：省略任一字段时保留原值。",
 			InputSchema: scheduleSchema(false),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
 				id := argString(args, "id")
@@ -513,6 +513,9 @@ func (s *Service) managementToolDefs() []toolDefinition {
 				}
 				if _, ok := args["notify_channel_ids"]; !ok {
 					in.NotifyChannelIDs = existing.NotifyChannelIDs
+				}
+				if _, ok := args["notify_user_ids"]; !ok {
+					in.NotifyUserIDs = existing.NotifyUserIDs
 				}
 				if in.NotifyEvents == "" {
 					in.NotifyEvents = existing.NotifyEvents
@@ -791,6 +794,7 @@ type scheduleArg struct {
 	CronExpr          string            `json:"cron_expr"`
 	ConcurrencyPolicy string            `json:"concurrency_policy"`
 	NotifyChannelIDs  []string          `json:"notify_channel_ids"`
+	NotifyUserIDs     []string          `json:"notify_user_ids"`
 	NotifyEvents      string            `json:"notify_events"`
 	Enabled           *bool             `json:"enabled"`
 }
@@ -804,7 +808,7 @@ func (in scheduleArg) toInput() schedule.Input {
 		Name: in.Name, Category: in.Category, TargetKind: in.TargetKind, TargetRefID: in.TargetRefID,
 		Params: in.Params, HostIDs: in.HostIDs, CronExpr: in.CronExpr,
 		ConcurrencyPolicy: in.ConcurrencyPolicy, NotifyChannelIDs: in.NotifyChannelIDs,
-		NotifyEvents: in.NotifyEvents, Enabled: enabled,
+		NotifyUserIDs: in.NotifyUserIDs, NotifyEvents: in.NotifyEvents, Enabled: enabled,
 	}
 }
 
@@ -817,7 +821,8 @@ func scheduleSchema(create bool) map[string]any {
 		"host_ids":           arrayStringProp("工具目标的主机 ID 列表；流程目标可省略"),
 		"cron_expr":          strProp("5 段 cron 表达式"),
 		"concurrency_policy": enumProp("并发策略", "skip", "queue"),
-		"notify_channel_ids": arrayStringProp("通知渠道 ID 数组"),
+		"notify_channel_ids": arrayStringProp("通知渠道 ID 数组；配置后必须同时提供 notify_user_ids"),
+		"notify_user_ids":    arrayStringProp("通知对象用户 ID 数组，来自 notify_recipients_list；邮件发送到各用户个人邮箱"),
 		"notify_events":      enumProp("通知时机", "failure", "always"),
 		"enabled":            boolProp("是否启用，默认 true"),
 	}

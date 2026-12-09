@@ -45,6 +45,7 @@ type Schedule struct {
 	ConcurrencyPolicy string            `json:"concurrency_policy"`
 	HostIDs           []string          `json:"host_ids"`
 	NotifyChannelIDs  []string          `json:"notify_channel_ids"`
+	NotifyUserIDs     []string          `json:"notify_user_ids"`
 	NotifyEvents      string            `json:"notify_events"`
 	Enabled           bool              `json:"enabled"`
 	LastRunAt         *int64            `json:"last_run_at"`
@@ -64,6 +65,7 @@ type Input struct {
 	CronExpr          string
 	ConcurrencyPolicy string
 	NotifyChannelIDs  []string
+	NotifyUserIDs     []string
 	NotifyEvents      string
 	Enabled           bool
 }
@@ -99,6 +101,7 @@ type row struct {
 	CronExpr             string         `db:"cron_expr"`
 	ConcurrencyPolicy    string         `db:"concurrency_policy"`
 	NotifyChannelIDsJSON string         `db:"notify_channel_ids_json"`
+	NotifyUserIDsJSON    string         `db:"notify_user_ids_json"`
 	NotifyEvents         string         `db:"notify_events"`
 	Enabled              bool           `db:"enabled"`
 	CreatedBy            string         `db:"created_by"`
@@ -115,11 +118,13 @@ func (r row) toSchedule() Schedule {
 	_ = json.Unmarshal([]byte(r.HostIDsJSON), &hostIDs)
 	channelIDs := []string{}
 	_ = json.Unmarshal([]byte(r.NotifyChannelIDsJSON), &channelIDs)
+	userIDs := []string{}
+	_ = json.Unmarshal([]byte(r.NotifyUserIDsJSON), &userIDs)
 	return Schedule{
 		ID: r.ID, Name: r.Name, Category: r.Category, TargetKind: r.TargetKind, TargetRefID: r.TargetRefID,
 		TargetName: r.TargetName.String, Params: params, CronExpr: r.CronExpr,
 		ConcurrencyPolicy: r.ConcurrencyPolicy, HostIDs: hostIDs,
-		NotifyChannelIDs: channelIDs, NotifyEvents: r.NotifyEvents, Enabled: r.Enabled,
+		NotifyChannelIDs: channelIDs, NotifyUserIDs: userIDs, NotifyEvents: r.NotifyEvents, Enabled: r.Enabled,
 		LastRunAt: r.LastRunAt, NextRunAt: r.NextRunAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 }
@@ -435,6 +440,7 @@ func (s *Service) validate(ctx context.Context, in *Input, existingSensitive map
 		}
 	}
 	in.NotifyChannelIDs = dedupe(in.NotifyChannelIDs)
+	in.NotifyUserIDs = dedupe(in.NotifyUserIDs)
 	if len(in.NotifyChannelIDs) > 0 {
 		q, args, err := sqlx.In(`SELECT count(*) FROM notify_channels WHERE id IN (?)`, in.NotifyChannelIDs)
 		if err != nil {
@@ -446,6 +452,22 @@ func (s *Service) validate(ctx context.Context, in *Input, existingSensitive map
 		}
 		if channels != len(in.NotifyChannelIDs) {
 			return nil, nil, "", invalid("包含不存在的通知渠道")
+		}
+		if len(in.NotifyUserIDs) == 0 {
+			return nil, nil, "", invalid("配置通知渠道后请选择通知对象")
+		}
+	}
+	if len(in.NotifyUserIDs) > 0 {
+		q, args, err := sqlx.In(`SELECT count(*) FROM users WHERE id IN (?)`, in.NotifyUserIDs)
+		if err != nil {
+			return nil, nil, "", err
+		}
+		var users int
+		if err := s.db.GetContext(ctx, &users, s.db.Rebind(q), args...); err != nil {
+			return nil, nil, "", err
+		}
+		if users != len(in.NotifyUserIDs) {
+			return nil, nil, "", invalid("包含不存在的通知对象")
 		}
 	}
 
@@ -503,10 +525,10 @@ func (s *Service) Create(ctx context.Context, in Input, actorID string) (*Schedu
 	now := s.nowMs()
 	_, err = s.db.ExecContext(ctx, `INSERT INTO schedules
 		(id, name, category, target_kind, target_ref_id, params_json, sensitive_params_enc, host_ids_json, cron_expr,
-		 concurrency_policy, notify_channel_ids_json, notify_events, enabled, created_by, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 concurrency_policy, notify_channel_ids_json, notify_user_ids_json, notify_events, enabled, created_by, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, in.Name, in.Category, in.TargetKind, in.TargetRefID, marshal(plain), sensitiveEnc, marshal(in.HostIDs),
-		in.CronExpr, in.ConcurrencyPolicy, marshal(in.NotifyChannelIDs), in.NotifyEvents, in.Enabled,
+		in.CronExpr, in.ConcurrencyPolicy, marshal(in.NotifyChannelIDs), marshal(in.NotifyUserIDs), in.NotifyEvents, in.Enabled,
 		actorID, now, now)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
@@ -543,9 +565,9 @@ func (s *Service) Update(ctx context.Context, id string, in Input) (*Schedule, e
 	}
 	_, err = s.db.ExecContext(ctx, `UPDATE schedules SET name = ?, category = ?, target_kind = ?, target_ref_id = ?,
 		params_json = ?, sensitive_params_enc = ?, host_ids_json = ?, cron_expr = ?, concurrency_policy = ?,
-		notify_channel_ids_json = ?, notify_events = ?, enabled = ?, updated_at = ? WHERE id = ?`,
+		notify_channel_ids_json = ?, notify_user_ids_json = ?, notify_events = ?, enabled = ?, updated_at = ? WHERE id = ?`,
 		in.Name, in.Category, in.TargetKind, in.TargetRefID, marshal(plain), sensitiveEnc, marshal(in.HostIDs),
-		in.CronExpr, in.ConcurrencyPolicy, marshal(in.NotifyChannelIDs), in.NotifyEvents, in.Enabled, s.nowMs(), id)
+		in.CronExpr, in.ConcurrencyPolicy, marshal(in.NotifyChannelIDs), marshal(in.NotifyUserIDs), in.NotifyEvents, in.Enabled, s.nowMs(), id)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return nil, invalid("任务名称已存在")

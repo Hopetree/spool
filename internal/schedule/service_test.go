@@ -73,6 +73,44 @@ func baseInput(f *fixture) Input {
 	}
 }
 
+func TestNotifyRecipientsValidation(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	channelID, userID := store.NewULID(), store.NewULID()
+	now := time.Now().UnixMilli()
+	if _, err := f.store.DB.Exec(`INSERT INTO notify_channels
+		(id, name, type, config_json, enabled, created_at, updated_at)
+		VALUES (?, 'mail', 'email', '{}', 1, ?, ?)`, channelID, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.DB.Exec(`INSERT INTO users
+		(id, username, display_name, email, password_hash, role, enabled, must_change_password, created_at, updated_at)
+		VALUES (?, 'rcpt', 'Rcpt', 'rcpt@example.com', 'x', 'operator', 1, 0, ?, ?)`, userID, now, now); err != nil {
+		t.Fatal(err)
+	}
+
+	in := baseInput(f)
+	in.NotifyChannelIDs = []string{channelID}
+	if _, err := f.svc.Create(ctx, in, "admin"); err == nil {
+		t.Fatal("channel without recipients should fail")
+	}
+
+	in.NotifyUserIDs = []string{userID}
+	created, err := f.svc.Create(ctx, in, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(created.NotifyUserIDs) != 1 || created.NotifyUserIDs[0] != userID {
+		t.Fatalf("notify users = %v", created.NotifyUserIDs)
+	}
+
+	in.Name = "bad-recipient"
+	in.NotifyUserIDs = []string{"missing"}
+	if _, err := f.svc.Create(ctx, in, "admin"); err == nil {
+		t.Fatal("unknown recipient should fail")
+	}
+}
+
 func TestCreateGetUpdateAndSensitive(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()

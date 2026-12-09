@@ -513,12 +513,22 @@ func (s *Service) toolDefs() []toolDefinition {
 		},
 		{
 			Name: "users_list", Category: "系统管理", Title: "用户列表", scope: "admin", role: "admin", readOnly: true,
-			Description: "查询平台用户及角色、启用状态。不含密码哈希或会话。仅 admin 可用。",
+			Description: "查询平台用户及角色、启用状态。不含邮箱地址、密码哈希或会话。仅 admin 可用。",
 			InputSchema: schema(map[string]any{}),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
-				items, err := s.auth.ListUsers(ctx)
+				users, err := s.auth.ListUsers(ctx)
 				if err != nil {
 					return nil, fmt.Errorf("查询用户失败: %w", err)
+				}
+				items := make([]map[string]any, 0, len(users))
+				for _, u := range users {
+					items = append(items, map[string]any{
+						"id": u.ID, "username": u.Username, "display_name": u.DisplayName,
+						"role": u.Role, "enabled": u.Enabled,
+						"must_change_password": u.MustChangePassword,
+						"last_login_at":        u.LastLoginAt,
+						"created_at":           u.CreatedAt, "updated_at": u.UpdatedAt,
+					})
 				}
 				return map[string]any{"items": items, "total": len(items)}, nil
 			},

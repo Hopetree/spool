@@ -26,6 +26,7 @@ const sectionCrumbs: Record<string, Crumb[]> = {
   "/channels": [{ title: "系统管理", to: "/users" }, { title: "通知渠道" }],
   "/audit": [{ title: "系统管理", to: "/users" }, { title: "审计日志" }],
   "/password": [{ title: "系统管理", to: "/users" }, { title: "修改密码" }],
+  "/profile": [{ title: "个人信息" }],
 };
 
 function autoCrumbs(pathname: string): Crumb[] {

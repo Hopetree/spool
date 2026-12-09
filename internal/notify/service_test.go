@@ -5,14 +5,11 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"io"
+	"errors"
 	"net"
-	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -42,23 +39,32 @@ func TestChannelCRUDAndSecret(t *testing.T) {
 	svc, _ := newNotifyFixture(t, "")
 	ctx := context.Background()
 	ch, err := svc.Create(ctx, Input{
-		Name: "ops", Type: "dingtalk", URL: "https://example.com/hook", Secret: "sign-token", Enabled: true,
+		Name: "mail", Type: "email", Secret: "smtp-password", Enabled: true,
+		Email: EmailConfig{
+			Host: "smtp.example.com", Port: 465, Username: "sender@example.com",
+			From: "sender@example.com", FromName: "Spool", TLS: "ssl",
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !ch.HasSecret || ch.URL != "https://example.com/hook" {
+	if !ch.HasSecret || ch.Email == nil || ch.Email.Host != "smtp.example.com" {
 		t.Fatalf("channel = %+v", ch)
 	}
 	raw, _ := json.Marshal(ch)
-	if strings.Contains(string(raw), "sign-token") {
+	if strings.Contains(string(raw), "smtp-password") {
 		t.Fatal("secret leaked in JSON")
 	}
-	updated, err := svc.Update(ctx, ch.ID, Input{Name: "ops2", Type: "dingtalk", URL: ch.URL, Enabled: false})
+	updated, err := svc.Update(ctx, ch.ID, Input{
+		Name: "mail2", Type: "email", Enabled: false,
+		Email: EmailConfig{
+			Host: "smtp.example.com", Port: 587, From: "sender@example.com", TLS: "starttls",
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !updated.HasSecret || updated.Enabled {
+	if !updated.HasSecret || updated.Enabled || updated.Name != "mail2" {
 		t.Fatalf("updated = %+v", updated)
 	}
 	list, err := svc.List(ctx)
@@ -68,69 +74,36 @@ func TestChannelCRUDAndSecret(t *testing.T) {
 	if err := svc.Delete(ctx, ch.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Get(ctx, ch.ID); err != ErrNotFound {
+	if _, err := svc.Get(ctx, ch.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("get deleted = %v", err)
 	}
 }
 
-func TestEmailChannelValidationAndSecret(t *testing.T) {
+func TestEmailChannelValidation(t *testing.T) {
 	svc, _ := newNotifyFixture(t, "")
 	ctx := context.Background()
-	ch, err := svc.Create(ctx, Input{
-		Name: "mail", Type: "email", Enabled: true, Secret: "smtp-password",
-		Email: EmailConfig{
-			Host: "smtp.example.com", Port: 465, Username: "sender@example.com",
-			From: "sender@example.com", FromName: "Spool", TLS: "ssl",
-			To: []string{"ops@example.com", "ops@example.com", "dev@example.com"},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ch.Email == nil || ch.Email.Host != "smtp.example.com" || ch.Email.Port != 465 ||
-		len(ch.Email.To) != 2 || ch.URL != "" || !ch.HasSecret {
-		t.Fatalf("email channel = %+v", ch)
-	}
-	raw, _ := json.Marshal(ch)
-	if strings.Contains(string(raw), "smtp-password") {
-		t.Fatal("SMTP password leaked in JSON")
-	}
-
-	updated, err := svc.Update(ctx, ch.ID, Input{
-		Name: "mail", Type: "email", Enabled: true,
-		Email: EmailConfig{
-			Host: "smtp.example.com", Port: 465, Username: "sender@example.com",
-			From: "sender@example.com", TLS: "ssl", To: []string{"ops@example.com"},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !updated.HasSecret {
-		t.Fatal("empty password on update should keep the stored secret")
-	}
-	webhook, err := svc.Update(ctx, ch.ID, Input{
-		Name: "mail", Type: "webhook", URL: "https://example.com/hook", Enabled: true,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if webhook.HasSecret {
-		t.Fatal("changing channel type should clear the previous secret")
-	}
-
 	invalid := []Input{
-		{Name: "bad", Type: "email", Enabled: true, Email: EmailConfig{From: "a@b.com", To: []string{"x@y.com"}, TLS: "ssl"}},
-		{Name: "bad", Type: "email", Enabled: true, Email: EmailConfig{Host: "smtp.example.com", From: "not-an-email", To: []string{"x@y.com"}, TLS: "ssl"}},
-		{Name: "bad", Type: "email", Enabled: true, Email: EmailConfig{Host: "smtp.example.com", From: "a@b.com", TLS: "ssl"}},
-		{Name: "bad", Type: "email", Enabled: true, Email: EmailConfig{Host: "smtp.example.com", From: "a@b.com", To: []string{"bad"}, TLS: "ssl"}},
-		{Name: "bad", Type: "email", Enabled: true, Email: EmailConfig{Host: "smtp.example.com", From: "a@b.com", To: []string{"x@y.com"}, TLS: "ftp"}},
-		{Name: "bad", Type: "email", Enabled: true, Email: EmailConfig{Host: "smtp.example.com", Port: 70000, From: "a@b.com", To: []string{"x@y.com"}, TLS: "ssl"}},
+		{Name: "bad", Type: "webhook", Enabled: true, Email: EmailConfig{Host: "smtp.example.com", From: "a@b.com"}},
+		{Name: "bad", Type: "email", Enabled: true, Email: EmailConfig{From: "a@b.com", TLS: "ssl"}},
+		{Name: "bad", Type: "email", Enabled: true, Email: EmailConfig{Host: "smtp.example.com", From: "not-an-email", TLS: "ssl"}},
+		{Name: "bad", Type: "email", Enabled: true, Email: EmailConfig{Host: "smtp.example.com", From: "a@b.com", TLS: "ftp"}},
+		{Name: "bad", Type: "email", Enabled: true, Email: EmailConfig{Host: "smtp.example.com", Port: 70000, From: "a@b.com", TLS: "ssl"}},
 	}
 	for i, in := range invalid {
 		if _, err := svc.Create(ctx, in); err == nil {
-			t.Fatalf("invalid email case %d should fail", i)
+			t.Fatalf("invalid channel case %d should fail", i)
 		}
+	}
+	// Type is optional and defaults to email; port is derived from TLS.
+	ch, err := svc.Create(ctx, Input{
+		Name: "defaults", Enabled: true,
+		Email: EmailConfig{Host: "smtp.example.com", From: "a@b.com", TLS: "starttls"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ch.Type != "email" || ch.Email.Port != 587 {
+		t.Fatalf("defaults = %+v", ch)
 	}
 }
 
@@ -148,7 +121,7 @@ func startTestSMTPServer(t *testing.T) (string, int, <-chan string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	messages := make(chan string, 4)
+	messages := make(chan string, 8)
 	go func() {
 		for {
 			conn, err := ln.Accept()
@@ -210,14 +183,13 @@ func TestEmailSend(t *testing.T) {
 	ch, err := svc.Create(context.Background(), Input{
 		Name: "mail", Type: "email", Enabled: true,
 		Email: EmailConfig{
-			Host: host, Port: port, From: "spool@example.com", FromName: "Spool",
-			To: []string{"ops@example.com"}, TLS: "none",
+			Host: host, Port: port, From: "spool@example.com", FromName: "Spool", TLS: "none",
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, resp, err := svc.Send(context.Background(), *ch, "第一行\n第二行")
+	_, resp, err := svc.Send(context.Background(), *ch, "第一行\n第二行", []string{"ops@example.com", "dev@example.com"})
 	if err != nil {
 		t.Fatalf("send email: %v", err)
 	}
@@ -226,7 +198,8 @@ func TestEmailSend(t *testing.T) {
 	}
 	select {
 	case message := <-messages:
-		if !strings.Contains(message, "From: ") || !strings.Contains(message, "To: ops@example.com") ||
+		if !strings.Contains(message, "From: ") ||
+			!strings.Contains(message, "To: ops@example.com, dev@example.com") ||
 			!strings.Contains(message, "Subject: ") {
 			t.Fatalf("message headers = %q", message)
 		}
@@ -244,117 +217,100 @@ func TestEmailSend(t *testing.T) {
 	}
 }
 
-func TestWebhookSend(t *testing.T) {
-	var body string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		body = string(b)
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	}))
-	defer srv.Close()
-
-	svc, _ := newNotifyFixture(t, "")
-	ch, err := svc.Create(context.Background(), Input{Name: "wh", Type: "webhook", URL: srv.URL, Enabled: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	reqSnip, respSnip, err := svc.Send(context.Background(), *ch, "hello ops")
-	if err != nil {
-		t.Fatalf("send: %v", err)
-	}
-	if !strings.Contains(body, "hello ops") || !strings.Contains(respSnip, "ok") {
-		t.Fatalf("body=%s resp=%s", body, respSnip)
-	}
-	if !strings.Contains(reqSnip, "POST") {
-		t.Fatalf("req snippet = %s", reqSnip)
-	}
-}
-
-func TestDingTalkSignAndFeishuPayload(t *testing.T) {
-	var dingQuery string
-	ding := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		dingQuery = r.URL.RawQuery
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer ding.Close()
-	svc, _ := newNotifyFixture(t, "")
-	ch, _ := svc.Create(context.Background(), Input{Name: "dd", Type: "dingtalk", URL: ding.URL, Secret: "s3", Enabled: true})
-	if _, _, err := svc.Send(context.Background(), *ch, "hi"); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(dingQuery, "timestamp=") || !strings.Contains(dingQuery, "sign=") {
-		t.Fatalf("query = %s", dingQuery)
-	}
-
-	var feishuBody map[string]any
-	feishu := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewDecoder(r.Body).Decode(&feishuBody)
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer feishu.Close()
-	fch, _ := svc.Create(context.Background(), Input{Name: "fs", Type: "feishu", URL: feishu.URL, Secret: "s3", Enabled: true})
-	if _, _, err := svc.Send(context.Background(), *fch, "hi"); err != nil {
-		t.Fatal(err)
-	}
-	if feishuBody["msg_type"] != "text" || feishuBody["sign"] == nil || feishuBody["timestamp"] == nil {
-		t.Fatalf("feishu body = %v", feishuBody)
-	}
-}
-
-func TestNotifyExecutionOnlyOnFailure(t *testing.T) {
-	var hits int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt32(&hits, 1)
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer srv.Close()
-	svc, st := newNotifyFixture(t, "http://spool.test")
-	ch, _ := svc.Create(context.Background(), Input{Name: "wh", Type: "webhook", URL: srv.URL, Enabled: true})
+func insertUser(t *testing.T, st *store.Store, id, email string, enabled bool) {
+	t.Helper()
 	now := time.Now().UnixMilli()
-	_, err := st.DB.Exec(`INSERT INTO schedules (id, name, target_kind, target_ref_id, cron_expr, notify_channel_ids_json, notify_events, created_at, updated_at)
-		VALUES ('s1', 'job', 'tool', 't1', '* * * * *', ?, 'failure', ?, ?)`, `["`+ch.ID+`"]`, now, now)
+	_, err := st.DB.Exec(`INSERT INTO users (id, username, display_name, email, password_hash, role, enabled, must_change_password, created_at, updated_at)
+		VALUES (?, ?, ?, ?, 'x', 'operator', ?, 0, ?, ?)`, id, id, id, email, enabled, now, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNotifyExecutionUsesSelectedUserEmails(t *testing.T) {
+	host, port, messages := startTestSMTPServer(t)
+	svc, st := newNotifyFixture(t, "http://spool.test")
+	ch, err := svc.Create(context.Background(), Input{
+		Name: "mail", Type: "email", Enabled: true,
+		Email: EmailConfig{Host: host, Port: port, From: "spool@example.com", TLS: "none"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	insertUser(t, st, "u1", "one@example.com", true)
+	insertUser(t, st, "u2", "two@example.com", true)
+	insertUser(t, st, "u3", "", true)
+	insertUser(t, st, "u4", "disabled@example.com", false)
+	now := time.Now().UnixMilli()
+	_, err = st.DB.Exec(`INSERT INTO schedules (id, name, target_kind, target_ref_id, cron_expr,
+		notify_channel_ids_json, notify_user_ids_json, notify_events, created_at, updated_at)
+		VALUES ('s1', 'job', 'tool', 't1', '* * * * *', ?, '["u1","u2","u3","u4"]', 'failure', ?, ?)`,
+		`["`+ch.ID+`"]`, now, now)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	svc.NotifyExecution(context.Background(), ExecutionNotice{ID: "e1", Name: "job", Status: "success", ScheduleID: "s1"})
 	time.Sleep(150 * time.Millisecond)
-	if atomic.LoadInt32(&hits) != 0 {
+	select {
+	case <-messages:
 		t.Fatal("success should not notify")
+	default:
 	}
 
 	svc.NotifyExecution(context.Background(), ExecutionNotice{
 		ID: "e2", Name: "job", Status: "failed", ScheduleID: "s1", HostTotal: 1, HostFailed: 1, ErrorSummary: "1 台失败",
 	})
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) && atomic.LoadInt32(&hits) == 0 {
-		time.Sleep(20 * time.Millisecond)
-	}
-	if atomic.LoadInt32(&hits) == 0 {
+	select {
+	case message := <-messages:
+		if !strings.Contains(message, "one@example.com") || !strings.Contains(message, "two@example.com") {
+			t.Fatalf("recipients missing: %q", message)
+		}
+		if strings.Contains(message, "disabled@example.com") {
+			t.Fatalf("disabled user should be skipped: %q", message)
+		}
+	case <-time.After(3 * time.Second):
 		t.Fatal("failure notification was not sent")
 	}
-	var deliveries int
-	_ = st.DB.Get(&deliveries, `SELECT count(*) FROM notify_deliveries WHERE execution_id = 'e2' AND status = 'success'`)
-	if deliveries != 1 {
-		t.Fatalf("deliveries = %d", deliveries)
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		var deliveries int
+		_ = st.DB.Get(&deliveries, `SELECT count(*) FROM notify_deliveries WHERE execution_id = 'e2' AND status = 'success'`)
+		if deliveries == 1 {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
+	t.Fatal("delivery record missing")
 }
 
-func TestTestChannel(t *testing.T) {
-	var body string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		body = string(b)
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer srv.Close()
-	svc, _ := newNotifyFixture(t, "")
-	ch, _ := svc.Create(context.Background(), Input{Name: "wh", Type: "webhook", URL: srv.URL, Enabled: true})
-	if _, err := svc.Test(context.Background(), ch.ID); err != nil {
+func TestTestChannelRequiresUser(t *testing.T) {
+	host, port, messages := startTestSMTPServer(t)
+	svc, st := newNotifyFixture(t, "")
+	ch, err := svc.Create(context.Background(), Input{
+		Name: "mail", Type: "email", Enabled: true,
+		Email: EmailConfig{Host: host, Port: port, From: "spool@example.com", TLS: "none"},
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(body, "测试通知") {
-		t.Fatalf("body = %s", body)
+	if _, err := svc.Test(context.Background(), ch.ID, ""); err == nil {
+		t.Fatal("empty user should fail")
+	}
+	insertUser(t, st, "noemail", "", true)
+	if _, err := svc.Test(context.Background(), ch.ID, "noemail"); err == nil {
+		t.Fatal("user without email should fail")
+	}
+	insertUser(t, st, "ok", "ok@example.com", true)
+	if _, err := svc.Test(context.Background(), ch.ID, "ok"); err != nil {
+		t.Fatalf("test channel: %v", err)
+	}
+	select {
+	case message := <-messages:
+		if !strings.Contains(message, "ok@example.com") || !strings.Contains(message, "Subject: ") {
+			t.Fatalf("test message = %q", message)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("test message not received")
 	}
 }

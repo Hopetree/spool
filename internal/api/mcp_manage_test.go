@@ -187,15 +187,15 @@ func TestMCPManagementTools(t *testing.T) {
 	mcpManageOK(t, e, token, "tools_delete", map[string]any{"id": toolID})
 
 	w := e.do(t, http.MethodPost, "/api/v1/notify-channels", map[string]any{
-		"name": "mcp-hook", "type": "webhook",
-		"url": "https://hooks.example.com/secret-token", "enabled": true,
+		"name": "mcp-mail", "type": "email", "enabled": true,
+		"email": map[string]any{"host": "smtp.example.com", "port": 465, "from": "spool@example.com", "tls": "ssl"},
 	}, admin)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("create channel: %d %s", w.Code, w.Body.String())
 	}
 	channels := mcpManageOK(t, e, token, "notify_channels_list", map[string]any{})
 	chRaw, _ := json.Marshal(channels)
-	if !strings.Contains(string(chRaw), "mcp-hook") || strings.Contains(string(chRaw), "secret-token") {
+	if !strings.Contains(string(chRaw), "mcp-mail") || strings.Contains(string(chRaw), "smtp.example.com") {
 		t.Fatalf("notify_channels_list = %s", chRaw)
 	}
 

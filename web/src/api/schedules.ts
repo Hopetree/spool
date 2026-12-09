@@ -17,6 +17,7 @@ export interface Schedule {
   concurrency_policy: ConcurrencyPolicy;
   host_ids: string[];
   notify_channel_ids: string[];
+  notify_user_ids: string[];
   notify_events: NotifyEvents;
   enabled: boolean;
   last_run_at: number | null;
@@ -35,6 +36,7 @@ export interface ScheduleInput {
   cron_expr: string;
   concurrency_policy: ConcurrencyPolicy;
   notify_channel_ids: string[];
+  notify_user_ids: string[];
   notify_events: NotifyEvents;
   enabled: boolean;
 }

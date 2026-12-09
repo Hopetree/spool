@@ -1,6 +1,6 @@
 import { request } from "./client";
 
-export type ChannelType = "webhook" | "feishu" | "dingtalk" | "wecom" | "email";
+export type ChannelType = "email";
 
 export type EmailTLS = "ssl" | "starttls" | "none";
 
@@ -10,7 +10,6 @@ export interface EmailConfig {
   username: string;
   from: string;
   from_name: string;
-  to: string[];
   tls: EmailTLS;
 }
 
@@ -18,7 +17,6 @@ export interface Channel {
   id: string;
   name: string;
   type: ChannelType;
-  url: string;
   email?: EmailConfig;
   has_secret: boolean;
   enabled: boolean;
@@ -29,14 +27,26 @@ export interface Channel {
 export interface ChannelInput {
   name: string;
   type: ChannelType;
-  url: string;
   secret?: string;
   email?: EmailConfig;
   enabled: boolean;
 }
 
+export interface NotifyRecipient {
+  id: string;
+  username: string;
+  display_name: string;
+  enabled: boolean;
+  has_email: boolean;
+}
+
 export async function listChannels(): Promise<Channel[]> {
   const res = await request<{ items: Channel[] }>("GET", "/notify-channels");
+  return res.items;
+}
+
+export async function listNotifyRecipients(): Promise<NotifyRecipient[]> {
+  const res = await request<{ items: NotifyRecipient[] }>("GET", "/notify-recipients");
   return res.items;
 }
 
@@ -52,6 +62,8 @@ export function deleteChannel(id: string): Promise<void> {
   return request<void>("DELETE", `/notify-channels/${id}`);
 }
 
-export function testChannel(id: string): Promise<{ ok: boolean; response: string }> {
-  return request<{ ok: boolean; response: string }>("POST", `/notify-channels/${id}/test`);
+export function testChannel(id: string, userID: string): Promise<{ ok: boolean; response: string }> {
+  return request<{ ok: boolean; response: string }>("POST", `/notify-channels/${id}/test`, {
+    user_id: userID,
+  });
 }

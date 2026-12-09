@@ -11,6 +11,7 @@ const actionLabels: Record<string, string> = {
   login_failed: "登录失败",
   logout: "退出登录",
   password_change: "修改密码",
+  "profile.update": "更新个人信息",
   "host.create": "新建主机",
   "host.update": "编辑主机",
   "host.delete": "删除主机",

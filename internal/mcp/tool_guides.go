@@ -89,7 +89,7 @@ var toolGuides = map[string]toolGuide{
 		},
 	},
 	"schedules_get": {
-		Description: "用途：按 ID 查看定时任务完整配置。场景：修改任务前读取当前值，或解释任务为什么没有触发。返回：cron、执行对象、参数、主机、并发策略、通知渠道、启用状态、上次/下次运行时间（Unix 毫秒）。cron 按服务器 SPOOL_TIMEZONE 解释。",
+		Description: "用途：按 ID 查看定时任务完整配置。场景：修改任务前读取当前值，或解释任务为什么没有触发。返回：cron、执行对象、参数、主机、并发策略、通知渠道、通知对象、启用状态、上次/下次运行时间（Unix 毫秒）。cron 按服务器 SPOOL_TIMEZONE 解释。",
 		Params:      map[string]string{"id": "定时任务 ID，来自 schedules_list 的 id 字段。"},
 	},
 	"schedules_next_runs": {
@@ -100,42 +100,46 @@ var toolGuides = map[string]toolGuide{
 		},
 	},
 	"notify_channels_list": {
-		Description: "用途：查询可用于定时任务通知的渠道元数据。场景：创建/更新定时任务需要 notify_channel_ids 时。返回：渠道 id、名称、类型（webhook/feishu/dingtalk/wecom/email）、启用状态、是否有密钥；不返回 Webhook 地址、邮件收件人或密钥。权限：只读及以上。下一步：把渠道 id 放入 schedules_create/schedules_update 的 notify_channel_ids；管理员可用 notify_channels_create/update/delete/test 管理渠道。",
+		Description: "用途：查询可用于定时任务通知的邮件渠道元数据。场景：创建/更新定时任务需要 notify_channel_ids 时。返回：渠道 id、名称、类型（email）、启用状态、是否有 SMTP 密码；不返回 SMTP 地址或密码。通知对象是用户，不在渠道里配置。权限：只读及以上。下一步：把渠道 id 放入 schedules_create/schedules_update 的 notify_channel_ids，并在 notify_user_ids 选择用户；管理员可用 notify_channels_create/update/delete/test 管理渠道。",
+	},
+	"notify_recipients_list": {
+		Description: "用途：查询可作为定时任务通知对象的平台用户。场景：创建/更新定时任务需要 notify_user_ids 时；确认哪些用户已配置接收邮箱。返回：用户 id、用户名、显示名、启用状态、是否已配置邮箱；不返回邮箱地址。权限：只读及以上。下一步：把用户 id 放入 schedules_create/schedules_update 的 notify_user_ids。",
 	},
 	"notify_channels_get": {
-		Description: "用途：按 ID 查看单个通知渠道的元数据。场景：确认渠道类型、名称和启用状态，或执行更新前读取 ID。返回：渠道 id、名称、类型、启用状态、是否有密钥；不返回地址、收件人或密钥。权限：只读及以上。",
+		Description: "用途：按 ID 查看单个通知渠道的元数据。场景：确认渠道名称和启用状态，或执行更新前读取 ID。返回：渠道 id、名称、类型、启用状态、是否有 SMTP 密码；不返回 SMTP 地址或密码。权限：只读及以上。",
 		Params:      map[string]string{"id": "通知渠道 ID，来自 notify_channels_list。"},
 	},
 	"notify_channels_create": {
-		Description: "用途：新增通知渠道（仅管理员）。场景：为定时任务准备 Webhook、飞书、钉钉、企业微信机器人或 SMTP 邮件通知。返回：新渠道 id、名称、类型、启用状态。注意：secret 只写入不返回；email 类型必须提供 email 对象，其他类型必须提供 url。",
+		Description: "用途：新增邮件通知渠道（仅管理员）。场景：为定时任务准备 SMTP 发信配置。返回：新渠道 id、名称、类型、启用状态。注意：secret 只写入不返回；收件人由定时任务选择用户，不在渠道中配置。",
 		Params: map[string]string{
 			"name":    "渠道名称，平台内唯一。",
-			"type":    "渠道类型：webhook、feishu、dingtalk、wecom 或 email。",
+			"type":    "渠道类型，目前仅支持 email。",
 			"enabled": "是否启用，默认 true。",
-			"url":     "Webhook 或机器人地址；非 email 类型必填。",
-			"secret":  "加签密钥或 SMTP 密码；只写入，不会在响应中返回，留空表示不使用认证。",
-			"email":   "SMTP 配置对象：host、port、username、from、from_name、to、tls（ssl/starttls/none）；to 为收件人数组，最多 20 个。",
+			"secret":  "SMTP 密码或授权码；只写入，不会在响应中返回，留空表示不使用认证。",
+			"email":   "SMTP 配置对象：host、port、username、from、from_name、tls（ssl/starttls/none）；不含收件人。",
 		},
 	},
 	"notify_channels_update": {
-		Description: "用途：更新通知渠道（仅管理员）。场景：改名、调整地址或 SMTP 配置、轮换密钥、启停渠道。返回：更新后的渠道元数据。注意：省略字段保留原值；secret 留空表示不修改；切换类型且未提供新 secret 时会清空旧密钥。",
+		Description: "用途：更新邮件通知渠道（仅管理员）。场景：改名、调整 SMTP 配置、轮换密码、启停渠道。返回：更新后的渠道元数据。注意：省略字段保留原值；secret 留空表示不修改。",
 		Params: map[string]string{
 			"id":      "通知渠道 ID，来自 notify_channels_list。",
 			"name":    "新名称；省略保留原值。",
-			"type":    "新类型；省略保留原类型。",
+			"type":    "新类型；目前仅支持 email，省略保留原类型。",
 			"enabled": "是否启用；省略保留原状态。",
-			"url":     "Webhook 或机器人地址；省略保留原地址。",
-			"secret":  "新加签密钥或 SMTP 密码；留空保持原值。",
+			"secret":  "新 SMTP 密码；留空保持原值。",
 			"email":   "完整 SMTP 配置对象；省略保留原配置。",
 		},
 	},
 	"notify_channels_delete": {
-		Description: "用途：删除通知渠道（仅管理员）。场景：渠道废弃或机器人失效。返回：deleted=true。注意：引用该渠道的定时任务之后不会再收到通知；删除不可恢复。",
+		Description: "用途：删除通知渠道（仅管理员）。场景：渠道废弃或 SMTP 配置失效。返回：deleted=true。注意：引用该渠道的定时任务之后不会再收到通知；删除不可恢复。",
 		Params:      map[string]string{"id": "通知渠道 ID，来自 notify_channels_list。"},
 	},
 	"notify_channels_test": {
-		Description: "用途：向指定通知渠道发送一条测试消息（仅管理员）。场景：新增或修改渠道后验证配置是否可用。返回：ok=true 和渠道响应摘要；邮件渠道会真实发送 SMTP 邮件。",
-		Params:      map[string]string{"id": "通知渠道 ID，来自 notify_channels_list。"},
+		Description: "用途：向指定通知渠道发送一条测试邮件（仅管理员）。场景：新增或修改渠道后验证 SMTP 配置是否可用。必须提供 user_id，测试邮件会发送到该用户个人资料中的邮箱。返回：ok=true 和响应摘要。",
+		Params: map[string]string{
+			"id":      "通知渠道 ID，来自 notify_channels_list。",
+			"user_id": "测试接收用户 ID，来自 notify_recipients_list；该用户必须启用且已配置邮箱。",
+		},
 	},
 	"executions_list": {
 		Description: "用途：查询执行历史并获取 execution_id。场景：用户问“刚才执行成功了吗”“某工具/流程/定时任务的历史”“最近的临时命令”。返回：执行 id、类型、状态、名称、主机数、创建人、时间；可按资产和状态筛选。下一步：executions_get 看结果，executions_events/log 看输出。",
@@ -207,7 +211,7 @@ var toolGuides = map[string]toolGuide{
 		},
 	},
 	"users_list": {
-		Description: "用途：查询平台用户及角色/启用状态。场景：管理员需要用户 ID 做审计筛选，或确认账号状态。返回：用户 id、用户名、显示名、角色、启用状态；不含密码哈希或会话。仅 admin 角色且 Token 具备 admin scope 可用。",
+		Description: "用途：查询平台用户及角色/启用状态。场景：管理员需要用户 ID 做审计筛选，或确认账号状态。返回：用户 id、用户名、显示名、角色、启用状态；不含邮箱地址、密码哈希或会话。仅 admin 角色且 Token 具备 admin scope 可用。",
 	},
 	"hosts_test": {
 		Description: "用途：测试主机 SSH 连通性并刷新环境能力/指纹。场景：执行前确认主机可达，或指纹变化后需要重新信任。返回：连通结果、延迟、用户、OS、SFTP 能力、指纹；指纹变化会报错并返回实际指纹。权限：仅管理员。下一步：hosts_fingerprint_update 更新可信指纹。",
@@ -495,7 +499,7 @@ var toolGuides = map[string]toolGuide{
 		Params:      map[string]string{"id": "流程 ID，来自 flows_list。"},
 	},
 	"schedules_create": {
-		Description: "用途：创建定时任务。场景：按 cron 周期执行工具或流程。返回：任务 id、cron、下次运行时间。下一步：schedules_preview 校验时间，schedules_run 立即测试，schedules_enable 启停。",
+		Description: "用途：创建定时任务。场景：按 cron 周期执行工具或流程。返回：任务 id、cron、下次运行时间。下一步：schedules_preview 校验时间，schedules_run 立即测试，schedules_enable 启停。通知为可选项：notify_channel_ids 与 notify_user_ids 必须成对提供；用户需已配置邮箱（notify_recipients_list 的 has_email=true），邮件发送到用户个人邮箱。",
 		Params: map[string]string{
 			"name":               "任务名称，平台内唯一。",
 			"category":           "分类路径，例如 运维/发布/日常；留空归入默认分类。",
@@ -505,18 +509,28 @@ var toolGuides = map[string]toolGuide{
 			"host_ids":           "工具任务必填：主机 ID 数组，来自 hosts_list；流程任务不需要，主机由流程节点决定。",
 			"cron_expr":          "5 段 cron 表达式，例如 0 2 * * * 表示每天 02:00；不支持秒级。",
 			"concurrency_policy": "并发策略：skip（上次未结束时跳过）或 queue（排队等待）；默认 skip。",
-			"notify_channel_ids": "可选通知渠道 ID 数组，来自 notify_channels_list。",
+			"notify_channel_ids": "可选邮件通知渠道 ID 数组，来自 notify_channels_list。",
+			"notify_user_ids":    "通知对象用户 ID 数组，来自 notify_recipients_list；配置渠道后必填，邮件发送到各用户个人邮箱。",
 			"notify_events":      "通知时机：failure（仅失败）或 always（每次）；默认 failure。",
 			"enabled":            "是否启用，默认 true；停用后不会自动触发。",
 		},
-		Examples: []any{map[string]any{
-			"name": "每日备份", "target_kind": "tool", "target_ref_id": "<tools_list 返回的 id>",
-			"host_ids": []string{"<hosts_list 返回的 id>"}, "cron_expr": "0 2 * * *",
-			"concurrency_policy": "skip", "notify_events": "failure", "enabled": true,
-		}},
+		Examples: []any{
+			map[string]any{
+				"name": "每日备份", "target_kind": "tool", "target_ref_id": "<tools_list 返回的 id>",
+				"host_ids": []string{"<hosts_list 返回的 id>"}, "cron_expr": "0 2 * * *",
+				"concurrency_policy": "skip", "notify_events": "failure", "enabled": true,
+			},
+			map[string]any{
+				"name": "每日备份（失败通知）", "target_kind": "tool", "target_ref_id": "<tools_list 返回的 id>",
+				"host_ids": []string{"<hosts_list 返回的 id>"}, "cron_expr": "0 2 * * *",
+				"notify_channel_ids": []string{"<notify_channels_list 返回的 id>"},
+				"notify_user_ids":    []string{"<notify_recipients_list 中 has_email=true 的用户 id>"},
+				"notify_events":      "failure", "enabled": true,
+			},
+		},
 	},
 	"schedules_update": {
-		Description: "用途：更新定时任务配置。场景：改 cron、目标、参数、主机、通知或启停。返回：更新后的任务。注意：先 schedules_get 读取当前值；省略的字段保留原值；cron 修改后用 schedules_next_runs 校验。",
+		Description: "用途：更新定时任务配置。场景：改 cron、目标、参数、主机、通知或启停。返回：更新后的任务。注意：先 schedules_get 读取当前值；省略的字段保留原值；通知渠道与通知对象成对配置；不再通知时同时传入空数组清空 notify_channel_ids 和 notify_user_ids；cron 修改后用 schedules_next_runs 校验。",
 		Params: map[string]string{
 			"id":                 "定时任务 ID，来自 schedules_list。",
 			"name":               "任务名称，平台内唯一。",
@@ -528,6 +542,7 @@ var toolGuides = map[string]toolGuide{
 			"cron_expr":          "5 段 cron 表达式。",
 			"concurrency_policy": "skip 或 queue；省略保留原策略。",
 			"notify_channel_ids": "通知渠道 ID 数组；省略保留原渠道。",
+			"notify_user_ids":    "通知对象用户 ID 数组；省略保留原对象；配置渠道时不能为空。",
 			"notify_events":      "failure 或 always；省略保留原设置。",
 			"enabled":            "是否启用；省略保留原状态。",
 		},

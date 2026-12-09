@@ -6,6 +6,7 @@ export interface UserView {
   id: string;
   username: string;
   display_name: string;
+  email: string;
   role: Role;
   enabled: boolean;
   must_change_password: boolean;
@@ -17,6 +18,7 @@ export interface UserView {
 export interface CreateUserInput {
   username: string;
   display_name: string;
+  email?: string;
   role: Role;
   password: string;
 }
@@ -32,9 +34,13 @@ export function createUser(input: CreateUserInput): Promise<UserView> {
 
 export function updateUser(
   id: string,
-  input: { display_name: string; role: Role; enabled: boolean },
+  input: { display_name: string; role: Role; email: string; enabled: boolean },
 ): Promise<UserView> {
   return request<UserView>("PUT", `/users/${id}`, input);
+}
+
+export function updateProfile(email: string): Promise<UserView> {
+  return request<UserView>("PUT", "/auth/profile", { email });
 }
 
 export function resetUserPassword(id: string, password: string): Promise<void> {

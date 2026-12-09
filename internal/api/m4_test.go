@@ -2,9 +2,7 @@ package api
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -13,16 +11,12 @@ import (
 func TestNotifyChannelApi(t *testing.T) {
 	e := newTestEnv(t)
 	admin := adminCookie(t, e)
-	var body string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		body = string(b)
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer srv.Close()
 
 	w := e.do(t, http.MethodPost, "/api/v1/notify-channels", map[string]any{
-		"name": "ops-webhook", "type": "webhook", "url": srv.URL, "enabled": true,
+		"name": "ops-mail", "type": "email", "enabled": true,
+		"email": map[string]any{
+			"host": "smtp.example.com", "port": 465, "from": "sender@example.com", "tls": "ssl",
+		},
 	}, admin)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("create channel status = %d, body = %s", w.Code, w.Body.String())
@@ -30,7 +24,8 @@ func TestNotifyChannelApi(t *testing.T) {
 	var ch map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &ch)
 	id := ch["id"].(string)
-	if ch["has_secret"] != false || ch["url"] != srv.URL {
+	email, _ := ch["email"].(map[string]any)
+	if ch["has_secret"] != false || email["host"] != "smtp.example.com" {
 		t.Fatalf("channel = %+v", ch)
 	}
 
@@ -42,20 +37,18 @@ func TestNotifyChannelApi(t *testing.T) {
 		t.Fatalf("operator list status = %d", w.Code)
 	}
 	if w := e.do(t, http.MethodPost, "/api/v1/notify-channels", map[string]any{
-		"name": "x", "type": "webhook", "url": "http://127.0.0.1:9/hook",
+		"name": "x", "type": "email",
+		"email": map[string]any{"host": "smtp.example.com", "from": "a@b.com"},
 	}, operator); w.Code != http.StatusForbidden {
 		t.Fatalf("operator channel create status = %d", w.Code)
 	}
-	if w := e.do(t, http.MethodPost, "/api/v1/notify-channels/"+id+"/test", nil, admin); w.Code != http.StatusOK {
-		t.Fatalf("test status = %d, body = %s", w.Code, w.Body.String())
-	}
-	if body == "" || !strings.Contains(body, "测试通知") {
-		t.Fatalf("webhook body = %q", body)
+	if w := e.do(t, http.MethodPost, "/api/v1/notify-channels/"+id+"/test", map[string]any{}, admin); w.Code != http.StatusBadRequest {
+		t.Fatalf("test without user status = %d, body = %s", w.Code, w.Body.String())
 	}
 	if w := e.do(t, http.MethodDelete, "/api/v1/notify-channels/"+id, nil, admin); w.Code != http.StatusNoContent {
 		t.Fatalf("delete status = %d", w.Code)
 	}
-	if e.auditCount(t, "notify.create") != 1 || e.auditCount(t, "notify.test") != 1 || e.auditCount(t, "notify.delete") != 1 {
+	if e.auditCount(t, "notify.create") != 1 || e.auditCount(t, "notify.delete") != 1 {
 		t.Fatal("notify audit entries missing")
 	}
 }

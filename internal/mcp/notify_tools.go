@@ -12,7 +12,6 @@ type notifyChannelArg struct {
 	ID      string             `json:"id"`
 	Name    string             `json:"name"`
 	Type    string             `json:"type"`
-	URL     string             `json:"url"`
 	Secret  string             `json:"secret"`
 	Email   notify.EmailConfig `json:"email"`
 	Enabled *bool              `json:"enabled"`
@@ -24,7 +23,7 @@ func (in notifyChannelArg) toInput() notify.Input {
 		enabled = *in.Enabled
 	}
 	return notify.Input{
-		Name: in.Name, Type: in.Type, URL: in.URL, Secret: in.Secret,
+		Name: in.Name, Type: in.Type, Secret: in.Secret,
 		Email: in.Email, Enabled: enabled,
 	}
 }
@@ -55,16 +54,15 @@ func emailChannelSchema() map[string]any {
 		"username":  strProp("SMTP 用户名；留空表示服务器不需要认证"),
 		"from":      strProp("发件人邮箱"),
 		"from_name": strProp("发件人名称"),
-		"to":        arrayStringProp("收件人邮箱数组，最多 20 个"),
 		"tls":       enumProp("加密方式", "ssl", "starttls", "none"),
-	}, "host", "from", "to")
+	}, "host", "from")
 }
 
 func (s *Service) notifyToolDefs() []toolDefinition {
 	return []toolDefinition{
 		{
 			Name: "notify_channels_list", Category: "通知渠道", Title: "通知渠道列表", scope: "read", role: "viewer",
-			Description: "查询通知渠道元数据。返回：渠道 id、名称、类型（webhook/feishu/dingtalk/wecom/email）、启用状态、是否有密钥；不返回 Webhook 地址、邮件收件人或密钥。",
+			Description: "查询通知渠道元数据。返回：渠道 id、名称、类型（email）、启用状态、是否有 SMTP 密码；不返回 SMTP 地址或密码。通知对象是用户，不在渠道里配置。",
 			InputSchema: schema(map[string]any{}),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
 				channels, err := s.notifier.List(ctx)
@@ -79,8 +77,20 @@ func (s *Service) notifyToolDefs() []toolDefinition {
 			},
 		},
 		{
+			Name: "notify_recipients_list", Category: "通知渠道", Title: "通知对象列表", scope: "read", role: "viewer",
+			Description: "查询可选的定时任务通知对象（平台用户）。返回：用户 id、用户名、显示名、启用状态、是否已配置接收邮箱；不返回邮箱地址。下一步：把用户 id 放入 schedules_create/schedules_update 的 notify_user_ids。",
+			InputSchema: schema(map[string]any{}),
+			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
+				users, err := s.auth.ListNotifyRecipients(ctx)
+				if err != nil {
+					return nil, fmt.Errorf("查询通知对象失败: %w", err)
+				}
+				return map[string]any{"items": users, "total": len(users)}, nil
+			},
+		},
+		{
 			Name: "notify_channels_get", Category: "通知渠道", Title: "通知渠道详情", scope: "read", role: "viewer",
-			Description: "按 ID 查询通知渠道元数据；不返回 Webhook 地址、邮件收件人或密钥。",
+			Description: "按 ID 查询通知渠道元数据；不返回 SMTP 地址或密码。",
 			InputSchema: schema(map[string]any{"id": strProp("通知渠道 ID")}, "id"),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
 				id := argString(args, "id")
@@ -96,15 +106,14 @@ func (s *Service) notifyToolDefs() []toolDefinition {
 		},
 		{
 			Name: "notify_channels_create", Category: "通知渠道", Title: "新增通知渠道", scope: "admin", role: "admin",
-			Description: "新增通知渠道（仅管理员）。webhook/feishu/dingtalk/wecom 需要 url；email 需要 email 对象（SMTP 配置）。secret 只写入，不会在响应中返回。",
+			Description: "新增邮件通知渠道（仅管理员）。只需配置 SMTP；收件人由定时任务选择用户后读取其个人邮箱，不在渠道中配置。secret 为 SMTP 密码，只写入，不会在响应中返回。",
 			InputSchema: schema(map[string]any{
 				"name":    strProp("渠道名称，平台内唯一"),
-				"type":    enumProp("渠道类型", "webhook", "feishu", "dingtalk", "wecom", "email"),
+				"type":    enumProp("渠道类型，目前仅支持 email", "email"),
 				"enabled": boolProp("是否启用，默认 true"),
-				"url":     strProp("Webhook/机器人地址；非 email 类型必填"),
-				"secret":  strProp("加签密钥或 SMTP 密码；只写入，不返回"),
+				"secret":  strProp("SMTP 密码或授权码；只写入，不返回"),
 				"email":   emailChannelSchema(),
-			}, "name", "type"),
+			}, "name", "email"),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
 				var in notifyChannelArg
 				if err := decodeObject(args, &in); err != nil {
@@ -119,14 +128,13 @@ func (s *Service) notifyToolDefs() []toolDefinition {
 		},
 		{
 			Name: "notify_channels_update", Category: "通知渠道", Title: "编辑通知渠道", scope: "admin", role: "admin",
-			Description: "更新通知渠道（仅管理员）。省略的字段保留原值；secret 留空表示不修改；切换类型且未提供新 secret 时会清空旧密钥。",
+			Description: "更新邮件通知渠道（仅管理员）。省略的字段保留原值；secret 留空表示不修改 SMTP 密码。",
 			InputSchema: schema(map[string]any{
 				"id":      strProp("通知渠道 ID"),
 				"name":    strProp("新名称；省略保留原值"),
-				"type":    enumProp("渠道类型", "webhook", "feishu", "dingtalk", "wecom", "email"),
+				"type":    enumProp("渠道类型，目前仅支持 email", "email"),
 				"enabled": boolProp("是否启用；省略保留原值"),
-				"url":     strProp("Webhook/机器人地址；省略保留原值"),
-				"secret":  strProp("新加签密钥或 SMTP 密码；留空保持原值"),
+				"secret":  strProp("新 SMTP 密码；留空保持原值"),
 				"email":   emailChannelSchema(),
 			}, "id"),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
@@ -139,7 +147,7 @@ func (s *Service) notifyToolDefs() []toolDefinition {
 					return nil, notifyError(err)
 				}
 				in := notify.Input{
-					Name: existing.Name, Type: existing.Type, URL: existing.URL,
+					Name: existing.Name, Type: existing.Type,
 					Enabled: existing.Enabled,
 				}
 				if existing.Email != nil {
@@ -150,9 +158,6 @@ func (s *Service) notifyToolDefs() []toolDefinition {
 				}
 				if _, ok := args["type"]; ok {
 					in.Type = argString(args, "type")
-				}
-				if _, ok := args["url"]; ok {
-					in.URL = argString(args, "url")
 				}
 				if _, ok := args["secret"]; ok {
 					in.Secret = rawStringArg(args, "secret")
@@ -189,18 +194,22 @@ func (s *Service) notifyToolDefs() []toolDefinition {
 		},
 		{
 			Name: "notify_channels_test", Category: "通知渠道", Title: "测试通知渠道", scope: "admin", role: "admin",
-			Description: "向指定通知渠道发送一条测试消息（仅管理员）。邮件渠道会真实发送 SMTP 邮件；返回渠道服务的响应摘要。",
-			InputSchema: schema(map[string]any{"id": strProp("通知渠道 ID")}, "id"),
+			Description: "向指定通知渠道发送一条测试邮件（仅管理员）。必须传入 user_id：测试邮件会发送到该用户个人资料中配置的邮箱；用户未启用或未配置邮箱时失败。",
+			InputSchema: schema(map[string]any{
+				"id":      strProp("通知渠道 ID"),
+				"user_id": strProp("测试接收用户 ID，来自 notify_recipients_list"),
+			}, "id", "user_id"),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
 				id := argString(args, "id")
-				if id == "" {
-					return nil, errors.New("缺少通知渠道 ID")
+				userID := argString(args, "user_id")
+				if id == "" || userID == "" {
+					return nil, errors.New("需要 id 和 user_id")
 				}
-				response, err := s.notifier.Test(ctx, id)
+				response, err := s.notifier.Test(ctx, id, userID)
 				if err != nil {
 					return nil, notifyError(err)
 				}
-				return map[string]any{"ok": true, "response": response}, nil
+				return map[string]any{"ok": true, "user_id": userID, "response": response}, nil
 			},
 		},
 	}

@@ -3,9 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 )
 
@@ -19,45 +17,41 @@ func TestMCPNotifyChannelTools(t *testing.T) {
 	ensureOperator(t, e)
 	operatorToken := createMCPTokenForUser(t, e, admin, "notify-operator", "operator1", []string{"read", "execute"})
 
-	var hits int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt32(&hits, 1)
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	}))
-	defer srv.Close()
+	smtpHost, smtpPort, smtpRecipients := startAPITestSMTP(t)
 
 	created := mcpManageOK(t, e, adminToken, "notify_channels_create", map[string]any{
-		"name": "mcp-hook", "type": "webhook", "url": srv.URL, "secret": "sign-token", "enabled": true,
+		"name": "mcp-mail", "type": "email", "secret": "smtp-password", "enabled": true,
+		"email": map[string]any{
+			"host": smtpHost, "port": smtpPort, "from": "spool@example.com",
+			"from_name": "Spool", "tls": "none",
+		},
 	})
 	channelID := created["id"].(string)
-	if created["type"] != "webhook" || created["has_secret"] != true {
+	if created["type"] != "email" || created["has_secret"] != true {
 		t.Fatalf("notify_channels_create = %+v", created)
 	}
 	raw, _ := json.Marshal(created)
-	if strings.Contains(string(raw), srv.URL) || strings.Contains(string(raw), "sign-token") {
+	if strings.Contains(string(raw), smtpHost) || strings.Contains(string(raw), "smtp-password") {
 		t.Fatalf("create response leaked config: %s", raw)
 	}
 
-	// Read-only users can list and get metadata, but not write.
+	// Read-only users can list, get and discover recipients, but not write.
 	list := mcpManageOK(t, e, viewerToken, "notify_channels_list", map[string]any{})
 	items := list["items"].([]any)
 	if len(items) != 1 {
 		t.Fatalf("viewer list = %+v", list)
 	}
 	item := items[0].(map[string]any)
-	if _, ok := item["url"]; ok {
-		t.Fatalf("list leaked url: %+v", item)
+	if _, ok := item["email"]; ok {
+		t.Fatalf("list leaked email config: %+v", item)
 	}
 	got := mcpManageOK(t, e, viewerToken, "notify_channels_get", map[string]any{"id": channelID})
-	if got["name"] != "mcp-hook" {
+	if got["name"] != "mcp-mail" {
 		t.Fatalf("notify_channels_get = %+v", got)
 	}
-	if _, ok := got["email"]; ok {
-		t.Fatalf("get leaked email config: %+v", got)
-	}
 	if call := mcpToolCall(t, e, viewerToken, "notify_channels_create", map[string]any{
-		"name": "nope", "type": "webhook", "url": srv.URL,
+		"name": "nope", "type": "email",
+		"email": map[string]any{"host": smtpHost, "from": "a@b.com"},
 	}); call.Error == nil {
 		t.Fatalf("viewer notify create should be denied: %+v", call)
 	}
@@ -65,28 +59,52 @@ func TestMCPNotifyChannelTools(t *testing.T) {
 		t.Fatalf("operator notify delete should be denied: %+v", call)
 	}
 
-	// Partial update preserves the omitted URL and secret.
+	// Partial update preserves the omitted SMTP config and secret.
 	updated := mcpManageOK(t, e, adminToken, "notify_channels_update", map[string]any{
-		"id": channelID, "name": "mcp-hook-2",
+		"id": channelID, "name": "mcp-mail-2",
 	})
-	if updated["name"] != "mcp-hook-2" || updated["has_secret"] != true {
+	if updated["name"] != "mcp-mail-2" || updated["has_secret"] != true {
 		t.Fatalf("notify_channels_update = %+v", updated)
 	}
 
-	testResult := mcpManageOK(t, e, adminToken, "notify_channels_test", map[string]any{"id": channelID})
+	// Recipients are users with their own email; the list does not expose it.
+	w := e.do(t, http.MethodPost, "/api/v1/users", map[string]any{
+		"username": "rcpt", "display_name": "接收人", "email": "rcpt@example.com",
+		"role": "operator", "password": "rcptpass123",
+	}, admin)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create user = %d %s", w.Code, w.Body.String())
+	}
+	var user map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &user)
+	recipients := mcpManageOK(t, e, viewerToken, "notify_recipients_list", map[string]any{})
+	recRaw, _ := json.Marshal(recipients)
+	if strings.Contains(string(recRaw), "rcpt@example.com") || !strings.Contains(string(recRaw), `"has_email":true`) {
+		t.Fatalf("notify_recipients_list = %s", recRaw)
+	}
+	users := mcpManageOK(t, e, adminToken, "users_list", map[string]any{})
+	usersRaw, _ := json.Marshal(users)
+	if strings.Contains(string(usersRaw), "rcpt@example.com") {
+		t.Fatalf("users_list leaked email: %s", usersRaw)
+	}
+
+	if call := mcpToolCall(t, e, adminToken, "notify_channels_test", map[string]any{"id": channelID}); !call.Result.IsError {
+		t.Fatalf("test without user should fail: %+v", call)
+	}
+	testResult := mcpManageOK(t, e, adminToken, "notify_channels_test", map[string]any{
+		"id": channelID, "user_id": user["id"],
+	})
 	if testResult["ok"] != true {
 		t.Fatalf("notify_channels_test = %+v", testResult)
 	}
-	if atomic.LoadInt32(&hits) == 0 {
-		t.Fatal("test notification did not reach the webhook")
+	if len(*smtpRecipients) == 0 || !strings.Contains(strings.Join(*smtpRecipients, ","), "rcpt@example.com") {
+		t.Fatalf("SMTP recipients = %v", *smtpRecipients)
 	}
 
 	email := mcpManageOK(t, e, adminToken, "notify_channels_create", map[string]any{
-		"name": "mcp-mail", "type": "email",
+		"name": "mcp-mail-3", "type": "email",
 		"email": map[string]any{
-			"host": "smtp.example.com", "port": 465, "username": "sender@example.com",
-			"from": "sender@example.com", "from_name": "Spool", "tls": "ssl",
-			"to": []string{"ops@example.com"},
+			"host": "smtp.example.com", "port": 465, "from": "sender@example.com", "tls": "ssl",
 		},
 	})
 	if email["type"] != "email" || email["has_secret"] != false {

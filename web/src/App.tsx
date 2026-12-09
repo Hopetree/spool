@@ -40,6 +40,7 @@ const Hosts = lazyPage(() => import("./pages/Hosts"));
 const Login = lazyPage(() => import("./pages/Login"));
 const Mcp = lazyPage(() => import("./pages/Mcp"));
 const Password = lazyPage(() => import("./pages/Password"));
+const Profile = lazyPage(() => import("./pages/Profile"));
 const ScheduleDetail = lazyPage(() => import("./pages/ScheduleDetail"));
 const ScheduleEditor = lazyPage(() => import("./pages/ScheduleEditor"));
 const ScheduleExecutions = lazyPage(() => import("./pages/ScheduleExecutions"));
@@ -88,6 +89,7 @@ const router = createBrowserRouter([
           { path: "users", element: <Users /> },
           { path: "audit", element: <Audit /> },
           { path: "password", element: <Password /> },
+          { path: "profile", element: <Profile /> },
         ],
       },
     ],

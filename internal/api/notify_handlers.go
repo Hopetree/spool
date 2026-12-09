@@ -13,7 +13,6 @@ import (
 type channelInput struct {
 	Name    string             `json:"name"`
 	Type    string             `json:"type"`
-	URL     string             `json:"url"`
 	Secret  string             `json:"secret"`
 	Email   notify.EmailConfig `json:"email"`
 	Enabled *bool              `json:"enabled"`
@@ -24,7 +23,7 @@ func (in channelInput) toServiceInput() notify.Input {
 	if in.Enabled != nil {
 		enabled = *in.Enabled
 	}
-	return notify.Input{Name: in.Name, Type: in.Type, URL: in.URL, Secret: in.Secret, Email: in.Email, Enabled: enabled}
+	return notify.Input{Name: in.Name, Type: in.Type, Secret: in.Secret, Email: in.Email, Enabled: enabled}
 }
 
 func writeChannelError(c *gin.Context, err error) {
@@ -109,10 +108,19 @@ func deleteChannelHandler(d Deps) gin.HandlerFunc {
 	}
 }
 
+type testChannelInput struct {
+	UserID string `json:"user_id"`
+}
+
 func testChannelHandler(d Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		var in testChannelInput
+		if err := c.ShouldBindJSON(&in); err != nil || in.UserID == "" {
+			fail(c, http.StatusBadRequest, "validation_failed", "请选择测试接收用户", nil)
+			return
+		}
 		u := currentUser(c)
-		resp, err := d.Notify.Test(c.Request.Context(), c.Param("id"))
+		resp, err := d.Notify.Test(c.Request.Context(), c.Param("id"), in.UserID)
 		if err != nil {
 			var ve *notify.ValidationError
 			if errors.As(err, &ve) {
@@ -129,6 +137,7 @@ func testChannelHandler(d Deps) gin.HandlerFunc {
 		writeAudit(c, d, audit.Entry{
 			ActorID: u.ID, ActorName: u.Username, Action: "notify.test",
 			ResourceType: "notify_channel", ResourceID: c.Param("id"),
+			Summary: map[string]any{"user_id": in.UserID},
 		})
 		ok(c, gin.H{"ok": true, "response": resp})
 	}
