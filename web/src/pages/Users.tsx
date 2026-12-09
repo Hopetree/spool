@@ -100,37 +100,42 @@ export default function Users() {
         loading={isLoading}
         dataSource={data}
         columns={[
-          { title: "用户名", dataIndex: "username" },
-          { title: "显示名", dataIndex: "display_name" },
+          { title: "用户名", dataIndex: "username", width: 100, ellipsis: true },
+          { title: "显示名", dataIndex: "display_name", width: 130, ellipsis: true },
           {
             title: "通知邮箱",
             dataIndex: "email",
+            width: 190,
             ellipsis: true,
             render: (v: string) => v || "—",
           },
           {
             title: "角色",
             dataIndex: "role",
+            width: 90,
             render: (v: Role) => <Tag color={roleColor[v]}>{roleLabel[v] ?? v}</Tag>,
           },
           {
             title: "状态",
             dataIndex: "enabled",
+            width: 80,
             render: (v: boolean) => (v ? <Tag color="green">启用</Tag> : <Tag>停用</Tag>),
           },
           {
             title: "需改密",
             dataIndex: "must_change_password",
+            width: 80,
             render: (v: boolean) => (v ? "是" : "否"),
           },
           {
             title: "最近登录",
             dataIndex: "last_login_at",
+            width: 160,
             render: (v: number | null) => (v ? dayjs(v).format("YYYY-MM-DD HH:mm") : "—"),
           },
           {
             title: "操作",
-            width: 160,
+            width: 180,
             render: (_, r) => (
               <RowActions
                 inline={2}
