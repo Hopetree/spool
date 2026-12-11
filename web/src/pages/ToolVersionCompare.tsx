@@ -1,83 +1,12 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { Button, Card, Empty, Segmented, Select, Space, Typography } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { getTool, listVersions, type ToolParam, type ToolVersion } from "../api/tools";
+import { getTool, listVersions } from "../api/tools";
+import DiffSection from "../components/DiffSection";
 import PageHeader from "../components/PageHeader";
-import VersionDiff, { diffStats, mergeDiffStats, type DiffMode, type DiffStats } from "../components/VersionDiff";
-
-function formatParam(param: ToolParam): string {
-  return [
-    `${param.name}（${param.label || param.name}）`,
-    `类型=${param.type}`,
-    `必填=${param.required ? "是" : "否"}`,
-    `默认=${param.default || "—"}`,
-    `候选项=${param.options.length ? param.options.join(", ") : "—"}`,
-    `敏感=${param.sensitive ? "是" : "否"}`,
-    `说明=${param.description || "—"}`,
-  ].join(" ");
-}
-
-function basicInfoText(version: ToolVersion): string {
-  const lines = [
-    `版本号: v${version.version_no}`,
-    `类型: ${version.type === "python" ? "Python" : "Shell"}`,
-    `解释器: ${version.interpreter || "—"}`,
-    `超时: ${version.timeout_sec} 秒`,
-    `sudo -n: ${version.sudo ? "是" : "否"}`,
-    `变更说明: ${version.change_note || "—"}`,
-    `创建人: ${version.created_by_name || version.created_by || "—"}`,
-  ];
-  if (version.params.length === 0) {
-    lines.push("参数: 无");
-  } else {
-    lines.push("参数:");
-    version.params.forEach((param, index) => {
-      lines.push(`  ${index + 1}. ${formatParam(param)}`);
-    });
-  }
-  return lines.join("\n");
-}
-
-function DiffSection({
-  title,
-  stats,
-  open,
-  onToggle,
-  children,
-}: {
-  title: string;
-  stats: DiffStats;
-  open: boolean;
-  onToggle: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div style={{ border: "1px solid var(--app-border)", borderRadius: 8, marginBottom: 16, overflow: "hidden" }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 12,
-          padding: "10px 12px",
-          background: "var(--app-surface-muted)",
-        }}
-      >
-        <Space size={10}>
-          <Typography.Text strong>{title}</Typography.Text>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {stats.added || stats.deleted ? `新增 ${stats.added} 行 / 删除 ${stats.deleted} 行` : "无变化"}
-          </Typography.Text>
-        </Space>
-        <Button type="link" size="small" onClick={onToggle}>
-          {open ? "收起" : "展开"}
-        </Button>
-      </div>
-      {open && children}
-    </div>
-  );
-}
+import VersionDiff, { diffStats, mergeDiffStats, type DiffMode } from "../components/VersionDiff";
+import { versionInfoText } from "../utils/toolDiff";
 
 export default function ToolVersionCompare() {
   const { id } = useParams();
@@ -116,7 +45,7 @@ export default function ToolVersionCompare() {
   const basicStats = useMemo(
     () =>
       fromVersion && toVersion
-        ? diffStats(basicInfoText(fromVersion), basicInfoText(toVersion))
+        ? diffStats(versionInfoText(fromVersion), versionInfoText(toVersion))
         : { added: 0, deleted: 0 },
     [fromVersion, toVersion],
   );
@@ -223,8 +152,8 @@ export default function ToolVersionCompare() {
                 onToggle={() => setOpenBasic((value) => !value)}
               >
                 <VersionDiff
-                  oldText={basicInfoText(fromVersion)}
-                  newText={basicInfoText(toVersion)}
+                  oldText={versionInfoText(fromVersion)}
+                  newText={versionInfoText(toVersion)}
                   mode={mode}
                 />
               </DiffSection>

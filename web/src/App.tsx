@@ -45,6 +45,7 @@ const ScheduleDetail = lazyPage(() => import("./pages/ScheduleDetail"));
 const ScheduleEditor = lazyPage(() => import("./pages/ScheduleEditor"));
 const ScheduleExecutions = lazyPage(() => import("./pages/ScheduleExecutions"));
 const Schedules = lazyPage(() => import("./pages/Schedules"));
+const ToolCompare = lazyPage(() => import("./pages/ToolCompare"));
 const ToolDetail = lazyPage(() => import("./pages/ToolDetail"));
 const ToolEditor = lazyPage(() => import("./pages/ToolEditor"));
 const ToolExecutions = lazyPage(() => import("./pages/ToolExecutions"));
@@ -68,6 +69,7 @@ const router = createBrowserRouter([
           { path: "tools/executions", element: <ToolExecutions /> },
           { path: "tools/new", element: <ToolEditor /> },
           { path: "tools/:id/edit", element: <ToolEditor /> },
+          { path: "tools/:id/compare", element: <ToolCompare /> },
           { path: "tools/:id/versions/compare", element: <ToolVersionCompare /> },
           { path: "tools/:id", element: <ToolDetail /> },
           { path: "flows", element: <Flows /> },

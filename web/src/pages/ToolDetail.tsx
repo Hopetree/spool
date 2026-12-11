@@ -349,36 +349,41 @@ export default function ToolDetail() {
               </Button>
             )}
             {canManage && <Button onClick={() => navigate(`/tools/${id}/edit`)}>编辑</Button>}
-            {canManage && (
-              <Dropdown
-                trigger={["click"]}
-                menu={{
-                  items: [
-                    { key: "copy", label: "克隆" },
-                    { key: "enabled", label: detail?.enabled ? "停用" : "启用" },
-                    { type: "divider" },
-                    { key: "delete", label: "删除工具", danger: true },
-                  ],
-                  onClick: ({ key }) => {
-                    if (key === "copy") clone.mutate();
-                    if (key === "enabled") toggleEnabled.mutate(!detail?.enabled);
-                    if (key === "delete") {
-                      modal.confirm({
-                        title: "确认删除该工具？",
-                        content: "已被流程、定时任务或执行历史使用时无法删除，只能停用。",
-                        okText: "删除",
-                        okButtonProps: { danger: true },
-                        onOk: () => removeTool.mutate(),
-                      });
-                    }
-                  },
-                }}
-              >
-                <Button>
-                  更多 <DownOutlined />
-                </Button>
-              </Dropdown>
-            )}
+            <Dropdown
+              trigger={["click"]}
+              menu={{
+                items: [
+                  { key: "compare", label: "工具对比" },
+                  ...(canManage
+                    ? [
+                        { type: "divider" as const },
+                        { key: "copy", label: "克隆" },
+                        { key: "enabled", label: detail?.enabled ? "停用" : "启用" },
+                        { type: "divider" as const },
+                        { key: "delete", label: "删除工具", danger: true },
+                      ]
+                    : []),
+                ],
+                onClick: ({ key }) => {
+                  if (key === "compare") navigate(`/tools/${id}/compare`);
+                  if (key === "copy") clone.mutate();
+                  if (key === "enabled") toggleEnabled.mutate(!detail?.enabled);
+                  if (key === "delete") {
+                    modal.confirm({
+                      title: "确认删除该工具？",
+                      content: "已被流程、定时任务或执行历史使用时无法删除，只能停用。",
+                      okText: "删除",
+                      okButtonProps: { danger: true },
+                      onOk: () => removeTool.mutate(),
+                    });
+                  }
+                },
+              }}
+            >
+              <Button>
+                更多 <DownOutlined />
+              </Button>
+            </Dropdown>
           </>
         }
       />
