@@ -28,8 +28,8 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 | scope | 效果 |
 |---|---|
 | `read` | 操作员/管理员可调用 25 个常规只读工具（包含凭据元数据、通知渠道与通知对象查询和环境变量查询）；只读用户可调用 24 个 |
-| `execute` | 操作员/管理员可调用 24 个执行与管理工具：工具/流程/定时任务增删改、克隆、启停、回滚、版本删除、cron 预览、发起执行、等待、取消、重跑、立即触发定时任务 |
-| `admin` | 管理员可调用全部 71 个工具，包括 12 个主机/分组/凭据管理与主机测试工具、4 个环境变量写工具、4 个通知渠道配置/测试工具、审计和用户查询 |
+| `execute` | 操作员/管理员可调用 25 个执行与管理工具：工具/流程/定时任务增删改、克隆、启停、回滚、版本删除、cron 预览、发起执行、等待、取消、重跑、失败流程重试、立即触发定时任务 |
+| `admin` | 管理员可调用全部 72 个工具，包括 12 个主机/分组/凭据管理与主机测试工具、4 个环境变量写工具、4 个通知渠道配置/测试工具、审计和用户查询 |
 
 - 主机、分组、凭据的写操作和主机测试仅管理员可用；操作员的 `execute` Token 不能修改主机或凭据。
 - 平台环境变量查询对所有角色开放（敏感值不返回明文）；新增、编辑、删除和批量导入仅管理员，操作员的 `execute` Token 不能修改环境变量。
@@ -41,7 +41,7 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 
 ## 工具目录
 
-当前共 71 个工具，按平台功能分类。
+当前共 72 个工具，按平台功能分类。
 
 | 分类 | 数量 | 工具 |
 |---|---:|---|
@@ -51,7 +51,7 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 | 流程管理 | 8 | `flows_list`、`flows_get`、`flows_run`、`flows_create`、`flows_update`、`flows_delete`、`flows_copy`、`flows_enable` |
 | 定时任务 | 9 | `schedules_list`、`schedules_get`、`schedules_next_runs`、`schedules_run`、`schedules_create`、`schedules_update`、`schedules_delete`、`schedules_enable`、`schedules_preview` |
 | 通知渠道 | 7 | `notify_channels_list`、`notify_channels_get`、`notify_recipients_list`（只读及以上）；`notify_channels_create`、`notify_channels_update`、`notify_channels_delete`、`notify_channels_test`（admin scope + 管理员角色） |
-| 执行管理 | 8 | `executions_list`、`executions_get`、`executions_events`、`executions_log`、`adhoc_run`、`executions_cancel`、`executions_rerun`、`executions_wait` |
+| 执行管理 | 9 | `executions_list`、`executions_get`、`executions_events`、`executions_log`、`adhoc_run`、`executions_cancel`、`executions_rerun`、`executions_retry`、`executions_wait` |
 | 文件传输 | 2 | `transfers_list`、`transfers_get` |
 | 系统管理 | 8 | `envars_list`、`envars_get`（只读及以上）、`envars_create`、`envars_update`、`envars_delete`、`envars_import`（admin scope + 管理员角色）、`audit_list`、`users_list`（admin scope + 管理员角色） |
 
@@ -66,7 +66,7 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 | 平台环境变量 | 列表、详情（敏感值不返回明文） | — | —（增删改与批量导入仅管理员） |
 | 通知渠道 | 列表、详情（不返回 SMTP 地址/密码）、通知对象（不返回邮箱） | — | —（增删改与测试发送仅管理员；测试需 user_id） |
 | 文件传输 | 历史、详情 | — | — |
-| 执行记录 | 历史、详情、事件、日志 | 取消、重跑 | `executions_wait` |
+| 执行记录 | 历史、详情、事件、日志 | 取消、重跑、失败流程重试 | `executions_wait` |
 
 分类不是独立资源，通过列表的 `category` 字段和过滤参数覆盖；执行历史通过 `kind`、`ref_id`、`schedule_id` 过滤。流程支持 `gateway` 网关节点：网关不执行脚本，只负责合流；`join_mode=any` 任一入边条件满足即触发，`all` 仅当所有入边条件都满足后才触发。
 
@@ -124,6 +124,7 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 ## 执行与幂等
 
 - `tools_run`、`flows_run`、`adhoc_run`、`schedules_run` 返回 `execution_id`，执行结果通过执行查询工具获取。
+- 失败流程用 `executions_retry`：在同一个执行记录中从失败节点继续，沿用原执行快照；失败节点在其全部目标主机上重跑，已成功节点不重跑；可能运行的节点使用工具最新版本。仅支持 `kind=flow` 且状态为 `failed`/`partial`，普通工具重跑用 `executions_rerun`。
 - 执行类工具支持可选 `idempotency_key`；同一 Token 使用相同 key 重试会返回第一次的 `execution_id`。
 - 工具/流程的敏感参数可以传入，服务端加密保存，审计不记录参数内容。
 - 文件上传/下载是二进制流，不适合作为 JSON-RPC 工具参数，因此文件传输未开放 MCP 写操作。

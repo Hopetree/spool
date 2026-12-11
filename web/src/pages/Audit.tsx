@@ -42,6 +42,7 @@ const actionLabels: Record<string, string> = {
   "execution.cancel": "取消执行",
   "execution.cancel_host": "取消主机执行",
   "execution.rerun": "重跑执行",
+  "execution.retry": "重试失败节点",
   "execution.download": "下载执行日志",
   "schedule.create": "新建定时任务",
   "schedule.update": "编辑定时任务",

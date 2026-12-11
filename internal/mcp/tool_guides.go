@@ -260,6 +260,12 @@ var toolGuides = map[string]toolGuide{
 			"idempotency_key": "可选幂等键；避免重复重跑。",
 		},
 	},
+	"executions_retry": {
+		Description: "用途：从失败节点继续执行一个失败的流程（kind=flow，状态 failed/partial）。场景：流程中某个工具节点失败，更新工具或外部条件恢复后只想重跑失败部分。返回：原 execution_id、当前状态和 retried_nodes（失败节点 ID）。行为：沿用原执行快照；失败节点在其全部目标主机上重跑，已成功节点不会重新执行；本次可能运行的节点使用工具当前最新版本；重试在同一个执行记录中继续，可用 executions_wait/events/log 观察。注意：仅流程支持；普通工具请用 executions_rerun。",
+		Params: map[string]string{
+			"execution_id": "失败的流程执行 ID，来自 executions_list，先确认 kind=flow 且 status=failed/partial。",
+		},
+	},
 	"executions_wait": {
 		Description: "用途：等待执行进入终态，避免 Agent 自己高频轮询。场景：刚调用 tools_run/flows_run/adhoc_run/schedules_run 后需要结果。返回：执行摘要和最终状态；超时返回当前状态并带 timed_out=true。下一步：用 executions_get/events/log 查看详细输出。",
 		Params: map[string]string{

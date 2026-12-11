@@ -236,7 +236,7 @@ func TestCatalogUsesFunctionalCategories(t *testing.T) {
 		"流程管理":  8,
 		"定时任务":  9,
 		"通知渠道":  7,
-		"执行管理":  8,
+		"执行管理":  9,
 		"文件传输":  2,
 		"系统管理":  8,
 	}
@@ -248,8 +248,8 @@ func TestCatalogUsesFunctionalCategories(t *testing.T) {
 	if _, ok := counts["执行操作"]; ok {
 		t.Fatalf("execution tools must use functional categories, got %v", counts)
 	}
-	if total := len(svc.Catalog()); total != 71 {
-		t.Fatalf("catalog total = %d, want 71", total)
+	if total := len(svc.Catalog()); total != 72 {
+		t.Fatalf("catalog total = %d, want 72", total)
 	}
 }
 
@@ -280,7 +280,7 @@ func TestToolAnnotationsReflectWriteTools(t *testing.T) {
 			t.Fatalf("%s should be read-only: %v", name, found[name].Annotations)
 		}
 	}
-	for _, name := range []string{"hosts_create", "hosts_delete", "tools_run", "schedules_update", "envars_create", "envars_import", "notify_channels_create", "notify_channels_update", "notify_channels_delete", "notify_channels_test"} {
+	for _, name := range []string{"hosts_create", "hosts_delete", "tools_run", "schedules_update", "executions_retry", "envars_create", "envars_import", "notify_channels_create", "notify_channels_update", "notify_channels_delete", "notify_channels_test"} {
 		if found[name].Annotations["readOnlyHint"] != false || found[name].Annotations["destructiveHint"] != true {
 			t.Fatalf("%s should be a write tool: %v", name, found[name].Annotations)
 		}

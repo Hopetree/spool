@@ -204,6 +204,15 @@ export function rerunExecution(id: string): Promise<Execution> {
   return request<Execution>("POST", `/executions/${id}/rerun`);
 }
 
+export interface RetryExecutionResult {
+  execution: Execution;
+  retried_nodes: string[];
+}
+
+export function retryExecution(id: string): Promise<RetryExecutionResult> {
+  return request<RetryExecutionResult>("POST", `/executions/${id}/retry`);
+}
+
 export async function listEvents(
   id: string,
   afterSeq = 0,

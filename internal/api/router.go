@@ -173,6 +173,7 @@ func NewRouter(d Deps) *gin.Engine {
 	ops.POST("/executions", createExecutionHandler(d))
 	ops.POST("/executions/:id/cancel", cancelExecutionHandler(d))
 	ops.POST("/executions/:id/rerun", rerunExecutionHandler(d))
+	ops.POST("/executions/:id/retry", retryExecutionHandler(d))
 	ops.POST("/executions/:id/host-runs/:hostRunId/cancel", cancelHostRunHandler(d))
 	ops.POST("/schedules/preview", previewCronHandler(d))
 	ops.POST("/schedules/:id/run", runScheduleHandler(d))

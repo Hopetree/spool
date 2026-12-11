@@ -546,6 +546,35 @@ func rerunExecutionHandler(d Deps) gin.HandlerFunc {
 	}
 }
 
+func retryExecutionHandler(d Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		u := currentUser(c)
+		ex, nodes, err := d.Engine.RetryFlow(c.Request.Context(), c.Param("id"))
+		if err != nil {
+			var re *exec.RetryError
+			switch {
+			case errors.Is(err, exec.ErrNotFound):
+				fail(c, http.StatusNotFound, "not_found", "执行记录不存在", nil)
+			case errors.Is(err, exec.ErrRetryNotAllowed):
+				fail(c, http.StatusConflict, "execution_not_retryable", "只有执行失败的流程可以重试", nil)
+			case errors.Is(err, exec.ErrRetryNoFailedNode):
+				fail(c, http.StatusConflict, "no_failed_node", "没有可重试的失败节点", nil)
+			case errors.As(err, &re):
+				fail(c, http.StatusConflict, "retry_not_possible", re.Message, nil)
+			default:
+				fail(c, http.StatusInternalServerError, "internal_error", "重试失败，请稍后重试", nil)
+			}
+			return
+		}
+		writeAudit(c, d, audit.Entry{
+			ActorID: u.ID, ActorName: u.Username, Action: "execution.retry",
+			ResourceType: "execution", ResourceID: ex.ID, ResourceName: ex.NameSnapshot,
+			Summary: map[string]any{"failed_nodes": len(nodes), "node_ids": nodes},
+		})
+		ok(c, gin.H{"execution": ex, "retried_nodes": nodes})
+	}
+}
+
 func executionEventsHandler(d Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ex, err := d.Engine.GetExecution(c.Request.Context(), c.Param("id"))

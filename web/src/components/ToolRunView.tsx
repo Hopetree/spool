@@ -96,7 +96,7 @@ export function ToolRunInfo({
     <>
       <Card style={{ marginBottom: 16 }}>
         <Descriptions
-          column={3}
+          column={{ xs: 1, sm: 2, md: 3 }}
           size="small"
           items={[
             ...(nodeName

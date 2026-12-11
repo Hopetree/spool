@@ -64,6 +64,12 @@ func toolErrorHint(err error) string {
 
 	message := err.Error()
 	switch {
+	case strings.Contains(message, "只有执行失败的流程可以重试"):
+		return "executions_retry 仅用于 kind=flow 且 status=failed/partial 的执行；普通工具或完整重跑请用 executions_rerun。"
+	case strings.Contains(message, "没有可重试的失败节点"):
+		return "该执行没有 failed 状态的步骤；先用 executions_get 查看 step_runs 确认失败位置。"
+	case strings.Contains(message, "最新版本"):
+		return "重试会使用工具当前版本；请先用 tools_get 查看新版本参数，修正工具版本或流程配置后再重试。"
 	case strings.Contains(message, "流程输入名"):
 		return "同一个 input_name 只能绑定一次；复用上游节点的值请改用 source:\"node\" 引用上游参数。"
 	case strings.Contains(message, "流程输入显示标题"):

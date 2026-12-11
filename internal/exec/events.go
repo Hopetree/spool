@@ -43,7 +43,25 @@ func OpenEventLog(path, execID string, hub *Hub) (*EventLog, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open log file: %w", err)
 	}
-	return &EventLog{file: f, hub: hub, execID: execID}, nil
+	return &EventLog{file: f, hub: hub, execID: execID, seq: lastEventSeq(path)}, nil
+}
+
+func lastEventSeq(path string) int64 {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0
+	}
+	defer f.Close()
+	var seq int64
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 64*1024), 2*1024*1024)
+	for scanner.Scan() {
+		var ev Event
+		if err := json.Unmarshal(scanner.Bytes(), &ev); err == nil && ev.Seq > seq {
+			seq = ev.Seq
+		}
+	}
+	return seq
 }
 
 // Emit appends the event and broadcasts it. Seq and TS are assigned here.

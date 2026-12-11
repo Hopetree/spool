@@ -19,6 +19,7 @@ import {
   getExecution,
   logDownloadUrl,
   rerunExecution,
+  retryExecution,
   type HostRun,
   type StepRun,
 } from "../api/executions";
@@ -33,6 +34,8 @@ import ExecutionStatusTag from "../components/ExecutionStatusTag";
 import LogViewer from "../components/LogViewer";
 import { ToolRunConsole, ToolRunInfo, type ToolRunHost } from "../components/ToolRunView";
 import { aggregateStatus } from "../components/status";
+import { useAuthStore } from "../stores/auth";
+import { canManageAssets } from "../utils/permissions";
 
 function duration(start: number | null, end: number | null): string {
   if (!start) return "—";
@@ -52,6 +55,8 @@ export default function ExecutionDetail() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { message } = AntApp.useApp();
+  const user = useAuthStore((s) => s.user);
+  const canOperate = canManageAssets(user?.role);
   const [rerunOpen, setRerunOpen] = useState(false);
   const [rerunInitial, setRerunInitial] = useState<{ hostIDs: string[]; params: Record<string, string> }>({
     hostIDs: [],
@@ -88,6 +93,16 @@ export default function ExecutionDetail() {
     onError: (err) => message.error(err instanceof ApiError ? err.message : "重跑失败"),
   });
 
+  const retry = useMutation({
+    mutationFn: () => retryExecution(id!),
+    onSuccess: (res) => {
+      message.success(`已从 ${res.retried_nodes.length} 个失败节点继续执行`);
+      void qc.invalidateQueries({ queryKey: ["execution", id] });
+      void qc.invalidateQueries({ queryKey: ["executions"] });
+    },
+    onError: (err) => message.error(err instanceof ApiError ? err.message : "重试失败"),
+  });
+
   const cancelHost = useMutation({
     mutationFn: (hostRunID: string) => cancelHostRun(id!, hostRunID),
     onSuccess: () => {
@@ -98,6 +113,11 @@ export default function ExecutionDetail() {
   });
 
   const active = data?.status === "queued" || data?.status === "running";
+  const canRetry =
+    canOperate &&
+    data?.kind === "flow" &&
+    (data.status === "failed" || data.status === "partial") &&
+    (data.step_runs ?? []).some((step) => step.node_id && step.status === "failed");
   const singleStep = data?.kind === "tool" || data?.kind === "adhoc";
   const hostName = (hostRunID: string) => data?.host_runs.find((h) => h.id === hostRunID)?.host_name ?? hostRunID;
   const stepByHost = new Map<string, StepRun>();
@@ -257,6 +277,16 @@ export default function ExecutionDetail() {
               <Popconfirm title="确认取消本次执行？" onConfirm={() => cancel.mutate()}>
                 <Button danger loading={cancel.isPending}>
                   取消执行
+                </Button>
+              </Popconfirm>
+            )}
+            {canRetry && (
+              <Popconfirm
+                title="从失败节点继续重试？"
+                onConfirm={() => retry.mutate()}
+              >
+                <Button type="primary" loading={retry.isPending}>
+                  重试失败节点
                 </Button>
               </Popconfirm>
             )}

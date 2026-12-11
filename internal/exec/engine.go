@@ -558,7 +558,7 @@ func (e *Engine) Submit(ctx context.Context, req SubmitRequest) (*Execution, err
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
-		e.runExecution(execID)
+		e.runExecution(execID, nil)
 	}()
 	return e.GetExecution(ctx, execID)
 }
@@ -597,7 +597,7 @@ func (e *Engine) CancelHostRun(ctx context.Context, hostRunID string) error {
 	return nil
 }
 
-func (e *Engine) runExecution(execID string) {
+func (e *Engine) runExecution(execID string, retryRoots map[string]bool) {
 	ctx, cancel := context.WithCancel(e.baseCtx)
 	e.mu.Lock()
 	e.execCancels[execID] = cancel
@@ -642,7 +642,7 @@ func (e *Engine) runExecution(execID string) {
 	}
 	steps, _ := e.StepRuns(ctx, execID)
 	if plan.Graph != nil {
-		e.runGraphExecution(ctx, log, *ex, plan, sensitive, hostRuns, steps)
+		e.runGraphExecution(ctx, log, *ex, plan, sensitive, hostRuns, steps, retryRoots)
 	} else {
 		byHost := map[string][]*StepRun{}
 		for i := range steps {
@@ -1210,7 +1210,7 @@ func edgeMatches(edge GraphEdge, res graphNodeResult) bool {
 }
 
 func (e *Engine) runGraphExecution(ctx context.Context, log *EventLog, ex Execution, plan Plan,
-	sensitive map[string]string, hosts []HostRun, steps []StepRun) {
+	sensitive map[string]string, hosts []HostRun, steps []StepRun, retryRoots map[string]bool) {
 	graph := plan.Graph
 	if graph == nil {
 		return
@@ -1259,8 +1259,12 @@ func (e *Engine) runGraphExecution(ctx context.Context, log *EventLog, ex Execut
 		}
 	}()
 
+	resume := retryRoots != nil
 	for i := range hosts {
 		hr := hosts[i]
+		if resume && hr.Status == "success" {
+			continue
+		}
 		_, _ = e.db.Exec(`UPDATE host_runs SET status='running', started_at=? WHERE id=?`, e.nowMs(), hr.ID)
 		log.Emit(Event{Type: "state", Entity: "host_run", Status: "running", HostRunID: hr.ID})
 	}
@@ -1321,19 +1325,21 @@ func (e *Engine) runGraphExecution(ctx context.Context, log *EventLog, ex Execut
 		started[id] = true
 		ready = append(ready, id)
 	}
-	for _, edge := range outgoing["start"] {
-		if state := incoming[edge.To]["start"]; state != nil {
-			// Start has no runtime result; treat its outgoing edges as matched.
-			state.evaluated = true
-			state.matched = true
-		}
-		if joinMode[edge.To] == "all" {
-			tryStartAll(edge.To)
-			continue
-		}
-		if !started[edge.To] {
-			started[edge.To] = true
-			ready = append(ready, edge.To)
+	if !resume {
+		for _, edge := range outgoing["start"] {
+			if state := incoming[edge.To]["start"]; state != nil {
+				// Start has no runtime result; treat its outgoing edges as matched.
+				state.evaluated = true
+				state.matched = true
+			}
+			if joinMode[edge.To] == "all" {
+				tryStartAll(edge.To)
+				continue
+			}
+			if !started[edge.To] {
+				started[edge.To] = true
+				ready = append(ready, edge.To)
+			}
 		}
 	}
 	hostStates := make(map[string]*graphHostState, len(hosts))
@@ -1396,6 +1402,98 @@ func (e *Engine) runGraphExecution(ctx context.Context, log *EventLog, ex Execut
 		}
 	}
 
+	if resume {
+		statusesByNode := map[string][]string{}
+		for i := range steps {
+			if steps[i].NodeID == "" {
+				continue
+			}
+			statusesByNode[steps[i].NodeID] = append(statusesByNode[steps[i].NodeID], steps[i].Status)
+		}
+		completed := map[string]bool{}
+		completedIDs := []string{}
+		for id, statuses := range statusesByNode {
+			if len(statuses) == 0 {
+				continue
+			}
+			allSuccess := true
+			for _, status := range statuses {
+				if status != "success" {
+					allSuccess = false
+					break
+				}
+			}
+			if allSuccess {
+				completed[id] = true
+				completedIDs = append(completedIDs, id)
+			}
+		}
+		sort.Strings(completedIDs)
+
+		events, _ := ReadEvents(e.LogPath(ex.ID), 0, 0)
+		stepStart := make(map[string]*int64, len(steps))
+		for i := range steps {
+			stepStart[steps[i].ID] = steps[i].StartedAt
+		}
+		builders := map[string]*strings.Builder{}
+		written := map[string]int{}
+		for _, ev := range events {
+			if ev.Type != "log" || ev.StepRunID == "" {
+				continue
+			}
+			if startedAt := stepStart[ev.StepRunID]; startedAt != nil && ev.TS < *startedAt {
+				continue
+			}
+			remain := logTailLimit - written[ev.StepRunID]
+			if remain <= 0 {
+				continue
+			}
+			b := builders[ev.StepRunID]
+			if b == nil {
+				b = &strings.Builder{}
+				builders[ev.StepRunID] = b
+			}
+			data := ev.Data
+			if len(data) > remain {
+				data = data[:remain]
+			}
+			b.WriteString(data)
+			written[ev.StepRunID] += len(data)
+		}
+
+		for _, id := range completedIDs {
+			started[id] = true
+			launched[id] = true
+		}
+		for _, id := range completedIDs {
+			node, ok := nodes[id]
+			if !ok || node.Type != "tool" {
+				continue
+			}
+			var output strings.Builder
+			for _, hostID := range node.HostIDs {
+				sr := stepByNodeHost[id][hostID]
+				if sr == nil {
+					continue
+				}
+				if b := builders[sr.ID]; b != nil && b.Len() > 0 {
+					if output.Len() > 0 {
+						output.WriteByte('\n')
+					}
+					output.WriteString(b.String())
+				}
+			}
+			processResult(graphNodeResult{ID: id, Status: "success", Output: output.String()})
+		}
+		for id := range retryRoots {
+			if started[id] {
+				continue
+			}
+			started[id] = true
+			ready = append(ready, id)
+		}
+	}
+
 	for {
 		for len(ready) > 0 && graphCtx.Err() == nil {
 			id := ready[0]
@@ -1438,6 +1536,9 @@ func (e *Engine) runGraphExecution(ctx context.Context, log *EventLog, ex Execut
 	graphCancelled := graphCtx.Err() != nil
 	for i := range hosts {
 		hr := hosts[i]
+		if resume && hr.Status == "success" {
+			continue
+		}
 		state := hostStates[hr.ID]
 		status, reason, msg := "success", "", ""
 		switch {

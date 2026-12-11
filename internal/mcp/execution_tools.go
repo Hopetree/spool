@@ -195,6 +195,26 @@ func (s *Service) executionToolDefs() []toolDefinition {
 			},
 		},
 		{
+			Name: "executions_retry", Category: "执行管理", Title: "重试失败流程", scope: "execute", role: "operator",
+			Description: "从失败节点继续重试一个失败的流程执行。沿用原执行快照；失败节点在其全部目标主机上重跑，已成功节点不重跑；本次可能执行的节点使用工具最新版本。仅适用于 kind=flow 且状态为 failed/partial 的执行。",
+			InputSchema: schema(map[string]any{
+				"execution_id": strProp("失败的流程执行 ID"),
+			}, "execution_id"),
+			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
+				execID := argString(args, "execution_id")
+				if execID == "" {
+					return nil, errors.New("缺少执行 ID")
+				}
+				ex, nodes, err := s.engine.RetryFlow(ctx, execID)
+				if err != nil {
+					return nil, executionError(err)
+				}
+				return map[string]any{
+					"execution_id": ex.ID, "status": ex.Status, "retried_nodes": nodes,
+				}, nil
+			},
+		},
+		{
 			Name: "executions_wait", Category: "执行管理", Title: "等待执行结束", scope: "execute", role: "operator",
 			Description: "在指定时间内等待执行进入终态并返回摘要；超时返回当前状态。",
 			InputSchema: schema(map[string]any{
@@ -295,7 +315,14 @@ func executionOutcome(ex *exec.Execution, replayed bool) map[string]any {
 }
 
 func executionError(err error) error {
+	var retryErr *exec.RetryError
 	switch {
+	case errors.Is(err, exec.ErrRetryNotAllowed):
+		return errors.New("只有执行失败的流程可以重试")
+	case errors.Is(err, exec.ErrRetryNoFailedNode):
+		return errors.New("没有可重试的失败节点")
+	case errors.As(err, &retryErr):
+		return errors.New(retryErr.Message)
 	case errors.Is(err, runner.ErrToolDisabled):
 		return errors.New("工具已停用")
 	case errors.Is(err, runner.ErrFlowDisabled):
