@@ -107,6 +107,15 @@ func (e *Engine) RetryFlow(ctx context.Context, execID string) (*Execution, []st
 	if err := e.refreshRetryNodes(ctx, plan.Graph, reachable, completed, sensitive); err != nil {
 		return nil, nil, err
 	}
+	if e.envProvider != nil {
+		values, err := e.envProvider(ctx)
+		if err != nil {
+			return nil, nil, fmt.Errorf("load platform env: %w", err)
+		}
+		if len(values) > 0 {
+			applyPlatformEnv(&plan, values, sensitive)
+		}
+	}
 
 	planJSON, err := json.Marshal(plan)
 	if err != nil {

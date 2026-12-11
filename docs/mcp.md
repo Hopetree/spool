@@ -124,7 +124,7 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 ## 执行与幂等
 
 - `tools_run`、`flows_run`、`adhoc_run`、`schedules_run` 返回 `execution_id`，执行结果通过执行查询工具获取。
-- 失败流程用 `executions_retry`：在同一个执行记录中从失败节点继续，沿用原执行快照；失败节点在其全部目标主机上重跑，已成功节点不重跑；可能运行的节点使用工具最新版本。仅支持 `kind=flow` 且状态为 `failed`/`partial`，普通工具重跑用 `executions_rerun`。
+- 失败流程用 `executions_retry`：在同一个执行记录中从失败节点继续，沿用原执行快照；失败节点在其全部目标主机上重跑，已成功节点不重跑；可能运行的节点使用工具最新版本并重新注入当前平台环境变量。仅支持 `kind=flow` 且状态为 `failed`/`partial`，普通工具重跑用 `executions_rerun`。
 - 执行类工具支持可选 `idempotency_key`；同一 Token 使用相同 key 重试会返回第一次的 `execution_id`。
 - 工具/流程的敏感参数可以传入，服务端加密保存，审计不记录参数内容。
 - 文件上传/下载是二进制流，不适合作为 JSON-RPC 工具参数，因此文件传输未开放 MCP 写操作。

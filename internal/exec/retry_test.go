@@ -93,6 +93,9 @@ func TestRetryFlowUsesLatestToolVersion(t *testing.T) {
 		{code: 0, stdout: "v2 ok\n"},
 	}}
 	fx := newEngineFixture(t, Config{}, &fakeRunnerWrapper{runner})
+	fx.engine.SetEnvProvider(func(ctx context.Context) (map[string]string, error) {
+		return map[string]string{"SP_RETRY_ENV": "present"}, nil
+	})
 	now := int64(1)
 	if _, err := fx.store.DB.Exec(`INSERT INTO tools (id, name, enabled, current_version_id, created_at, updated_at)
 		VALUES ('tool-v', '版本演示', 1, 'ver-v1', ?, ?)`, now, now); err != nil {
@@ -111,6 +114,9 @@ func TestRetryFlowUsesLatestToolVersion(t *testing.T) {
 	}
 
 	insertToolVersion(t, fx, "tool-v", "ver-v2", 2, "echo v2", "[]", true)
+	runner.mu.Lock()
+	runner.uploads = nil
+	runner.mu.Unlock()
 	retried, nodes, err := fx.engine.RetryFlow(context.Background(), ex.ID)
 	if err != nil {
 		t.Fatalf("retry: %v", err)
@@ -142,13 +148,20 @@ func TestRetryFlowUsesLatestToolVersion(t *testing.T) {
 		t.Fatalf("step runs = %+v", steps)
 	}
 	found := false
-	for _, script := range runner.uploads {
-		if strings.Contains(script, "echo v2") {
+	envFound := false
+	for _, uploaded := range runner.uploads {
+		if strings.Contains(uploaded, "echo v2") {
 			found = true
+		}
+		if strings.Contains(uploaded, "SP_RETRY_ENV") && strings.Contains(uploaded, "present") {
+			envFound = true
 		}
 	}
 	if !found {
 		t.Fatalf("latest script not uploaded: %v", runner.uploads)
+	}
+	if !envFound {
+		t.Fatalf("platform env missing from retried step: %v", runner.uploads)
 	}
 }
 
