@@ -81,6 +81,7 @@ func NewRouter(d Deps) *gin.Engine {
 	authed.PUT("/auth/password", changePasswordHandler(d))
 	authed.PUT("/auth/profile", updateProfileHandler(d))
 	authed.GET("/notify-recipients", listNotifyRecipientsHandler(d))
+	authed.GET("/overview", overviewHandler(d))
 
 	admin := authed.Group("")
 	admin.Use(RequireRole("admin"))

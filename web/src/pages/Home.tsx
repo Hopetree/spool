@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import {
   ClockCircleOutlined,
   CloudServerOutlined,
@@ -10,90 +9,37 @@ import { Button, Card, Col, Row, Space, Statistic, Tooltip, Typography } from "a
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
-import { listHosts } from "../api/hosts";
-import { listTools } from "../api/tools";
-import { listFlows } from "../api/flows";
-import { listSchedules } from "../api/schedules";
-import { listExecutions, type Execution } from "../api/executions";
+import { getOverview, type OverviewTrendDay } from "../api/overview";
 import ExecutionTable from "../components/ExecutionTable";
 import PageHeader from "../components/PageHeader";
 import { useAuthStore } from "../stores/auth";
 import { canManageAssets } from "../utils/permissions";
-
-const trendDays = 7;
-
-interface DayBucket {
-  key: string;
-  label: string;
-  success: number;
-  failed: number;
-  other: number;
-}
-
-function buildTrend(items: Execution[]): { buckets: DayBucket[]; total: number; success: number; failed: number } {
-  const start = dayjs().startOf("day").subtract(trendDays - 1, "day");
-  const buckets: DayBucket[] = Array.from({ length: trendDays }, (_, i) => {
-    const day = start.add(i, "day");
-    return { key: day.format("YYYY-MM-DD"), label: day.format("MM-DD"), success: 0, failed: 0, other: 0 };
-  });
-  const byKey = new Map(buckets.map((b) => [b.key, b]));
-  let total = 0;
-  let success = 0;
-  let failed = 0;
-  for (const item of items) {
-    const bucket = byKey.get(dayjs(item.created_at).format("YYYY-MM-DD"));
-    if (!bucket) continue;
-    total += 1;
-    if (item.status === "success") {
-      bucket.success += 1;
-      success += 1;
-    } else if (item.status === "failed") {
-      bucket.failed += 1;
-      failed += 1;
-    } else {
-      bucket.other += 1;
-    }
-  }
-  return { buckets, total, success, failed };
-}
 
 export default function Home() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const canWrite = canManageAssets(user?.role);
 
-  const { data: hostPage } = useQuery({
-    queryKey: ["hosts", "home"],
-    queryFn: () => listHosts({ page: 1, page_size: 100 }),
-  });
-  const { data: toolPage } = useQuery({
-    queryKey: ["tools", "home"],
-    queryFn: () => listTools({ page: 1, page_size: 100 }),
-  });
-  const { data: flowPage } = useQuery({ queryKey: ["flows", "home"], queryFn: () => listFlows() });
-  const { data: schedulePage } = useQuery({ queryKey: ["schedules", "home"], queryFn: () => listSchedules() });
-  const { data: execPage } = useQuery({
-    queryKey: ["executions", "home-trend"],
-    queryFn: () => listExecutions({ page: 1, page_size: 100 }),
+  const { data: overview } = useQuery({
+    queryKey: ["overview"],
+    queryFn: getOverview,
     refetchInterval: 30000,
   });
 
-  const hosts = hostPage?.items ?? [];
-  const hostEnabled = hosts.filter((h) => h.enabled).length;
-  const tools = toolPage?.items ?? [];
-  const flows = flowPage?.items ?? [];
-  const schedules = schedulePage?.items ?? [];
-  const trend = useMemo(() => buildTrend(execPage?.items ?? []), [execPage]);
-
-  const barMax = Math.max(1, ...trend.buckets.map((b) => b.success + b.failed + b.other));
-  const rate = trend.total ? Math.round((trend.success / trend.total) * 1000) / 10 : null;
+  const assets = overview?.assets;
+  const days: OverviewTrendDay[] = overview?.trend.days ?? [];
+  const trendTotal = overview?.trend.total ?? 0;
+  const trendFailed = overview?.trend.failed ?? 0;
+  const barMax = Math.max(1, ...days.map((day) => day.success + day.failed + day.other));
+  const rate = overview?.trend.total ? Math.round((overview.trend.success / overview.trend.total) * 1000) / 10 : null;
 
   const stats = [
     {
       key: "hosts",
       title: "主机",
-      value: hosts.length,
-      suffix: hostEnabled !== hosts.length ? `启用 ${hostEnabled}` : undefined,
+      value: assets?.hosts.total ?? 0,
+      suffix:
+        assets && assets.hosts.enabled !== assets.hosts.total ? `启用 ${assets.hosts.enabled}` : undefined,
       icon: <CloudServerOutlined />,
       color: "#1677ff",
       onClick: () => navigate("/hosts"),
@@ -101,7 +47,7 @@ export default function Home() {
     {
       key: "tools",
       title: "工具",
-      value: tools.length,
+      value: assets?.tools.total ?? 0,
       suffix: undefined as string | undefined,
       icon: <ToolOutlined />,
       color: "#52c41a",
@@ -110,7 +56,7 @@ export default function Home() {
     {
       key: "flows",
       title: "流程",
-      value: flows.length,
+      value: assets?.flows.total ?? 0,
       suffix: undefined as string | undefined,
       icon: <DeploymentUnitOutlined />,
       color: "#722ed1",
@@ -119,8 +65,8 @@ export default function Home() {
     {
       key: "schedules",
       title: "定时任务",
-      value: schedules.length,
-      suffix: schedules.some((s) => s.enabled) ? `启用 ${schedules.filter((s) => s.enabled).length}` : undefined,
+      value: assets?.schedules.total ?? 0,
+      suffix: assets && assets.schedules.enabled > 0 ? `启用 ${assets.schedules.enabled}` : undefined,
       icon: <ClockCircleOutlined />,
       color: "#fa8c16",
       onClick: () => navigate("/schedules"),
@@ -168,7 +114,9 @@ export default function Home() {
         title="最近 7 天执行"
         extra={
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {trend.buckets[0]?.label} ~ {trend.buckets[trend.buckets.length - 1]?.label}
+            {days.length
+              ? `${dayjs(days[0].date).format("MM-DD")} ~ ${dayjs(days[days.length - 1].date).format("MM-DD")}`
+              : "—"}
           </Typography.Text>
         }
         styles={{ body: { padding: "16px 20px 12px" } }}
@@ -176,15 +124,15 @@ export default function Home() {
         <div className="trend-layout" style={{ display: "flex", gap: 24, alignItems: "flex-end" }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "flex-end", gap: 12, height: 132 }}>
-              {trend.buckets.map((b) => {
+              {days.map((b) => {
                 const total = b.success + b.failed + b.other;
                 const dayRate = total ? Math.round((b.success / total) * 1000) / 10 : null;
                 return (
                   <Tooltip
-                    key={b.key}
+                    key={b.date}
                     title={
                       <div style={{ minWidth: 150 }}>
-                        <div style={{ fontWeight: 600, marginBottom: 4 }}>{dayjs(b.key).format("dddd")}</div>
+                        <div style={{ fontWeight: 600, marginBottom: 4 }}>{dayjs(b.date).format("dddd")}</div>
                         <div>总执行：{total} 次</div>
                         <div>
                           成功：{b.success} · 失败：{b.failed} · 其他：{b.other}
@@ -223,7 +171,9 @@ export default function Home() {
                           <div style={{ height: `${(b.other / Math.max(total, 1)) * 100}%`, background: "#bfbfbf" }} />
                         )}
                       </div>
-                      <div style={{ textAlign: "center", fontSize: 11, color: "var(--app-text-secondary)" }}>{b.label}</div>
+                      <div style={{ textAlign: "center", fontSize: 11, color: "var(--app-text-secondary)" }}>
+                        {dayjs(b.date).format("MM-DD")}
+                      </div>
                     </div>
                   </Tooltip>
                 );
@@ -231,7 +181,7 @@ export default function Home() {
             </div>
           </div>
           <div className="trend-stats" style={{ display: "flex", gap: 24, flex: "none" }}>
-            <Statistic title="总执行" value={trend.total} valueStyle={{ fontSize: 22 }} />
+            <Statistic title="总执行" value={trendTotal} valueStyle={{ fontSize: 22 }} />
             <Statistic
               title="成功率"
               value={rate ?? "—"}
@@ -240,8 +190,8 @@ export default function Home() {
             />
             <Statistic
               title="失败"
-              value={trend.failed}
-              valueStyle={{ fontSize: 22, color: trend.failed > 0 ? "#ff4d4f" : undefined }}
+              value={trendFailed}
+              valueStyle={{ fontSize: 22, color: trendFailed > 0 ? "#ff4d4f" : undefined }}
             />
           </div>
         </div>
