@@ -20,6 +20,11 @@ interface ViewerState {
 const maxLogLines = 20000;
 const defaultRenderLimit = 2000;
 const renderStep = 2000;
+const bidiControlRe = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+
+function sanitizeLogText(text: string): string {
+  return text.replace(bidiControlRe, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
 
 function emptyViewer(): ViewerState {
   return { lines: [], pending: "", pendingStream: "stdout", pendingSeq: 0 };
@@ -112,7 +117,7 @@ export default function LogViewer({
 
     const load = async () => {
       try {
-        const res = await listEvents(executionId, 0, 20000, hostRunID, stepRunID);
+        const res = await listEvents(executionId, 0, 2000, hostRunID, stepRunID);
         if (cancelled) return;
         setViewer(buildViewer(res.items));
         if (!active) return;
@@ -143,12 +148,14 @@ export default function LogViewer({
     setRenderLimit(defaultRenderLimit);
   }, [query]);
 
-  const displayLines: LogLine[] = viewer.pending
-    ? [
-        ...viewer.lines,
-        { key: `pending-${viewer.pendingSeq}`, stream: viewer.pendingStream, text: viewer.pending },
-      ]
-    : viewer.lines;
+  const displayLines: LogLine[] = (
+    viewer.pending
+      ? [
+          ...viewer.lines,
+          { key: `pending-${viewer.pendingSeq}`, stream: viewer.pendingStream, text: viewer.pending },
+        ]
+      : viewer.lines
+  ).map((line) => ({ ...line, text: sanitizeLogText(line.text) }));
   const visible = displayLines
     .map((line, idx) => ({ ...line, no: idx + 1 }))
     .filter((line) => !query || line.text.toLowerCase().includes(query.toLowerCase()));
@@ -220,6 +227,7 @@ export default function LogViewer({
           icon={<DownloadOutlined />}
           href={logDownloadUrl(executionId, hostRunID, stepRunID)}
           target="_blank"
+          rel="noopener noreferrer"
         >
           下载
         </Button>

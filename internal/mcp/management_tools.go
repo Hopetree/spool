@@ -65,7 +65,7 @@ func (s *Service) managementToolDefs() []toolDefinition {
 		},
 		{
 			Name: "hosts_update", Category: "主机与凭据", Title: "编辑主机", scope: "admin", role: "admin",
-			Description: "更新主机信息、凭据引用、分组、标签、备注和启用状态。",
+			Description: "更新主机信息、凭据引用、分组、标签、备注和启用状态；修改地址或端口会清除已记录的主机指纹。",
 			InputSchema: schema(map[string]any{
 				"id": strProp("主机 ID"), "name": strProp("主机名称"), "address": strProp("地址"),
 				"port": intProp("SSH 端口"), "group_id": strProp("主机分组 ID"), "credential_id": strProp("凭据 ID"),
@@ -124,7 +124,7 @@ func (s *Service) managementToolDefs() []toolDefinition {
 		},
 		{
 			Name: "hosts_import", Category: "主机与凭据", Title: "批量导入主机", scope: "admin", role: "admin",
-			Description: "按 JSON 行批量创建主机；逐行返回成功和失败结果。",
+			Description: "按 JSON 行批量创建主机，单次最多 500 行；逐行返回成功和失败结果。",
 			InputSchema: schema(map[string]any{
 				"rows": objectArrayProp("主机行，字段同 hosts_create"),
 			}, "rows"),
@@ -135,6 +135,9 @@ func (s *Service) managementToolDefs() []toolDefinition {
 				}
 				if len(rows) == 0 {
 					return nil, errors.New("rows 不能为空")
+				}
+				if len(rows) > 500 {
+					return nil, errors.New("单次最多导入 500 行")
 				}
 				created := []map[string]any{}
 				failures := []map[string]any{}
@@ -263,7 +266,7 @@ func (s *Service) managementToolDefs() []toolDefinition {
 		},
 		{
 			Name: "tools_create", Category: "工具管理", Title: "新建工具", scope: "execute", role: "operator",
-			Description: "创建工具 v1；params 使用工具参数定义数组，host_param 使用默认执行主机配置。",
+			Description: "创建工具 v1；params 使用工具参数定义数组，host_param 使用默认执行主机配置。敏感参数不能设置默认值。",
 			InputSchema: toolSchema(true),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
 				var in toolArg
@@ -279,7 +282,7 @@ func (s *Service) managementToolDefs() []toolDefinition {
 		},
 		{
 			Name: "tools_update", Category: "工具管理", Title: "更新工具", scope: "execute", role: "operator",
-			Description: "保存工具新版本；需要传入完整的名称、类型、脚本和参数定义。",
+			Description: "保存工具新版本；需要传入完整的名称、类型、脚本和参数定义。敏感参数不能设置默认值；非管理员不能将原敏感参数改为非敏感。",
 			InputSchema: toolSchema(false),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
 				id := argString(args, "id")
@@ -652,8 +655,8 @@ func toolSchema(create bool) map[string]any {
 	props := map[string]any{
 		"name": strProp("工具名称"), "category": strProp("分类，如 运维/巡检"),
 		"description": strProp("描述"), "type": enumProp("脚本类型", "shell", "python"),
-		"interpreter": strProp("解释器，留空按类型默认"), "content": strProp("脚本内容"),
-		"params":      objectArrayProp("参数定义数组，元素字段同工具参数模型"),
+		"interpreter": strProp("解释器，必须是单个可执行文件名或绝对路径；留空按类型默认"), "content": strProp("脚本内容"),
+		"params":      objectArrayProp("参数定义数组，最多 50 个；敏感参数不能有默认值，元素字段同工具参数模型"),
 		"host_param":  objectProp("执行主机默认值，如 {\"default_host_ids\":[\"id\"]}"),
 		"timeout_sec": intProp("默认超时秒数"), "sudo": boolProp("是否 sudo -n 执行"),
 		"change_note": strProp("变更说明"),

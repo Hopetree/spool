@@ -295,6 +295,34 @@ func (s *Service) nextVersionNo(ctx context.Context, tx *sqlx.Tx, toolID string)
 	return no, nil
 }
 
+func (s *Service) checkSensitiveDowngrade(ctx context.Context, actorID string, oldParams, newParams []Param) error {
+	if actorID == "" {
+		return nil
+	}
+	var role string
+	if err := s.db.GetContext(ctx, &role, `SELECT role FROM users WHERE id = ?`, actorID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return fmt.Errorf("load actor role: %w", err)
+	}
+	if role == "admin" {
+		return nil
+	}
+	oldSensitive := map[string]bool{}
+	for _, p := range oldParams {
+		if p.Sensitive {
+			oldSensitive[p.Name] = true
+		}
+	}
+	for _, p := range newParams {
+		if oldSensitive[p.Name] && !p.Sensitive {
+			return invalid(fmt.Sprintf("参数 %q 不能由操作员取消敏感标记，请联系管理员", p.Name))
+		}
+	}
+	return nil
+}
+
 // Update creates a new version and makes it current. VersionNo may skip ahead;
 // a manual value must be greater than the current version.
 func (s *Service) Update(ctx context.Context, id string, in Input, actorID string) (*Detail, error) {
@@ -303,6 +331,9 @@ func (s *Service) Update(ctx context.Context, id string, in Input, actorID strin
 		return nil, err
 	}
 	if err := validateInput(&in); err != nil {
+		return nil, err
+	}
+	if err := s.checkSensitiveDowngrade(ctx, actorID, existing.Version.Params, in.Params); err != nil {
 		return nil, err
 	}
 	tx, err := s.db.BeginTxx(ctx, nil)

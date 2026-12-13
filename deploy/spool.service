@@ -14,6 +14,13 @@ KillMode=mixed
 TimeoutStopSec=40
 NoNewPrivileges=true
 PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/lib/spool
 
 [Install]
 WantedBy=multi-user.target

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { request } from "../api/client";
+import { queryClient } from "../queryClient";
 
 export type Role = "admin" | "operator" | "viewer";
 
@@ -34,6 +35,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
   login: async (username, password) => {
     const user = await request<User>("POST", "/auth/login", { username, password });
+    queryClient.clear();
     set({ user, status: "authed" });
     return user;
   },
@@ -41,6 +43,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       await request<void>("POST", "/auth/logout");
     } finally {
+      queryClient.clear();
       set({ user: null, status: "anon" });
     }
   },
@@ -54,3 +57,10 @@ export const useAuthStore = create<AuthState>((set) => ({
     }));
   },
 }));
+
+if (typeof window !== "undefined") {
+  window.addEventListener("spool:unauthorized", () => {
+    queryClient.clear();
+    useAuthStore.setState({ user: null, status: "anon" });
+  });
+}

@@ -330,7 +330,12 @@ export default function ToolEditor() {
                         <Switch />
                       </Form.Item>
                       <Form.Item {...rest} name={[name, "sensitive"]} label="敏感" valuePropName="checked">
-                        <Switch />
+                        <Switch
+                          onChange={(checked) => {
+                            if (checked) form.setFieldValue(["params", name, "default"], "");
+                            setDirty(true);
+                          }}
+                        />
                       </Form.Item>
                     </Space>
                     <Space wrap align="start">

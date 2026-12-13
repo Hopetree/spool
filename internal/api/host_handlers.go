@@ -271,12 +271,14 @@ func testHostHandler(d Deps) gin.HandlerFunc {
 		u := currentUser(c)
 		id := c.Param("id")
 		hostName := ""
+		hostAddress := ""
 		if h, err := d.Hosts.Get(c.Request.Context(), id); err == nil {
 			hostName = h.Name
+			hostAddress = h.Address
 		}
 		res, err := d.Hosts.Test(c.Request.Context(), id)
 		if err != nil {
-			summary := map[string]any{"ok": false, "error": err.Error()}
+			summary := map[string]any{"ok": false, "error": err.Error(), "address": hostAddress}
 			writeAudit(c, d, audit.Entry{
 				ActorID: u.ID, ActorName: u.Username, Action: "host.test",
 				ResourceType: "host", ResourceID: id, ResourceName: hostName, Summary: summary,
@@ -287,7 +289,7 @@ func testHostHandler(d Deps) gin.HandlerFunc {
 		writeAudit(c, d, audit.Entry{
 			ActorID: u.ID, ActorName: u.Username, Action: "host.test",
 			ResourceType: "host", ResourceID: id, ResourceName: hostName,
-			Summary: map[string]any{"ok": true, "fingerprint_recorded": res.FingerprintRecorded},
+			Summary: map[string]any{"ok": true, "address": hostAddress, "fingerprint_recorded": res.FingerprintRecorded},
 		})
 		ok(c, res)
 	}

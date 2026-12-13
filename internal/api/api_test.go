@@ -63,6 +63,9 @@ func newTestEnv(t *testing.T) *testEnv {
 	}
 	cfg := config.Default()
 	cfg.DataDir = t.TempDir()
+	// The fake SSH factory does not negotiate a real host key; tests that
+	// exercise strict fingerprint enforcement do so explicitly.
+	cfg.Security.HostKeyPolicy = "tofu"
 	authSvc := auth.NewService(st.DB, time.Hour)
 	pw, _, err := authSvc.BootstrapAdmin(context.Background())
 	if err != nil {

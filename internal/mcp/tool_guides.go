@@ -142,7 +142,7 @@ var toolGuides = map[string]toolGuide{
 		},
 	},
 	"executions_list": {
-		Description: "用途：查询执行历史并获取 execution_id。场景：用户问“刚才执行成功了吗”“某工具/流程/定时任务的历史”“最近的临时命令”。返回：执行 id、类型、状态、名称、主机数、创建人、时间；可按资产和状态筛选。下一步：executions_get 看结果，executions_events/log 看输出。",
+		Description: "用途：查询执行历史并获取 execution_id。场景：用户问“刚才执行成功了吗”“某工具/流程/定时任务的历史”“最近的临时命令”。返回：执行 id、类型、状态、名称、主机数、创建人、时间；可按资产和状态筛选。权限：只读用户（viewer）不返回临时命令内容，keyword 也不匹配命令内容。下一步：executions_get 看结果，executions_events/log 看输出。",
 		Params: map[string]string{
 			"kind":        "执行类型：tool、flow 或 adhoc。查工具历史用 tool，流程用 flow，临时命令用 adhoc。",
 			"status":      "状态：queued、running、success、partial、failed、cancelled、interrupted。",
@@ -150,7 +150,7 @@ var toolGuides = map[string]toolGuide{
 			"schedule_id": "定时任务 ID；只查某个定时任务触发的历史。",
 			"scheduled":   "true 只看定时任务触发，false 排除定时任务触发。",
 			"created_by":  "创建用户 ID，来自 users_list 或执行记录。",
-			"keyword":     "按执行名称或临时命令内容模糊搜索。",
+			"keyword":     "按执行名称或临时命令内容模糊搜索；只读用户仅匹配执行名称。",
 			"from":        "开始时间，Unix 毫秒，包含边界。",
 			"to":          "结束时间，Unix 毫秒，包含边界。",
 			"page":        "页码，从 1 开始；默认 1。",
@@ -159,7 +159,7 @@ var toolGuides = map[string]toolGuide{
 		Examples: []any{map[string]any{"kind": "tool", "status": "failed", "page_size": 10}},
 	},
 	"executions_get": {
-		Description: "用途：按 ID 查看一次执行的完整结果。场景：确认成功/失败、查看每台主机退出码、查看节点/步骤结果。返回：执行摘要、主机结果、节点/步骤结果、step_summary（按状态计数）、failed_nodes（失败节点摘要）、普通参数；敏感参数值不会返回。下一步：需要输出时用 executions_log 或 executions_events。",
+		Description: "用途：按 ID 查看一次执行的完整结果。场景：确认成功/失败、查看每台主机退出码、查看节点/步骤结果。返回：执行摘要、主机结果、节点/步骤结果、step_summary（按状态计数）、failed_nodes（失败节点摘要）、普通参数；敏感参数值不会返回，只读用户不返回临时命令内容。下一步：需要输出时用 executions_log 或 executions_events。",
 		Params:      map[string]string{"id": "执行 ID，来自执行类工具返回的 id 或 executions_list 的 id 字段。"},
 	},
 	"executions_events": {
@@ -214,7 +214,7 @@ var toolGuides = map[string]toolGuide{
 		Description: "用途：查询平台用户及角色/启用状态。场景：管理员需要用户 ID 做审计筛选，或确认账号状态。返回：用户 id、用户名、显示名、角色、启用状态；不含邮箱地址、密码哈希或会话。仅 admin 角色且 Token 具备 admin scope 可用。",
 	},
 	"hosts_test": {
-		Description: "用途：测试主机 SSH 连通性并刷新环境能力/指纹。场景：执行前确认主机可达，或指纹变化后需要重新信任。返回：连通结果、延迟、用户、OS、SFTP 能力、指纹；指纹变化会报错并返回实际指纹。权限：仅管理员。下一步：hosts_fingerprint_update 更新可信指纹。",
+		Description: "用途：测试主机 SSH 连通性并刷新环境能力/指纹。场景：执行前确认主机可达，或指纹变化后需要重新信任。返回：连通结果、延迟、用户、OS、SFTP 能力、指纹；平台默认 strict，未知或变化的指纹会返回 code=host_key_mismatch，并在 structuredContent.details/actual/key_type 中给出实际指纹。权限：仅管理员。下一步：确认指纹可信后调用 hosts_fingerprint_update，再重新测试。",
 		Params:      map[string]string{"id": "主机 ID，来自 hosts_list 的 id 字段。"},
 	},
 	"tools_run": {
@@ -281,7 +281,7 @@ var toolGuides = map[string]toolGuide{
 		},
 	},
 	"hosts_create": {
-		Description: "用途：新增一台主机（仅管理员）。场景：接入新的 SSH 主机。返回：新主机 id 和主机信息。下一步：hosts_test 测试连通性；hosts_update 修改；创建工具/流程时引用主机 id。",
+		Description: "用途：新增一台主机（仅管理员）。场景：接入新的 SSH 主机。返回：新主机 id 和主机信息。下一步：hosts_test 测试连通性；平台默认 strict，首次测试会返回实际指纹，确认可信后用 hosts_fingerprint_update 记录，再重新测试；hosts_update 修改；创建工具/流程时引用主机 id。",
 		Params: map[string]string{
 			"name":          "主机名称，平台内唯一，建议用业务可识别的名称。",
 			"address":       "主机 IP 或域名。",
@@ -294,12 +294,12 @@ var toolGuides = map[string]toolGuide{
 		},
 	},
 	"hosts_update": {
-		Description: "用途：更新主机信息（仅管理员）。场景：改名、换地址/端口、换凭据、调整分组/标签或启停。返回：更新后的主机。注意：先 hosts_get 读取当前值；name/address/credential_id 必填；省略 port/enabled/group_id/note/tags 时保留原值。",
+		Description: "用途：更新主机信息（仅管理员）。场景：改名、换地址/端口、换凭据、调整分组/标签或启停。返回：更新后的主机。注意：先 hosts_get 读取当前值；name/address/credential_id 必填；省略 port/enabled/group_id/note/tags 时保留原值；修改 address 或 port 会清除已记录的主机指纹，必须重新 hosts_test 并确认新指纹。",
 		Params: map[string]string{
 			"id":            "要更新的主机 ID，来自 hosts_list。",
 			"name":          "主机名称，平台内唯一。",
-			"address":       "主机 IP 或域名。",
-			"port":          "SSH 端口；省略或 0 时保留原端口。",
+			"address":       "主机 IP 或域名；修改后会清除已记录的指纹，需要重新测试并确认。",
+			"port":          "SSH 端口；省略或 0 时保留原端口；修改后会清除已记录的指纹，需要重新测试并确认。",
 			"group_id":      "主机分组 ID；省略保留原分组，传空字符串表示移到未分组。",
 			"credential_id": "登录凭据 ID，来自 credentials_list。",
 			"enabled":       "是否启用；省略保留原状态。",
@@ -312,9 +312,9 @@ var toolGuides = map[string]toolGuide{
 		Params:      map[string]string{"id": "主机 ID，来自 hosts_list；删除不可恢复。"},
 	},
 	"hosts_import": {
-		Description: "用途：批量创建主机（仅管理员）。场景：一次性导入多台主机。返回：created 成功列表、failures 失败列表（含行号和错误），逐行处理不会因单行失败中断。",
+		Description: "用途：批量创建主机（仅管理员）。场景：一次性导入多台主机。返回：created 成功列表、failures 失败列表（含行号和错误），逐行处理不会因单行失败中断；单次最多 500 行。",
 		Params: map[string]string{
-			"rows": "主机数组，每项字段同 hosts_create：name、address、credential_id 必填，可选 port/group_id/enabled/note/tags。",
+			"rows": "主机数组，最多 500 行；每项字段同 hosts_create：name、address、credential_id 必填，可选 port/group_id/enabled/note/tags。",
 		},
 	},
 	"hosts_fingerprint_update": {
@@ -375,9 +375,9 @@ var toolGuides = map[string]toolGuide{
 			"category":    "可选分类路径，例如 运维/巡检；留空归入默认分类。",
 			"description": "工具用途说明，便于其他 Agent 搜索。",
 			"type":        "脚本类型：shell 或 python。",
-			"interpreter": "可选解释器路径；留空按类型使用默认解释器。",
+			"interpreter": "可选解释器，必须是单个可执行文件名或绝对路径，例如 python3、/bin/bash；留空按类型使用默认解释器。",
 			"content":     "脚本正文；执行时自动注入平台环境变量和工具参数。",
-			"params":      "参数定义数组。每项字段：name（环境变量名，必填）、label（显示名）、type（string/select/host）、required（是否必填）、default（默认值）、options（select 选项）、sensitive（是否敏感）、description（说明）。",
+			"params":      "参数定义数组，最多 50 个。每项字段：name（环境变量名，必填，≤64 字符，不能以 SP_ 或 SPOOL_ 开头）、label（显示名）、type（string/int/bool/select）、required（是否必填）、default（默认值，≤4096 字符）、options（select 选项，最多 100 项、每项 ≤256 字符）、sensitive（是否敏感）、description（说明）。sensitive=true 时 default 必须为空；执行主机使用 host_param，不要放进 params。",
 			"host_param":  "默认执行主机配置：{\"default_host_ids\":[\"<hosts_list 的 id>\"]}；可留空。",
 			"timeout_sec": "默认超时秒数，默认 300，最大 86400。",
 			"sudo":        "是否使用 sudo -n 执行，默认 false。",
@@ -390,7 +390,7 @@ var toolGuides = map[string]toolGuide{
 		}},
 	},
 	"tools_update": {
-		Description: "用途：保存工具新版本（不可变版本，不覆盖旧版本）。场景：修改脚本、参数、默认主机或超时；需要跳号时手动指定新版本号。返回：新的 version_no。注意：必须传完整字段；先 tools_get 读取当前版本再修改；version_no 必须大于当前版本，留空自动递增；可用 tools_rollback 回滚。",
+		Description: "用途：保存工具新版本（不可变版本，不覆盖旧版本）。场景：修改脚本、参数、默认主机或超时；需要跳号时手动指定新版本号。返回：新的 version_no。注意：必须传完整字段；先 tools_get 读取当前版本再修改；version_no 必须大于当前版本，留空自动递增；可用 tools_rollback 回滚；敏感参数不能设置默认值；非管理员不能把原敏感参数改为非敏感，只有管理员可以降敏。",
 		Params: map[string]string{
 			"id":          "工具 ID，来自 tools_list。",
 			"name":        "工具名称，平台内唯一。",

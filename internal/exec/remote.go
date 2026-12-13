@@ -43,7 +43,7 @@ func BuildRunScript(step Step, scriptName string) []byte {
 	b.WriteString("set -a\n")
 	b.WriteString(". ./.spool-env\n")
 	b.WriteString("set +a\n")
-	interpreter := step.Interpreter
+	interpreter := ShellQuote(step.Interpreter)
 	if step.Type == "python" {
 		interpreter += " -u"
 	}

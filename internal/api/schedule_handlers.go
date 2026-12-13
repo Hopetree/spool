@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -59,7 +60,8 @@ func writeScheduleError(c *gin.Context, err error) {
 	case errors.Is(err, tool.ErrNotFound):
 		fail(c, http.StatusBadRequest, "validation_failed", "工具不存在", nil)
 	default:
-		fail(c, http.StatusBadGateway, "run_failed", err.Error(), nil)
+		slog.Error("schedule operation failed", "err", err)
+		fail(c, http.StatusBadGateway, "run_failed", "操作失败，请稍后重试", nil)
 	}
 }
 

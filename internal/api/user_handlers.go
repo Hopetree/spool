@@ -116,12 +116,8 @@ func updateUserHandler(d Deps) gin.HandlerFunc {
 			fail(c, http.StatusBadRequest, "validation_failed", "请求格式不正确", nil)
 			return
 		}
-		enabled := true
-		if in.Enabled != nil {
-			enabled = *in.Enabled
-		}
 		u := currentUser(c)
-		updated, err := d.Auth.UpdateUser(c.Request.Context(), c.Param("id"), in.DisplayName, in.Role, in.Email, enabled)
+		updated, err := d.Auth.UpdateUser(c.Request.Context(), c.Param("id"), in.DisplayName, in.Role, in.Email, in.Enabled)
 		if err != nil {
 			writeUserError(c, err)
 			return

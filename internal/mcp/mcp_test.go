@@ -11,6 +11,7 @@ import (
 
 	"github.com/Hopetree/spool/internal/auth"
 	"github.com/Hopetree/spool/internal/schedule"
+	"github.com/Hopetree/spool/internal/sshx"
 	"github.com/Hopetree/spool/internal/store"
 )
 
@@ -284,6 +285,72 @@ func TestToolAnnotationsReflectWriteTools(t *testing.T) {
 		if found[name].Annotations["readOnlyHint"] != false || found[name].Annotations["destructiveHint"] != true {
 			t.Fatalf("%s should be a write tool: %v", name, found[name].Annotations)
 		}
+	}
+}
+
+func TestHostKeyErrorExposesFingerprintDetails(t *testing.T) {
+	err := fmt.Errorf("probe: %w", &sshx.HostKeyError{
+		Expected: "SHA256:old", Actual: "SHA256:new", KeyType: "ssh-ed25519", Changed: true,
+	})
+	info := classifyToolError(err)
+	if info.Code != "host_key_mismatch" || !strings.Contains(info.Message, "SHA256:new") {
+		t.Fatalf("info = %+v", info)
+	}
+	if info.Details["actual"] != "SHA256:new" || info.Details["key_type"] != "ssh-ed25519" {
+		t.Fatalf("details = %+v", info.Details)
+	}
+	result := toolErrorResult(err)
+	value, ok := result.StructuredContent.(map[string]any)
+	if !ok || value["actual"] != "SHA256:new" || value["changed"] != true {
+		t.Fatalf("structured = %#v", result.StructuredContent)
+	}
+	if !strings.Contains(fmt.Sprint(value["hint"]), "hosts_fingerprint_update") {
+		t.Fatalf("hint = %v", value["hint"])
+	}
+}
+
+func TestExecutionAdhocCommandHiddenFromViewer(t *testing.T) {
+	svc, st, adminID, viewerID := newMCPTestService(t)
+	ctx := context.Background()
+	execID := store.NewULID()
+	if _, err := st.DB.Exec(`INSERT INTO executions
+		(id, kind, source, ref_id, schedule_id, name_snapshot, params_json, plan_json,
+		 host_total, host_success, host_failed, host_cancelled, status, created_by, created_at)
+		VALUES (?, 'adhoc', 'manual', '', '', '临时命令', ?, '{}', 1, 1, 0, 0, 'success', ?, ?)`,
+		execID, `{"command":"echo secret-token"}`, adminID, time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	viewer := &AuthInfo{User: auth.User{ID: viewerID, Username: "viewer", Role: "viewer"},
+		Scopes: map[string]bool{"read": true}}
+	admin := &AuthInfo{User: auth.User{ID: adminID, Username: "admin", Role: "admin"},
+		Scopes: map[string]bool{"read": true, "admin": true}}
+
+	viewerAll, err := svc.executionsList(ctx, viewer, map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := mustJSON(t, viewerAll)
+	if strings.Contains(body, "secret-token") || strings.Contains(body, `"command"`) {
+		t.Fatalf("viewer saw command: %s", body)
+	}
+
+	viewerSearch, err := svc.executionsList(ctx, viewer, map[string]any{"keyword": "secret-token"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total := viewerSearch.(map[string]any)["total"]; total != int64(0) {
+		t.Fatalf("viewer command keyword total = %v", total)
+	}
+
+	adminSearch, err := svc.executionsList(ctx, admin, map[string]any{"keyword": "secret-token"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total := adminSearch.(map[string]any)["total"]; total != int64(1) {
+		t.Fatalf("admin command keyword total = %v", total)
+	}
+	if body := mustJSON(t, adminSearch); !strings.Contains(body, "secret-token") {
+		t.Fatalf("admin did not see command: %s", body)
 	}
 }
 

@@ -3,7 +3,6 @@ package api
 import (
 	"errors"
 	"log/slog"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -45,17 +44,7 @@ func toUserDTO(u *auth.User) userDTO {
 }
 
 func clientIP(c *gin.Context) string {
-	if xff := c.GetHeader("X-Forwarded-For"); xff != "" {
-		if i := strings.IndexByte(xff, ','); i > 0 {
-			return strings.TrimSpace(xff[:i])
-		}
-		return strings.TrimSpace(xff)
-	}
-	host, _, err := net.SplitHostPort(c.Request.RemoteAddr)
-	if err != nil {
-		return c.Request.RemoteAddr
-	}
-	return host
+	return c.ClientIP()
 }
 
 func writeAudit(c *gin.Context, d Deps, e audit.Entry) {
@@ -73,31 +62,47 @@ func loginHandler(d Deps, limiter *loginLimiter) gin.HandlerFunc {
 			fail(c, http.StatusBadRequest, "validation_failed", "请填写用户名和密码", nil)
 			return
 		}
-		key := clientIP(c) + "|" + req.Username
-		if !limiter.Allow(key) {
-			fail(c, http.StatusTooManyRequests, "too_many_attempts", "尝试次数过多，请稍后再试", nil)
+		username := strings.TrimSpace(req.Username)
+		if username == "" || len(username) > 64 || len(req.Password) > 72 {
+			fail(c, http.StatusUnauthorized, "invalid_credentials", "用户名或密码错误", nil)
 			return
 		}
+		ip := clientIP(c)
+		loginKeys := []string{
+			"pair|" + ip + "|" + strings.ToLower(username),
+			"user|" + strings.ToLower(username),
+			"ip|" + ip,
+		}
+		for _, key := range loginKeys {
+			if !limiter.Allow(key) {
+				fail(c, http.StatusTooManyRequests, "too_many_attempts", "尝试次数过多，请稍后再试", nil)
+				return
+			}
+		}
 
-		u, err := d.Auth.Authenticate(c.Request.Context(), req.Username, req.Password)
+		u, err := d.Auth.Authenticate(c.Request.Context(), username, req.Password)
 		if err != nil {
-			limiter.Fail(key)
+			for _, key := range loginKeys {
+				limiter.Fail(key)
+			}
 			reason := "invalid_credentials"
 			if errors.Is(err, auth.ErrUserDisabled) {
 				reason = "disabled"
 			}
 			writeAudit(c, d, audit.Entry{
-				ActorName: req.Username,
+				ActorName: username,
 				Action:    "login_failed",
 				Summary:   map[string]any{"reason": reason},
 			})
 			fail(c, http.StatusUnauthorized, "invalid_credentials", "用户名或密码错误", nil)
 			return
 		}
-		limiter.Reset(key)
+		for _, key := range loginKeys {
+			limiter.Reset(key)
+		}
 
 		ttl := time.Duration(d.Cfg.Security.SessionTTLHours) * time.Hour
-		token, err := d.Auth.CreateSession(c.Request.Context(), u.ID, clientIP(c), c.Request.UserAgent())
+		token, err := d.Auth.CreateSession(c.Request.Context(), u.ID, ip, c.Request.UserAgent())
 		if err != nil {
 			slog.Error("create session", "err", err)
 			fail(c, http.StatusInternalServerError, "internal_error", "登录失败，请稍后重试", nil)

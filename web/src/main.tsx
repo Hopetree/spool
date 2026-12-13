@@ -1,21 +1,23 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { App as AntApp, ConfigProvider, theme as antdTheme } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 import "dayjs/locale/zh-cn";
 import App from "./App";
+import { queryClient } from "./queryClient";
 import { useThemeStore } from "./stores/theme";
 import "./index.css";
 
 dayjs.extend(relativeTime);
 dayjs.locale("zh-cn");
 
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
-});
+// Guard against pathological URLs hitting the client router (react-router ReDoS).
+if (window.location.pathname.length > 2048) {
+  window.history.replaceState(null, "", "/");
+}
 
 function Root() {
   const mode = useThemeStore((state) => state.theme);

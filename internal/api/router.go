@@ -48,7 +48,8 @@ type Deps struct {
 func NewRouter(d Deps) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
-	r.Use(gin.Recovery(), SecurityHeaders(), OriginCheck(d.Cfg), requestLog())
+	_ = r.SetTrustedProxies(d.Cfg.Server.TrustedProxies)
+	r.Use(gin.Recovery(), SecurityHeaders(d.Cfg), OriginCheck(d.Cfg), requestLog())
 
 	r.POST("/mcp", mcpEndpointHandler(d))
 	r.GET("/mcp", func(c *gin.Context) {
@@ -63,11 +64,10 @@ func NewRouter(d Deps) *gin.Engine {
 	})
 
 	v1 := r.Group("/api/v1")
+	v1.Use(BodyLimit(1 << 20))
 	v1.GET("/version", func(c *gin.Context) {
-		ok(c, gin.H{
-			"version":    d.Version,
-			"started_at": d.StartedAt.UTC().Format(time.RFC3339),
-		})
+		c.Header("Cache-Control", "no-store")
+		ok(c, gin.H{"version": d.Version})
 	})
 
 	limiter := newLoginLimiter(d.Cfg.Security.LoginMaxFailures,

@@ -10,18 +10,20 @@ import (
 	"github.com/Hopetree/spool/internal/flow"
 	"github.com/Hopetree/spool/internal/host"
 	"github.com/Hopetree/spool/internal/schedule"
+	"github.com/Hopetree/spool/internal/sshx"
 	"github.com/Hopetree/spool/internal/tool"
 )
 
 // errorInfo is the machine-readable error payload returned by tools/call.
 type errorInfo struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	Hint    string `json:"hint,omitempty"`
+	Code    string         `json:"code"`
+	Message string         `json:"message"`
+	Hint    string         `json:"hint,omitempty"`
+	Details map[string]any `json:"details,omitempty"`
 }
 
 func classifyToolError(err error) errorInfo {
-	info := errorInfo{Code: "error", Message: err.Error()}
+	info := errorInfo{Code: "error", Message: "操作失败，请稍后重试"}
 
 	var fe *flow.ValidationError
 	var te *tool.ValidationError
@@ -29,7 +31,15 @@ func classifyToolError(err error) errorInfo {
 	var he *host.ValidationError
 	var ce *credential.ValidationError
 	var se *schedule.ValidationError
+	var ke *sshx.HostKeyError
 	switch {
+	case errors.As(err, &ke):
+		info.Code = "host_key_mismatch"
+		info.Message = "主机指纹未知或已变化，请确认后更新指纹"
+		info.Details = map[string]any{
+			"expected": ke.Expected, "actual": ke.Actual,
+			"key_type": ke.KeyType, "changed": ke.Changed,
+		}
 	case errors.As(err, &fe), errors.As(err, &te), errors.As(err, &ee),
 		errors.As(err, &he), errors.As(err, &ce), errors.As(err, &se):
 		info.Code = "validation_error"
@@ -42,12 +52,21 @@ func classifyToolError(err error) errorInfo {
 		errors.Is(err, tool.ErrVersionHasHistory):
 		info.Code = "conflict"
 	}
+	if info.Code != "error" && info.Code != "host_key_mismatch" {
+		info.Message = err.Error()
+	}
+	if info.Code == "host_key_mismatch" {
+		info.Message += "（actual=" + ke.Actual + ", key_type=" + ke.KeyType + "）"
+	}
 	info.Hint = toolErrorHint(err)
 	return info
 }
 
 func toolErrorHint(err error) string {
+	var ke *sshx.HostKeyError
 	switch {
+	case errors.As(err, &ke):
+		return "确认 actual 指纹来自可信主机后，调用 hosts_fingerprint_update 更新指纹，再重新测试。"
 	case errors.Is(err, tool.ErrHasHistory):
 		return "有引用或执行历史的工具不能删除，只能停用；先用 tools_references 检查引用。MCP 暂不提供清理执行历史的工具。"
 	case errors.Is(err, tool.ErrCurrentVersion):
@@ -74,6 +93,10 @@ func toolErrorHint(err error) string {
 		return "同一个 input_name 只能绑定一次；复用上游节点的值请改用 source:\"node\" 引用上游参数。"
 	case strings.Contains(message, "流程输入显示标题"):
 		return "input_label 需要在流程内唯一；可留空以使用工具参数的显示名。"
+	case strings.Contains(message, "敏感参数") && strings.Contains(message, "默认值"):
+		return "敏感参数不能设置默认值；请清空 default 后重试，运行时通过 params 传入具体值。"
+	case strings.Contains(message, "取消敏感标记"):
+		return "只有管理员可以取消敏感标记；操作员请保留 sensitive=true，或联系管理员处理。"
 	case strings.Contains(message, "参数名"):
 		return "工具参数名必须是合法环境变量名，且不能以 SP_ 或 SPOOL_ 开头。"
 	case strings.Contains(message, "通知对象"):

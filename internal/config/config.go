@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"strings"
 	"time"
@@ -11,10 +12,11 @@ import (
 
 // ServerConfig describes HTTP listener and TLS settings.
 type ServerConfig struct {
-	Listen       string `yaml:"listen"`
-	BaseURL      string `yaml:"base_url"`
-	CookieSecure bool   `yaml:"cookie_secure"`
-	TLS          struct {
+	Listen         string   `yaml:"listen"`
+	BaseURL        string   `yaml:"base_url"`
+	CookieSecure   bool     `yaml:"cookie_secure"`
+	TrustedProxies []string `yaml:"trusted_proxies"`
+	TLS            struct {
 		Cert string `yaml:"cert"`
 		Key  string `yaml:"key"`
 	} `yaml:"tls"`
@@ -69,7 +71,7 @@ func Default() Config {
 	c.Security.SessionTTLHours = 12
 	c.Security.LoginMaxFailures = 5
 	c.Security.LoginLockoutMinutes = 5
-	c.Security.HostKeyPolicy = "tofu"
+	c.Security.HostKeyPolicy = "strict"
 	c.Execution.MaxConcurrentSteps = 20
 	c.Execution.MaxConcurrentHostRuns = 50
 	c.Execution.DefaultStepTimeoutSec = 300
@@ -123,6 +125,13 @@ func applyEnv(c *Config) {
 	if v := strings.TrimSpace(os.Getenv("SPOOL_COOKIE_SECURE")); v != "" {
 		c.Server.CookieSecure = strings.EqualFold(v, "true") || v == "1"
 	}
+	if v := strings.TrimSpace(os.Getenv("SPOOL_TRUSTED_PROXIES")); v != "" {
+		for _, item := range strings.Split(v, ",") {
+			if item = strings.TrimSpace(item); item != "" {
+				c.Server.TrustedProxies = append(c.Server.TrustedProxies, item)
+			}
+		}
+	}
 }
 
 // Validate checks required fields and enumerations.
@@ -132,6 +141,18 @@ func (c *Config) Validate() error {
 	}
 	if strings.TrimSpace(c.DataDir) == "" {
 		return fmt.Errorf("data_dir is required")
+	}
+	for _, proxy := range c.Server.TrustedProxies {
+		if net.ParseIP(proxy) != nil {
+			continue
+		}
+		if _, _, err := net.ParseCIDR(proxy); err != nil {
+			return fmt.Errorf("server.trusted_proxies contains invalid IP/CIDR %q", proxy)
+		}
+	}
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(c.Server.BaseURL)), "https://") ||
+		(c.Server.TLS.Cert != "" && c.Server.TLS.Key != "") {
+		c.Server.CookieSecure = true
 	}
 	if _, err := c.Location(); err != nil {
 		return err

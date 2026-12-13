@@ -68,6 +68,7 @@ func createMCPTokenHandler(d Deps) gin.HandlerFunc {
 			ResourceType: "mcp_token", ResourceID: token.ID, ResourceName: token.Name,
 			Summary: map[string]any{"user": token.Username, "scopes": token.Scopes},
 		})
+		c.Header("Cache-Control", "no-store")
 		c.JSON(http.StatusCreated, gin.H{"token": plaintext, "item": token})
 	}
 }
@@ -109,6 +110,7 @@ func rotateMCPTokenHandler(d Deps) gin.HandlerFunc {
 			ResourceType: "mcp_token", ResourceID: token.ID, ResourceName: token.Name,
 			Summary: map[string]any{"scopes": token.Scopes},
 		})
+		c.Header("Cache-Control", "no-store")
 		ok(c, gin.H{"token": plaintext, "item": token})
 	}
 }

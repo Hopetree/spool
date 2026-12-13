@@ -28,12 +28,22 @@ export async function parseApiError(res: Response): Promise<ApiError> {
 }
 
 export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`/api/v1${path}`, {
-    method,
-    credentials: "same-origin",
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  const signal = typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(30000) : undefined;
+  let res: Response;
+  try {
+    res = await fetch(`/api/v1${path}`, {
+      method,
+      credentials: "same-origin",
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
+    });
+  } catch {
+    throw new ApiError(0, "network_error", "请求超时或网络不可用");
+  }
+  if (res.status === 401 && path !== "/auth/login" && typeof window !== "undefined") {
+    window.dispatchEvent(new Event("spool:unauthorized"));
+  }
   if (!res.ok) {
     throw await parseApiError(res);
   }

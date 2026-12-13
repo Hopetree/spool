@@ -2,6 +2,8 @@ server:
   listen: ":8080"
   base_url: "http://spool.intra"
   cookie_secure: false
+  # Only trust X-Forwarded-For from these reverse proxies. Empty means ignore it.
+  trusted_proxies: []
   tls:
     cert: ""
     key: ""
@@ -13,7 +15,7 @@ security:
   session_ttl_hours: 12
   login_max_failures: 5
   login_lockout_minutes: 5
-  host_key_policy: tofu
+  host_key_policy: strict
 execution:
   max_concurrent_steps: 20
   max_concurrent_host_runs: 50

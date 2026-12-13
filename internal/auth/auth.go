@@ -13,6 +13,7 @@ import (
 	"net/mail"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -77,7 +78,7 @@ func (s *Service) VerifyPassword(hash, password string) bool {
 
 // ValidatePassword enforces the password policy.
 func ValidatePassword(password string) error {
-	if len(password) < 8 {
+	if len(password) < 8 || len(password) > 72 {
 		return ErrWeakPassword
 	}
 	if !strings.ContainsAny(password, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") {
@@ -89,6 +90,18 @@ func ValidatePassword(password string) error {
 	return nil
 }
 
+var (
+	dummyHashOnce sync.Once
+	dummyHash     []byte
+)
+
+func dummyPasswordHash() []byte {
+	dummyHashOnce.Do(func() {
+		dummyHash, _ = bcrypt.GenerateFromPassword([]byte("spool-dummy-password-value"), 12)
+	})
+	return dummyHash
+}
+
 // Authenticate verifies credentials and updates last_login_at.
 func (s *Service) Authenticate(ctx context.Context, username, password string) (*User, error) {
 	var u User
@@ -96,6 +109,7 @@ func (s *Service) Authenticate(ctx context.Context, username, password string) (
 		must_change_password, last_login_at, created_at, updated_at
 		FROM users WHERE username = ?`, username)
 	if errors.Is(err, sql.ErrNoRows) {
+		_ = bcrypt.CompareHashAndPassword(dummyPasswordHash(), []byte(password))
 		return nil, ErrInvalidCredentials
 	}
 	if err != nil {
@@ -384,10 +398,14 @@ func (s *Service) enabledAdmins(ctx context.Context) (int, error) {
 }
 
 // UpdateUser changes display name, notification email, role and enabled state.
-func (s *Service) UpdateUser(ctx context.Context, id, displayName, role, email string, enabled bool) (*UserView, error) {
+func (s *Service) UpdateUser(ctx context.Context, id, displayName, role, email string, enabled *bool) (*UserView, error) {
 	target, err := s.getUser(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	enabledValue := target.Enabled
+	if enabled != nil {
+		enabledValue = *enabled
 	}
 	displayName = strings.TrimSpace(displayName)
 	if err := validateUserInput(target.Username, displayName, role); err != nil {
@@ -397,7 +415,7 @@ func (s *Service) UpdateUser(ctx context.Context, id, displayName, role, email s
 	if err != nil {
 		return nil, err
 	}
-	if target.Role == "admin" && (role != "admin" || !enabled) {
+	if target.Role == "admin" && (role != "admin" || !enabledValue) {
 		n, err := s.enabledAdmins(ctx)
 		if err != nil {
 			return nil, err
@@ -407,7 +425,7 @@ func (s *Service) UpdateUser(ctx context.Context, id, displayName, role, email s
 		}
 	}
 	_, err = s.db.ExecContext(ctx, `UPDATE users SET display_name = ?, role = ?, email = ?, enabled = ?, updated_at = ? WHERE id = ?`,
-		displayName, role, email, enabled, s.nowMs(), id)
+		displayName, role, email, enabledValue, s.nowMs(), id)
 	if err != nil {
 		return nil, fmt.Errorf("update user: %w", err)
 	}

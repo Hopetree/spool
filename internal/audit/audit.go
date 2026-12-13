@@ -64,6 +64,14 @@ func NewService(db *sqlx.DB) *Service {
 	return &Service{db: db, now: time.Now}
 }
 
+func truncateRunes(value string, max int) string {
+	runes := []rune(value)
+	if len(runes) <= max {
+		return value
+	}
+	return string(runes[:max])
+}
+
 // Write appends one audit record.
 func (s *Service) Write(ctx context.Context, e Entry) error {
 	summary := e.Summary
@@ -74,6 +82,12 @@ func (s *Service) Write(ctx context.Context, e Entry) error {
 	if err != nil {
 		return fmt.Errorf("marshal summary: %w", err)
 	}
+	e.ActorName = truncateRunes(e.ActorName, 128)
+	e.ResourceType = truncateRunes(e.ResourceType, 64)
+	e.ResourceID = truncateRunes(e.ResourceID, 128)
+	e.ResourceName = truncateRunes(e.ResourceName, 256)
+	e.IP = truncateRunes(e.IP, 64)
+	e.UserAgent = truncateRunes(e.UserAgent, 256)
 	_, err = s.db.ExecContext(ctx, `INSERT INTO audit_logs
 		(id, ts, user_id, username_snapshot, action, resource_type, resource_id, resource_name, summary_json, ip, user_agent)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

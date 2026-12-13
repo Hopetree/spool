@@ -27,6 +27,7 @@ func (e *ValidationError) Error() string { return e.Message }
 func invalid(msg string) error { return &ValidationError{Message: msg} }
 
 var envNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+var interpreterRe = regexp.MustCompile(`^(?:[A-Za-z0-9._-]+|/[A-Za-z0-9._/-]+)$`)
 
 // HostParamName is the reserved parameter name used to carry a tool's
 // execution host selection through the flow parameter model.
@@ -169,6 +170,9 @@ func ValidateParams(params []Param) error {
 		if !envNameRe.MatchString(p.Name) {
 			return invalid(fmt.Sprintf("参数名 %q 必须是合法的环境变量名", p.Name))
 		}
+		if len(p.Name) > 64 {
+			return invalid(fmt.Sprintf("参数名 %q 不能超过 64 个字符", p.Name))
+		}
 		if strings.HasPrefix(strings.ToUpper(p.Name), "SPOOL_") {
 			return invalid("参数名不能以 SPOOL_ 开头")
 		}
@@ -193,8 +197,22 @@ func ValidateParams(params []Param) error {
 		if p.Type == "select" && len(p.Options) == 0 {
 			return invalid(fmt.Sprintf("参数 %q 是 select，必须提供选项", p.Name))
 		}
+		if len(p.Options) > 100 {
+			return invalid(fmt.Sprintf("参数 %q 的候选项不能超过 100 个", p.Name))
+		}
+		for _, option := range p.Options {
+			if len(option) > 256 {
+				return invalid(fmt.Sprintf("参数 %q 的候选项不能超过 256 个字符", p.Name))
+			}
+		}
+		if len(p.Default) > 4096 {
+			return invalid(fmt.Sprintf("参数 %q 的默认值不能超过 4096 个字符", p.Name))
+		}
 		if p.Type == "host" && len(p.Options) > 0 {
 			return invalid(fmt.Sprintf("参数 %q 是主机类型，不能设置候选项", p.Name))
+		}
+		if p.Sensitive && p.Default != "" {
+			return invalid(fmt.Sprintf("敏感参数 %q 不能设置默认值", p.Name))
 		}
 		if p.Default != "" {
 			if err := validateValue(p, p.Default); err != nil {
@@ -371,8 +389,11 @@ func validateInput(in *Input) error {
 			in.Interpreter = "/bin/bash"
 		}
 	}
-	if strings.ContainsAny(in.Interpreter, " \t\r\n") {
-		return invalid("解释器必须是单个可执行文件路径")
+	if !interpreterRe.MatchString(in.Interpreter) {
+		return invalid("解释器必须是单个可执行文件名或绝对路径")
+	}
+	if len(in.Interpreter) > 256 {
+		return invalid("解释器路径不能超过 256 个字符")
 	}
 	if in.Content == "" {
 		return invalid("脚本内容不能为空")

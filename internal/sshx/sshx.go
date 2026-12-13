@@ -194,11 +194,11 @@ func (c *Client) Upload(ctx context.Context, path string, data []byte, mode os.F
 		return fmt.Errorf("open remote file: %w", err)
 	}
 	defer f.Close()
-	if _, err := f.Write(data); err != nil {
-		return fmt.Errorf("write remote file: %w", err)
-	}
 	if err := f.Chmod(mode); err != nil {
 		return fmt.Errorf("chmod remote file: %w", err)
+	}
+	if _, err := f.Write(data); err != nil {
+		return fmt.Errorf("write remote file: %w", err)
 	}
 	return nil
 }

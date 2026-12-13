@@ -1,5 +1,5 @@
-ARG NODE_VERSION=20
-ARG GO_VERSION=1.26
+ARG NODE_VERSION=22
+ARG GO_VERSION=1.26.12
 ARG NPM_CONFIG_REGISTRY=https://registry.npmmirror.com
 ARG GOPROXY=https://goproxy.cn,direct
 
@@ -32,7 +32,7 @@ RUN VERSION="${VERSION:-$(cat VERSION)}" && \
     -ldflags "-s -w -X main.version=${VERSION}" \
     -o /out/spool ./cmd/spool
 
-FROM alpine:3.21
+FROM alpine:3.22
 LABEL org.opencontainers.image.title="Spool" \
       org.opencontainers.image.description="Intranet Linux operations platform" \
       org.opencontainers.image.source="https://github.com/Hopetree/spool"
@@ -41,6 +41,7 @@ RUN apk add --no-cache ca-certificates tzdata \
     && addgroup -S -g 10001 spool \
     && adduser -S -H -u 10001 -G spool -h /app -s /sbin/nologin spool \
     && mkdir -p /data \
+    && chmod 700 /data \
     && chown -R spool:spool /data
 
 WORKDIR /app

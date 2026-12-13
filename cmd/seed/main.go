@@ -52,7 +52,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
+	// Development seeding starts with unknown host keys and records them on the
+	// first connectivity test; production defaults to strict.
+	cfg.Security.HostKeyPolicy = "tofu"
+	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return fmt.Errorf("create data dir: %w", err)
 	}
 	release, err := lockfile.Acquire(filepath.Join(cfg.DataDir, "spool.lock"))

@@ -233,9 +233,14 @@ func (s *Service) CreateUpload(ctx context.Context, req UploadRequest) (*Transfe
 	if req.Mode == "" {
 		req.Mode = "0644"
 	}
-	if _, err := strconv.ParseUint(req.Mode, 8, 32); err != nil {
+	mode, err := strconv.ParseUint(req.Mode, 8, 32)
+	if err != nil {
 		return nil, invalid("权限必须是八进制，例如 0644")
 	}
+	if mode&0o7000 != 0 {
+		return nil, invalid("权限不能包含 setuid/setgid/sticky 位")
+	}
+	req.Mode = fmt.Sprintf("%04o", mode&0o777)
 	if req.Overwrite == "" {
 		req.Overwrite = "overwrite"
 	}

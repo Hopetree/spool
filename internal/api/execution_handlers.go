@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -15,6 +18,10 @@ import (
 	"github.com/Hopetree/spool/internal/exec"
 	"github.com/Hopetree/spool/internal/tool"
 )
+
+var sseConnections atomic.Int32
+
+const maxSSEConnections = 200
 
 type runInput struct {
 	Kind       string            `json:"kind"`
@@ -143,6 +150,7 @@ func toolSnapshot(detail *tool.Detail) exec.ToolVersionSnapshot {
 
 func listExecutionsHandler(d Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		role := currentUser(c).Role
 		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 		pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
 		if page < 1 {
@@ -203,10 +211,15 @@ func listExecutionsHandler(d Deps) gin.HandlerFunc {
 		}
 		if v := strings.TrimSpace(c.Query("keyword")); v != "" {
 			like := "%" + v + "%"
-			// Ad-hoc executions all share the same name; search their command
-			// text as well so the history search is useful.
-			where = append(where, "(e.name_snapshot LIKE ? OR (e.kind = 'adhoc' AND e.params_json LIKE ?))")
-			args = append(args, like, like)
+			if role == "viewer" {
+				where = append(where, "e.name_snapshot LIKE ?")
+				args = append(args, like)
+			} else {
+				// Ad-hoc executions all share the same name; search their command
+				// text as well so the history search is useful for operators.
+				where = append(where, "(e.name_snapshot LIKE ? OR (e.kind = 'adhoc' AND e.params_json LIKE ?))")
+				args = append(args, like, like)
+			}
 		}
 		cond := strings.Join(where, " AND ")
 		var total int64
@@ -227,7 +240,7 @@ func listExecutionsHandler(d Deps) gin.HandlerFunc {
 		items := make([]executionListDTO, 0, len(rows))
 		for _, row := range rows {
 			item := executionListDTO{Execution: row, ToolVersionNo: executionToolVersion(row.PlanJSON, row.Kind)}
-			if row.Kind == "adhoc" {
+			if row.Kind == "adhoc" && role != "viewer" {
 				params := map[string]string{}
 				_ = json.Unmarshal([]byte(row.ParamsJSON), &params)
 				item.Command = params["command"]
@@ -256,7 +269,9 @@ func getExecutionHandler(d Deps) gin.HandlerFunc {
 		_ = json.Unmarshal([]byte(ex.ParamsJSON), &params)
 		command := ""
 		if ex.Kind == "adhoc" {
-			command = params["command"]
+			if currentUser(c).Role != "viewer" {
+				command = params["command"]
+			}
 			delete(params, "command")
 		}
 		toolVersionNo := executionToolVersion(ex.PlanJSON, ex.Kind)
@@ -374,11 +389,9 @@ func createExecutionHandler(d Deps) gin.HandlerFunc {
 		}
 		summary := map[string]any{"kind": in.Kind, "ref_id": refID, "hosts": ex.HostTotal}
 		if in.Kind == "adhoc" {
-			preview := in.Command
-			if len(preview) > 200 {
-				preview = preview[:200]
-			}
-			summary["command"] = preview
+			hash := tool.HashContent(in.Command)
+			summary["command_len"] = len(in.Command)
+			summary["command_hash"] = hash[:12]
 		}
 		writeAudit(c, d, audit.Entry{
 			ActorID: u.ID, ActorName: u.Username, Action: "execution.start",
@@ -584,6 +597,9 @@ func executionEventsHandler(d Deps) gin.HandlerFunc {
 		}
 		after, _ := strconv.ParseInt(c.DefaultQuery("after_seq", "0"), 10, 64)
 		limit, _ := strconv.Atoi(c.DefaultQuery("limit", "500"))
+		if limit < 1 || limit > 2000 {
+			limit = 500
+		}
 		events, err := exec.ReadEvents(d.Engine.LogPath(ex.ID), after, limit)
 		if err != nil {
 			fail(c, http.StatusInternalServerError, "internal_error", "读取日志失败", nil)
@@ -624,10 +640,16 @@ func streamExecutionHandler(d Deps) gin.HandlerFunc {
 		if v := c.Query("after_seq"); v != "" {
 			after, _ = strconv.ParseInt(v, 10, 64)
 		}
+		if sseConnections.Add(1) > maxSSEConnections {
+			sseConnections.Add(-1)
+			fail(c, http.StatusTooManyRequests, "too_many_streams", "实时日志连接过多，请稍后重试", nil)
+			return
+		}
+		defer sseConnections.Add(-1)
 		ch, unsubscribe := d.Engine.Hub().Subscribe(ex.ID)
 		defer unsubscribe()
 
-		events, err := exec.ReadEvents(d.Engine.LogPath(ex.ID), after, 0)
+		events, err := exec.ReadEvents(d.Engine.LogPath(ex.ID), after, 5000)
 		if err != nil {
 			fail(c, http.StatusInternalServerError, "internal_error", "读取日志失败", nil)
 			return
@@ -705,14 +727,21 @@ func downloadExecutionLogHandler(d Deps) gin.HandlerFunc {
 		}
 		hostRunID := c.Query("host_run")
 		stepRunID := c.Query("step_run")
-		events, err := exec.ReadEvents(d.Engine.LogPath(ex.ID), 0, 0)
+		logPath := d.Engine.LogPath(ex.ID)
+		if info, err := os.Stat(logPath); err == nil && info.Size() > 100*1024*1024 {
+			fail(c, http.StatusRequestEntityTooLarge, "log_too_large", "执行日志过大，请按主机或步骤下载", nil)
+			return
+		}
+		events, err := exec.ReadEvents(logPath, 0, 0)
 		if err != nil {
 			fail(c, http.StatusInternalServerError, "internal_error", "读取日志失败", nil)
 			return
 		}
 		text := exec.RenderText(events, hostRunID, stepRunID)
 		name := strings.NewReplacer(" ", "_", "/", "_", "\\", "_").Replace(ex.NameSnapshot)
-		c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-%s.log"`, name, ex.ID))
+		c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{
+			"filename": fmt.Sprintf("%s-%s.log", name, ex.ID),
+		}))
 		c.Data(http.StatusOK, "text/plain; charset=utf-8", []byte(text))
 		u := currentUser(c)
 		writeAudit(c, d, audit.Entry{

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"bytes"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -60,14 +62,49 @@ func sessionToken(c *gin.Context) string {
 	return token
 }
 
+// BodyLimit bounds regular JSON request bodies. Upload/import routes set their
+// own larger limits and are excluded here.
+func BodyLimit(maxBytes int64) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		path := c.Request.URL.Path
+		if c.Request.Body == nil || path == "/api/v1/transfers/upload" ||
+			strings.HasPrefix(path, "/api/v1/tools/import") {
+			c.Next()
+			return
+		}
+		if c.Request.ContentLength > maxBytes {
+			fail(c, http.StatusRequestEntityTooLarge, "request_too_large", "请求内容过大", nil)
+			return
+		}
+		data, err := io.ReadAll(io.LimitReader(c.Request.Body, maxBytes+1))
+		if err != nil {
+			fail(c, http.StatusBadRequest, "invalid_request", "读取请求内容失败", nil)
+			return
+		}
+		if int64(len(data)) > maxBytes {
+			fail(c, http.StatusRequestEntityTooLarge, "request_too_large", "请求内容过大", nil)
+			return
+		}
+		c.Request.Body = io.NopCloser(bytes.NewReader(data))
+		c.Next()
+	}
+}
+
 // SecurityHeaders sets baseline browser hardening headers.
-func SecurityHeaders() gin.HandlerFunc {
+func SecurityHeaders(cfg *config.Config) gin.HandlerFunc {
+	https := cfg.Server.CookieSecure ||
+		strings.HasPrefix(strings.ToLower(strings.TrimSpace(cfg.Server.BaseURL)), "https://") ||
+		(cfg.Server.TLS.Cert != "" && cfg.Server.TLS.Key != "")
 	return func(c *gin.Context) {
 		h := c.Writer.Header()
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
-		h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'")
+		h.Set("Content-Security-Policy", "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		if https {
+			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
 		c.Next()
 	}
 }

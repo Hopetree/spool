@@ -57,10 +57,14 @@ func run() error {
 		return err
 	}
 	setupLogger(cfg.Logging.Level)
+	syscall.Umask(0o077)
 
 	for _, dir := range []string{cfg.DataDir, filepath.Join(cfg.DataDir, "logs"), filepath.Join(cfg.DataDir, "tmp")} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return fmt.Errorf("create dir %s: %w", dir, err)
+		}
+		if err := os.Chmod(dir, 0o700); err != nil {
+			return fmt.Errorf("chmod dir %s: %w", dir, err)
 		}
 	}
 
@@ -75,6 +79,9 @@ func run() error {
 		return err
 	}
 	defer func() { _ = st.Close() }()
+	if err := os.Chmod(filepath.Join(cfg.DataDir, "spool.db"), 0o600); err != nil {
+		return fmt.Errorf("chmod database: %w", err)
+	}
 	if err := st.Migrate(); err != nil {
 		return err
 	}
@@ -167,6 +174,8 @@ func run() error {
 		Addr:              cfg.Server.Listen,
 		Handler:           router,
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	errCh := make(chan error, 1)

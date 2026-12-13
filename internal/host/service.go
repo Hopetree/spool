@@ -321,7 +321,8 @@ func (s *Service) Create(ctx context.Context, in Input) (*Host, error) {
 
 // Update replaces host fields and tags.
 func (s *Service) Update(ctx context.Context, id string, in Input) (*Host, error) {
-	if _, err := s.Get(ctx, id); err != nil {
+	existing, err := s.Get(ctx, id)
+	if err != nil {
 		return nil, err
 	}
 	if in.Port == 0 {
@@ -343,10 +344,14 @@ func (s *Service) Update(ctx context.Context, id string, in Input) (*Host, error
 	if in.GroupID != "" {
 		groupID = in.GroupID
 	}
+	fingerprint, fingerprintType := existing.Fingerprint, existing.FingerprintType
+	if strings.TrimSpace(existing.Address) != strings.TrimSpace(in.Address) || existing.Port != in.Port {
+		fingerprint, fingerprintType = "", ""
+	}
 	_, err = tx.ExecContext(ctx, `UPDATE hosts SET name = ?, address = ?, port = ?, group_id = ?,
-		credential_id = ?, enabled = ?, note = ?, updated_at = ? WHERE id = ?`,
+		credential_id = ?, enabled = ?, note = ?, fingerprint = ?, fingerprint_type = ?, updated_at = ? WHERE id = ?`,
 		strings.TrimSpace(in.Name), strings.TrimSpace(in.Address), in.Port, groupID,
-		in.CredentialID, in.Enabled, in.Note, s.nowMs(), id)
+		in.CredentialID, in.Enabled, in.Note, fingerprint, fingerprintType, s.nowMs(), id)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return nil, invalid("主机名称已存在")

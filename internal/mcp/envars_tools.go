@@ -61,7 +61,7 @@ func (s *Service) findEnvar(ctx context.Context, id, name string) (*envars.EnvVa
 			return &items[i], nil
 		}
 	}
-	return nil, errors.New("环境变量不存在")
+	return nil, fmt.Errorf("环境变量不存在: %w", envars.ErrNotFound)
 }
 
 func (s *Service) envarToolDefs() []toolDefinition {

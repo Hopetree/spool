@@ -151,7 +151,7 @@ func (s *Service) handleToolCall(ctx context.Context, info *AuthInfo, req rpcReq
 		}
 	}
 	result, err := def.handler(ctx, info, args)
-	s.auditCall(ctx, info, params.Name, meta, err == nil, executionIDOf(result))
+	s.auditCall(ctx, info, params.Name, meta, err == nil, executionIDOf(params.Name, result))
 	if err != nil {
 		return successResponse(req.ID, toolErrorResult(err))
 	}
@@ -164,6 +164,7 @@ func (s *Service) auditCall(ctx context.Context, info *AuthInfo, toolName string
 	}
 	summary := map[string]any{
 		"source": "mcp", "tool": toolName, "client": meta.Client, "ok": ok,
+		"token_id": info.TokenID, "token_name": info.TokenName,
 	}
 	if executionID != "" {
 		summary["execution_id"] = executionID
@@ -175,8 +176,16 @@ func (s *Service) auditCall(ctx context.Context, info *AuthInfo, toolName string
 	})
 }
 
-func executionIDOf(result any) string {
+func executionIDOf(toolName string, result any) string {
+	switch toolName {
+	case "tools_run", "flows_run", "adhoc_run", "schedules_run", "executions_rerun", "executions_retry":
+	default:
+		return ""
+	}
 	if m, ok := result.(map[string]any); ok {
+		if id, ok := m["execution_id"].(string); ok {
+			return id
+		}
 		if id, ok := m["id"].(string); ok {
 			return id
 		}
@@ -222,6 +231,12 @@ func toolErrorResult(err error) toolCallResult {
 	}
 	if info.Hint != "" {
 		value["hint"] = info.Hint
+	}
+	if len(info.Details) > 0 {
+		value["details"] = info.Details
+		for key, detail := range info.Details {
+			value[key] = detail
+		}
 	}
 	return toolCallResult{
 		Content:           []toolContent{{Type: "text", Text: info.Message}},

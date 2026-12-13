@@ -179,6 +179,9 @@ func validateEmail(cfg *EmailConfig) error {
 	if len(cfg.FromName) > 100 {
 		return invalid("发件人名称不能超过 100 个字符")
 	}
+	if strings.ContainsAny(cfg.FromName, "\r\n") {
+		return invalid("发件人名称不能包含换行")
+	}
 	from, err := mail.ParseAddress(strings.TrimSpace(cfg.From))
 	if err != nil {
 		return invalid("发件人邮箱格式不正确")

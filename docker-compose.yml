@@ -22,6 +22,13 @@ services:
     volumes:
       - spool-data:/data
     stop_grace_period: 40s
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    pids_limit: 512
+    mem_limit: 1g
     security_opt:
       - no-new-privileges:true
     logging:

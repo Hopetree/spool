@@ -26,7 +26,21 @@ func Handler() http.Handler {
 		if p == "" {
 			p = "index.html"
 		}
+		if strings.HasPrefix(p, ".") || strings.Contains(p, "/.") {
+			http.NotFound(w, r)
+			return
+		}
+		if strings.HasPrefix(p, "assets/") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			if _, err := fs.Stat(sub, p); err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			fileServer.ServeHTTP(w, r)
+			return
+		}
 		if _, err := fs.Stat(sub, p); err == nil {
+			w.Header().Set("Cache-Control", "no-store")
 			fileServer.ServeHTTP(w, r)
 			return
 		}
@@ -37,6 +51,7 @@ func Handler() http.Handler {
 			_, _ = w.Write([]byte("frontend not built\n"))
 			return
 		}
+		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(index)

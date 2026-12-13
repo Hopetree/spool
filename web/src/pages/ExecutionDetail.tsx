@@ -309,7 +309,7 @@ export default function ExecutionDetail() {
                 重新执行
               </Button>
             )}
-            <Button href={id ? logDownloadUrl(id) : "#"} target="_blank">
+            <Button href={id ? logDownloadUrl(id) : "#"} target="_blank" rel="noopener noreferrer">
               下载全部日志
             </Button>
           </>
@@ -500,6 +500,7 @@ export default function ExecutionDetail() {
                           size="small"
                           href={id ? logDownloadUrl(id, r.host_run_id, r.id) : "#"}
                           target="_blank"
+                          rel="noopener noreferrer"
                         >
                           下载
                         </Button>

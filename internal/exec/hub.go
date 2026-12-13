@@ -13,7 +13,7 @@ func NewHub() *Hub { return &Hub{subs: make(map[string]map[chan Event]struct{})}
 
 // Subscribe returns a channel of events for one execution and a cancel func.
 func (h *Hub) Subscribe(execID string) (<-chan Event, func()) {
-	ch := make(chan Event, 512)
+	ch := make(chan Event, 128)
 	h.mu.Lock()
 	if h.subs[execID] == nil {
 		h.subs[execID] = make(map[chan Event]struct{})

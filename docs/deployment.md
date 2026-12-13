@@ -69,7 +69,8 @@ docker compose up -d --build
 
 ```bash
 useradd --system --home /var/lib/spool --shell /usr/sbin/nologin spool
-install -d -o spool -g spool -m 0755 /opt/spool /var/lib/spool /etc/spool
+install -d -o spool -g spool -m 0755 /opt/spool /etc/spool
+install -d -o spool -g spool -m 0700 /var/lib/spool
 install -o spool -g spool -m 0755 bin/spool /opt/spool/spool
 install -o spool -g spool -m 0600 config.example.yaml /etc/spool/config.yaml
 install -m 0644 deploy/spool.service /etc/systemd/system/spool.service
@@ -108,7 +109,8 @@ systemd 备份：使用 `sqlite3 /var/lib/spool/spool.db ".backup '/backup/spool
 |---|---|---|
 | `server.listen` | `:8080` | 监听地址 |
 | `server.base_url` | 空 | 对外访问地址，用于通知链接与 Origin 校验 |
-| `server.cookie_secure` | `false` | HTTPS 部署时置 `true` |
+| `server.cookie_secure` | 自动 | HTTPS/base_url 为 https 时强制开启 |
+| `server.trusted_proxies` | 空 | 可信反向代理 IP/CIDR；为空时不信任 `X-Forwarded-For` |
 | `server.tls.cert/key` | 空 | 同时配置则直接启用 HTTPS |
 | `data_dir` | `./data` | 数据目录 |
 | `timezone` | `Asia/Shanghai` | 展示与调度时区 |
@@ -116,7 +118,7 @@ systemd 备份：使用 `sqlite3 /var/lib/spool/spool.db ".backup '/backup/spool
 | `security.session_ttl_hours` | `12` | 会话有效期 |
 | `security.login_max_failures` | `5` | 登录失败锁定阈值 |
 | `security.login_lockout_minutes` | `5` | 锁定时长 |
-| `security.host_key_policy` | `tofu` | 主机指纹策略（tofu/strict） |
+| `security.host_key_policy` | `strict` | 主机指纹策略（strict/tofu；tofu 仅建议内网临时使用） |
 | `execution.max_concurrent_steps` | `20` | 全局并行步骤上限 |
 | `execution.max_concurrent_host_runs` | `50` | 全局并行主机执行上限 |
 | `execution.default_step_timeout_sec` | `300` | 默认步骤超时 |
@@ -126,13 +128,16 @@ systemd 备份：使用 `sqlite3 /var/lib/spool/spool.db ".backup '/backup/spool
 | `transfer.max_download_mb` | `200` | 单次下载文件大小上限 |
 | `transfer.concurrency` | `10` | 分发并发数 |
 
-环境变量可覆盖：`SPOOL_LISTEN`、`SPOOL_BASE_URL`、`SPOOL_DATA_DIR`、`SPOOL_LOG_LEVEL`、`SPOOL_TIMEZONE`、`SPOOL_COOKIE_SECURE`。
+环境变量可覆盖：`SPOOL_LISTEN`、`SPOOL_BASE_URL`、`SPOOL_DATA_DIR`、`SPOOL_LOG_LEVEL`、`SPOOL_TIMEZONE`、`SPOOL_COOKIE_SECURE`、`SPOOL_TRUSTED_PROXIES`。
 
 ## 安全建议
 
 - 会话为服务端会话表 + HttpOnly Cookie（SameSite=Lax），登录后重新生成 token
-- 修改类请求校验 Origin，跨站请求直接拒绝
-- 密码 bcrypt cost 12；连续失败锁定
+- 修改类请求校验 Origin，跨站请求直接拒绝；反向代理需保留原始 Host 或配置 `server.base_url`
+- 仅当请求来自 `server.trusted_proxies` 时才采信 `X-Forwarded-For`；代理应覆盖该头而不是追加
+- 密码 bcrypt cost 12；连续失败按账号、IP、IP+账号三个维度锁定
 - 凭据与敏感参数只写不读，接口不回显明文；审计不记录敏感值
-- 响应包含 CSP、X-Frame-Options、nosniff 等安全头
-- 生产环境建议启用 HTTPS（直接配置证书或反向代理），并设置 `server.cookie_secure: true`
+- 主机默认 `strict` 指纹策略；新主机先执行连通性测试并核对指纹，地址/端口变更会自动清空旧指纹
+- 响应包含 CSP、frame-ancestors、Permissions-Policy 等安全头；HTTPS 时自动下发 HSTS 并强制安全 Cookie
+- 生产环境必须启用 HTTPS（直接配置证书或反向代理），端口只绑定内网/回环地址
+- `master.key` 与数据库分开保管、分开备份；数据库文件权限应为 0600，数据目录 0700

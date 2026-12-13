@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -25,7 +27,8 @@ func writeTransferError(c *gin.Context, err error) {
 	case errors.Is(err, transfer.ErrNotFound):
 		fail(c, http.StatusNotFound, "not_found", "传输记录不存在", nil)
 	default:
-		fail(c, http.StatusBadGateway, "transfer_failed", err.Error(), nil)
+		slog.Error("transfer failed", "err", err)
+		fail(c, http.StatusBadGateway, "transfer_failed", "传输失败，请稍后重试", nil)
 	}
 }
 
@@ -58,12 +61,12 @@ func uploadTransferHandler(d Deps) gin.HandlerFunc {
 		}
 		defer src.Close()
 		tmpDir := filepath.Join(d.Cfg.DataDir, "tmp")
-		if err := os.MkdirAll(tmpDir, 0o755); err != nil {
+		if err := os.MkdirAll(tmpDir, 0o700); err != nil {
 			fail(c, http.StatusInternalServerError, "internal_error", "创建临时目录失败", nil)
 			return
 		}
 		tmpPath := filepath.Join(tmpDir, "transfer-"+store.NewULID()+".bin")
-		dst, err := os.Create(tmpPath)
+		dst, err := os.OpenFile(tmpPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if err != nil {
 			fail(c, http.StatusInternalServerError, "internal_error", "创建临时文件失败", nil)
 			return
@@ -167,7 +170,7 @@ func downloadTransferHandler(d Deps) gin.HandlerFunc {
 			writeTransferError(c, err)
 			return
 		}
-		c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, dl.FileName))
+		c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": dl.FileName}))
 		c.Header("X-Spool-Transfer-ID", dl.TransferID)
 		c.Header("Content-Type", "application/octet-stream")
 		c.Header("Content-Length", strconv.FormatInt(dl.Size, 10))

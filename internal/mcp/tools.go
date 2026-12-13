@@ -34,11 +34,17 @@ type toolDefinition struct {
 func (d toolDefinition) public() toolDefinition {
 	d.handler = nil
 	readOnly := d.scope == "read" || d.readOnly
+	openWorld := false
+	switch d.Name {
+	case "tools_run", "flows_run", "adhoc_run", "schedules_run", "executions_rerun",
+		"executions_retry", "hosts_test", "notify_channels_test":
+		openWorld = true
+	}
 	d.Annotations = map[string]any{
 		"readOnlyHint":    readOnly,
 		"destructiveHint": !readOnly,
 		"idempotentHint":  readOnly,
-		"openWorldHint":   false,
+		"openWorldHint":   openWorld,
 	}
 	return d
 }
@@ -441,7 +447,7 @@ func (s *Service) toolDefs() []toolDefinition {
 		},
 		{
 			Name: "executions_list", Category: "执行管理", Title: "执行历史", scope: "read", role: "viewer",
-			Description: "按类型、状态、资产、时间、关键字和是否定时任务查询执行历史。",
+			Description: "按类型、状态、资产、时间、关键字和是否定时任务查询执行历史；只读用户的临时命令内容不返回，关键字也不匹配命令内容。",
 			InputSchema: pagedSchema(map[string]any{
 				"kind":        enumProp("执行类型", "tool", "flow", "adhoc"),
 				"status":      enumProp("状态", "queued", "running", "success", "partial", "failed", "cancelled", "interrupted"),
@@ -449,7 +455,7 @@ func (s *Service) toolDefs() []toolDefinition {
 				"schedule_id": strProp("定时任务 ID"),
 				"scheduled":   boolProp("true 只看定时任务，false 排除定时任务"),
 				"created_by":  strProp("创建用户 ID"),
-				"keyword":     strProp("名称或临时命令关键字"),
+				"keyword":     strProp("名称或临时命令关键字；只读用户仅匹配名称"),
 				"from":        intProp("开始时间，Unix 毫秒"),
 				"to":          intProp("结束时间，Unix 毫秒"),
 			}),
@@ -457,7 +463,7 @@ func (s *Service) toolDefs() []toolDefinition {
 		},
 		{
 			Name: "executions_get", Category: "执行管理", Title: "执行详情", scope: "read", role: "viewer",
-			Description: "按 ID 查询执行详情、主机结果、节点/步骤结果和普通参数（不含敏感值）。",
+			Description: "按 ID 查询执行详情、主机结果、节点/步骤结果和普通参数（不含敏感值）；只读用户不返回临时命令内容。",
 			InputSchema: schema(map[string]any{"id": strProp("执行 ID")}, "id"),
 			handler:     s.executionsGet,
 		},
@@ -552,6 +558,10 @@ func hostView(item host.Host) map[string]any {
 	}
 }
 
+func canViewExecutionCommand(info *AuthInfo) bool {
+	return info != nil && info.User.Role != "viewer"
+}
+
 func (s *Service) executionsList(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
 	page, size := pageArgs(args)
 	where := []string{"1=1"}
@@ -585,8 +595,13 @@ func (s *Service) executionsList(ctx context.Context, info *AuthInfo, args map[s
 	}
 	if v := argString(args, "keyword"); v != "" {
 		like := "%" + v + "%"
-		where = append(where, "(e.name_snapshot LIKE ? OR (e.kind = 'adhoc' AND e.params_json LIKE ?))")
-		sqlArgs = append(sqlArgs, like, like)
+		if info.User.Role == "viewer" {
+			where = append(where, "e.name_snapshot LIKE ?")
+			sqlArgs = append(sqlArgs, like)
+		} else {
+			where = append(where, "(e.name_snapshot LIKE ? OR (e.kind = 'adhoc' AND e.params_json LIKE ?))")
+			sqlArgs = append(sqlArgs, like, like)
+		}
 	}
 	if v := argInt64(args, "from", 0); v > 0 {
 		where = append(where, "e.created_at >= ?")
@@ -617,7 +632,7 @@ func (s *Service) executionsList(ctx context.Context, info *AuthInfo, args map[s
 	out := make([]item, 0, len(rows))
 	for _, row := range rows {
 		entry := item{Execution: row, ToolVersionNo: executionToolVersion(row.PlanJSON)}
-		if row.Kind == "adhoc" {
+		if row.Kind == "adhoc" && canViewExecutionCommand(info) {
 			params := map[string]string{}
 			_ = json.Unmarshal([]byte(row.ParamsJSON), &params)
 			entry.Command = params["command"]
@@ -671,7 +686,9 @@ func (s *Service) executionsGet(ctx context.Context, info *AuthInfo, args map[st
 	_ = json.Unmarshal([]byte(ex.ParamsJSON), &params)
 	command := ""
 	if ex.Kind == "adhoc" {
-		command = params["command"]
+		if canViewExecutionCommand(info) {
+			command = params["command"]
+		}
 		delete(params, "command")
 	}
 	return map[string]any{
