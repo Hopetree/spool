@@ -33,6 +33,7 @@ export interface FlowInputSummary {
   sensitive: boolean;
   default: string;
   options: string[];
+  rows: number;
   description: string;
   usedBy: string[];
 }
@@ -310,6 +311,7 @@ export function deriveInputs(
       sensitive: acc.sensitive,
       default: "",
       options: intersectOptions(base?.type ?? "string", acc.params),
+      rows: base?.type === "multiline" ? base.rows || 3 : 0,
       description: firstNonEmpty(...acc.descriptions, base?.description ?? ""),
       usedBy: acc.usedBy,
     };

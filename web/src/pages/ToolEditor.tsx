@@ -39,6 +39,7 @@ interface ParamForm {
   required?: boolean;
   default?: string;
   optionsText?: string;
+  rows?: number;
   description?: string;
   sensitive?: boolean;
 }
@@ -63,6 +64,7 @@ const paramTypeOptions: { value: ParamType; label: string }[] = [
   { value: "int", label: "整数" },
   { value: "bool", label: "布尔" },
   { value: "select", label: "枚举" },
+  { value: "multiline", label: "多行文本" },
 ];
 
 export default function ToolEditor() {
@@ -140,6 +142,7 @@ export default function ToolEditor() {
             .split(",")
             .map((s) => s.trim())
             .filter(Boolean),
+          rows: p.type === "multiline" ? p.rows || 3 : 0,
           description: p.description ?? "",
           sensitive: !!p.sensitive,
         })),
@@ -297,58 +300,94 @@ export default function ToolEditor() {
                       )
                     }
                   >
-                    <Space wrap align="start">
-                      <Form.Item
-                        {...rest}
-                        name={[name, "name"]}
-                        label="变量名"
-                        rules={[
-                          { required: true, message: "必填" },
-                          {
-                            validator: (_, value) => {
-                              const name = String(value ?? "");
-                              if (!isValidEnvName(name)) {
-                                return Promise.reject(new Error("必须是合法的环境变量名"));
-                              }
-                              if (hasReservedEnvPrefix(name)) {
-                                return Promise.reject(new Error("不能使用平台保留前缀 SP_ / SPOOL_"));
-                              }
-                              return Promise.resolve();
-                            },
-                          },
-                        ]}
-                      >
-                        <Input style={{ width: 150 }} placeholder="ENV" />
-                      </Form.Item>
-                      <Form.Item {...rest} name={[name, "label"]} label="显示名">
-                        <Input style={{ width: 140 }} />
-                      </Form.Item>
-                      <Form.Item {...rest} name={[name, "type"]} label="类型" initialValue="string">
-                        <Select style={{ width: 110 }} options={paramTypeOptions} />
-                      </Form.Item>
-                      <Form.Item {...rest} name={[name, "required"]} label="必填" valuePropName="checked">
-                        <Switch />
-                      </Form.Item>
-                      <Form.Item {...rest} name={[name, "sensitive"]} label="敏感" valuePropName="checked">
-                        <Switch
-                          onChange={(checked) => {
-                            if (checked) form.setFieldValue(["params", name, "default"], "");
-                            setDirty(true);
-                          }}
-                        />
-                      </Form.Item>
-                    </Space>
-                    <Space wrap align="start">
-                      <Form.Item {...rest} name={[name, "default"]} label="默认值">
-                        <Input style={{ width: 180 }} />
-                      </Form.Item>
-                      <Form.Item {...rest} name={[name, "optionsText"]} label="候选项（逗号分隔）">
-                        <Input style={{ width: 240 }} placeholder="prod, staging" />
-                      </Form.Item>
-                      <Form.Item {...rest} name={[name, "description"]} label="说明">
-                        <Input style={{ width: 260 }} />
-                      </Form.Item>
-                    </Space>
+                    <Form.Item
+                      noStyle
+                      shouldUpdate={(prev, cur) => {
+                        const a = prev.params?.[name];
+                        const b = cur.params?.[name];
+                        return a?.type !== b?.type || a?.rows !== b?.rows;
+                      }}
+                    >
+                      {({ getFieldValue }) => {
+                        const paramType = getFieldValue(["params", name, "type"]) as ParamType | undefined;
+                        const rows = (getFieldValue(["params", name, "rows"]) as number | undefined) || 3;
+                        const multiline = paramType === "multiline";
+                        return (
+                          <>
+                            <Space wrap align="start">
+                              <Form.Item
+                                {...rest}
+                                name={[name, "name"]}
+                                label="变量名"
+                                rules={[
+                                  { required: true, message: "必填" },
+                                  {
+                                    validator: (_, value) => {
+                                      const name = String(value ?? "");
+                                      if (!isValidEnvName(name)) {
+                                        return Promise.reject(new Error("必须是合法的环境变量名"));
+                                      }
+                                      if (hasReservedEnvPrefix(name)) {
+                                        return Promise.reject(new Error("不能使用平台保留前缀 SP_ / SPOOL_"));
+                                      }
+                                      return Promise.resolve();
+                                    },
+                                  },
+                                ]}
+                              >
+                                <Input style={{ width: 150 }} placeholder="ENV" />
+                              </Form.Item>
+                              <Form.Item {...rest} name={[name, "label"]} label="显示名">
+                                <Input style={{ width: 140 }} />
+                              </Form.Item>
+                              <Form.Item {...rest} name={[name, "type"]} label="类型" initialValue="string">
+                                <Select
+                                  style={{ width: 120 }}
+                                  options={paramTypeOptions}
+                                  onChange={(next: ParamType) => {
+                                    if (next === "multiline" && !form.getFieldValue(["params", name, "rows"])) {
+                                      form.setFieldValue(["params", name, "rows"], 3);
+                                    }
+                                    setDirty(true);
+                                  }}
+                                />
+                              </Form.Item>
+                              {multiline && (
+                                <Form.Item {...rest} name={[name, "rows"]} label="输入框行数" initialValue={3}>
+                                  <InputNumber min={1} max={20} precision={0} style={{ width: 110 }} />
+                                </Form.Item>
+                              )}
+                              <Form.Item {...rest} name={[name, "required"]} label="必填" valuePropName="checked">
+                                <Switch />
+                              </Form.Item>
+                              <Form.Item {...rest} name={[name, "sensitive"]} label="敏感" valuePropName="checked">
+                                <Switch
+                                  onChange={(checked) => {
+                                    if (checked) form.setFieldValue(["params", name, "default"], "");
+                                    setDirty(true);
+                                  }}
+                                />
+                              </Form.Item>
+                            </Space>
+                            <Space wrap align="start">
+                              <Form.Item {...rest} name={[name, "default"]} label="默认值">
+                                {multiline ? (
+                                  <Input.TextArea rows={rows} style={{ width: 320 }} />
+                                ) : (
+                                  <Input style={{ width: 180 }} />
+                                )}
+                              </Form.Item>
+                              <Form.Item {...rest} name={[name, "optionsText"]} label="候选项（逗号分隔）">
+                                <Input style={{ width: 240 }} placeholder="prod, staging" />
+                              </Form.Item>
+                              <Form.Item {...rest} name={[name, "description"]} label="说明">
+                                <Input style={{ width: 260 }} />
+                              </Form.Item>
+                            </Space>
+                          </>
+                        );
+                      }}
+                    </Form.Item>
                   </Card>
                 ))}
                 {canManage && (

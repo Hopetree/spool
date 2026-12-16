@@ -377,7 +377,7 @@ var toolGuides = map[string]toolGuide{
 			"type":        "脚本类型：shell 或 python。",
 			"interpreter": "可选解释器，必须是单个可执行文件名或绝对路径，例如 python3、/bin/bash；留空按类型使用默认解释器。",
 			"content":     "脚本正文；执行时自动注入平台环境变量和工具参数。",
-			"params":      "参数定义数组，最多 50 个。每项字段：name（环境变量名，必填，≤64 字符，不能以 SP_ 或 SPOOL_ 开头）、label（显示名）、type（string/int/bool/select）、required（是否必填）、default（默认值，≤4096 字符）、options（select 选项，最多 100 项、每项 ≤256 字符）、sensitive（是否敏感）、description（说明）。sensitive=true 时 default 必须为空；执行主机使用 host_param，不要放进 params。",
+			"params":      "参数定义数组，最多 50 个。每项字段：name（环境变量名，必填，≤64 字符，不能以 SP_ 或 SPOOL_ 开头）、label（显示名）、type（string/int/bool/select/multiline）、required（是否必填）、default（默认值，≤4096 字符）、options（select 选项，最多 100 项、每项 ≤256 字符）、rows（multiline 输入框行数，1-20，默认 3）、sensitive（是否敏感）、description（说明）。sensitive=true 时 default 必须为空；执行主机使用 host_param，不要放进 params。",
 			"host_param":  "默认执行主机配置：{\"default_host_ids\":[\"<hosts_list 的 id>\"]}；可留空。",
 			"timeout_sec": "默认超时秒数，默认 300，最大 86400。",
 			"sudo":        "是否使用 sudo -n 执行，默认 false。",

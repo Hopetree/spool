@@ -1,6 +1,6 @@
 import { ApiError, parseApiError, request } from "./client";
 
-export type ParamType = "string" | "int" | "bool" | "select" | "host";
+export type ParamType = "string" | "int" | "bool" | "select" | "multiline" | "host";
 export type ToolType = "shell" | "python";
 
 export interface HostParam {
@@ -14,8 +14,22 @@ export interface ToolParam {
   required: boolean;
   default: string;
   options: string[];
+  rows?: number;
   description: string;
   sensitive: boolean;
+}
+
+export const paramTypeLabels: Record<ParamType, string> = {
+  string: "字符串",
+  int: "整数",
+  bool: "布尔",
+  select: "枚举",
+  multiline: "多行文本",
+  host: "主机",
+};
+
+export function paramTypeLabel(type: ParamType): string {
+  return paramTypeLabels[type] ?? type;
 }
 
 export interface ToolSummary {

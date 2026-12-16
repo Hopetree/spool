@@ -107,8 +107,11 @@ func (r *paramResolver) resolve(nodeID, paramName string) (resolvedParam, error)
 		if p.Sensitive {
 			return resolvedParam{}, invalid(fmt.Sprintf("节点 %q 的敏感参数 %q 不能使用固定值", node.Name, p.Name))
 		}
-		value := strings.TrimSpace(m.Value)
-		if value == "" {
+		value := m.Value
+		if p.Type != "multiline" {
+			value = strings.TrimSpace(value)
+		}
+		if strings.TrimSpace(value) == "" {
 			return resolvedParam{}, invalid(fmt.Sprintf("节点 %q 的参数 %q 固定值不能为空", node.Name, p.Name))
 		}
 		if err := validateResolvedValue(p, value); err != nil {

@@ -235,7 +235,7 @@ export function ToolRunInfo({
             {
               title: "值",
               dataIndex: "value",
-              render: (value: string) => value || "（空）",
+              render: (value: string) => <span style={{ whiteSpace: "pre-wrap" }}>{value || "（空）"}</span>,
             },
           ]}
         />

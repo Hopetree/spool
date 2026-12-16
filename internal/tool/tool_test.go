@@ -193,6 +193,38 @@ func TestValidateParams(t *testing.T) {
 	}
 }
 
+func TestMultilineParamRows(t *testing.T) {
+	params := []Param{{Name: "NOTES", Type: "multiline"}}
+	if err := ValidateParams(params); err != nil {
+		t.Fatalf("validate default rows: %v", err)
+	}
+	if params[0].Rows != 3 {
+		t.Fatalf("default rows = %d, want 3", params[0].Rows)
+	}
+	params[0].Rows = 5
+	if err := ValidateParams(params); err != nil || params[0].Rows != 5 {
+		t.Fatalf("rows=5 err=%v rows=%d", err, params[0].Rows)
+	}
+	for _, bad := range []int{-1, 21} {
+		params[0].Rows = bad
+		if err := ValidateParams(params); err == nil {
+			t.Fatalf("rows=%d should fail", bad)
+		}
+	}
+	params[0].Rows = 5
+	params[0].Type = "string"
+	if err := ValidateParams(params); err != nil || params[0].Rows != 0 {
+		t.Fatalf("non-multiline rows err=%v rows=%d", err, params[0].Rows)
+	}
+
+	values, err := ValidateValues([]Param{{Name: "NOTES", Type: "multiline", Required: true}}, map[string]string{
+		"NOTES": "line 1\nline 2",
+	})
+	if err != nil || values["NOTES"] != "line 1\nline 2" {
+		t.Fatalf("multiline value=%q err=%v", values["NOTES"], err)
+	}
+}
+
 func TestDeleteProtection(t *testing.T) {
 	svc, st := newTestToolService(t)
 	ctx := context.Background()

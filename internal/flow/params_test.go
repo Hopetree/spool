@@ -90,6 +90,41 @@ func TestParameterSourcesAndReferences(t *testing.T) {
 	}
 }
 
+func TestMultilineFlowInputPreservesRowsAndValue(t *testing.T) {
+	svc, tools, _ := newFlowFixture(t)
+	ctx := context.Background()
+	a := createTool(t, tools, "source", []tool.Param{
+		{Name: "NOTES", Type: "multiline", Rows: 4, Required: true},
+	})
+	b := createTool(t, tools, "target", []tool.Param{
+		{Name: "NOTES", Type: "multiline", Rows: 4},
+	})
+	in := paramFlowInput(a.ID, b.ID,
+		map[string]Mapping{"NOTES": {Source: "input", InputName: "NOTES", InputLabel: "发布说明"}},
+		map[string]Mapping{"NOTES": {Source: "node", RefNodeID: "a", RefParam: "NOTES"}},
+	)
+	created, err := svc.Create(ctx, in, "admin")
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if len(created.Params) != 1 || created.Params[0].Type != "multiline" || created.Params[0].Rows != 4 {
+		t.Fatalf("flow params = %+v", created.Params)
+	}
+	value := "第一行\n  第二行保留缩进\n第三行"
+	res, err := svc.Compile(ctx, created.ID, map[string]string{"NOTES": value})
+	if err != nil {
+		t.Fatalf("compile: %v", err)
+	}
+	if res.Plain["NOTES"] != value {
+		t.Fatalf("plain notes = %q", res.Plain["NOTES"])
+	}
+	for _, node := range res.Plan.Graph.Nodes {
+		if node.Type == NodeTool && node.Params["NOTES"] != value {
+			t.Fatalf("node %s notes = %q", node.Name, node.Params["NOTES"])
+		}
+	}
+}
+
 func TestParameterValidation(t *testing.T) {
 	cases := []struct {
 		name   string

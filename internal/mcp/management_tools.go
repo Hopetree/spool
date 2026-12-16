@@ -656,7 +656,7 @@ func toolSchema(create bool) map[string]any {
 		"name": strProp("工具名称"), "category": strProp("分类，如 运维/巡检"),
 		"description": strProp("描述"), "type": enumProp("脚本类型", "shell", "python"),
 		"interpreter": strProp("解释器，必须是单个可执行文件名或绝对路径；留空按类型默认"), "content": strProp("脚本内容"),
-		"params":      objectArrayProp("参数定义数组，最多 50 个；敏感参数不能有默认值，元素字段同工具参数模型"),
+		"params":      objectArrayProp("参数定义数组，最多 50 个；type 支持 string/int/bool/select/multiline，multiline 可设 rows（1-20，默认 3）；敏感参数不能有默认值，元素字段同工具参数模型"),
 		"host_param":  objectProp("执行主机默认值，如 {\"default_host_ids\":[\"id\"]}"),
 		"timeout_sec": intProp("默认超时秒数"), "sudo": boolProp("是否 sudo -n 执行"),
 		"change_note": strProp("变更说明"),

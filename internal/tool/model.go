@@ -47,6 +47,7 @@ type Param struct {
 	Required    bool     `json:"required"`
 	Default     string   `json:"default"`
 	Options     []string `json:"options"`
+	Rows        int      `json:"rows,omitempty"`
 	Description string   `json:"description"`
 	Sensitive   bool     `json:"sensitive"`
 }
@@ -164,6 +165,16 @@ func ValidateParams(params []Param) error {
 		if params[i].Options == nil {
 			params[i].Options = []string{}
 		}
+		if params[i].Type == "multiline" {
+			if params[i].Rows == 0 {
+				params[i].Rows = 3
+			}
+			if params[i].Rows < 1 || params[i].Rows > 20 {
+				return invalid(fmt.Sprintf("参数 %q 的输入框行数必须在 1-20 之间", params[i].Name))
+			}
+		} else {
+			params[i].Rows = 0
+		}
 	}
 	seen := map[string]bool{}
 	for _, p := range params {
@@ -184,9 +195,9 @@ func ValidateParams(params []Param) error {
 		}
 		seen[p.Name] = true
 		switch p.Type {
-		case "string", "int", "bool", "select", "host":
+		case "string", "int", "bool", "select", "multiline", "host":
 		default:
-			return invalid(fmt.Sprintf("参数 %q 的类型必须是 string/int/bool/select/host", p.Name))
+			return invalid(fmt.Sprintf("参数 %q 的类型必须是 string/int/bool/select/multiline/host", p.Name))
 		}
 		if len(p.Label) > 64 {
 			return invalid(fmt.Sprintf("参数 %q 的显示名不能超过 64 个字符", p.Name))

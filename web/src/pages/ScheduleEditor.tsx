@@ -107,6 +107,9 @@ function paramInput(p: ToolParam, editing: boolean, hosts: { id: string; name: s
   if (p.type === "select") {
     return <Select allowClear options={(p.options ?? []).map((o) => ({ value: o, label: o }))} />;
   }
+  if (p.type === "multiline") {
+    return <Input.TextArea rows={p.rows ?? 3} placeholder={editing ? "留空保持不变" : undefined} />;
+  }
   if (p.sensitive) {
     return <Input.Password placeholder={editing ? "留空保持不变" : undefined} />;
   }

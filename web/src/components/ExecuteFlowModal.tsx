@@ -42,6 +42,9 @@ function paramInput(p: ToolParam, hosts: { id: string; name: string; address: st
   if (p.type === "select") {
     return <Select options={(p.options ?? []).map((o) => ({ value: o, label: o }))} />;
   }
+  if (p.type === "multiline") {
+    return <Input.TextArea rows={p.rows ?? 3} />;
+  }
   if (p.sensitive) {
     return <Input.Password />;
   }

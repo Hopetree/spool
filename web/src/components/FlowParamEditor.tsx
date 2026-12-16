@@ -1,7 +1,7 @@
 import { Alert, Button, Card, Empty, Input, InputNumber, Select, Space, Table, Tag, Typography } from "antd";
 import type { FlowMapping } from "../api/flows";
 import type { Host } from "../api/hosts";
-import type { ToolParam, ToolSummary } from "../api/tools";
+import { paramTypeLabel, type ToolParam, type ToolSummary } from "../api/tools";
 import {
   compatibleUpstreamParams,
   defaultInputName,
@@ -43,7 +43,7 @@ function parseHostIDs(value: string | undefined): string[] {
 }
 
 function typeLabel(param: ToolParam): string {
-  return param.type === "host" ? "主机" : param.type;
+  return paramTypeLabel(param.type);
 }
 
 function tagForParam(param: ToolParam) {
@@ -241,7 +241,11 @@ function ParamValueEditor({
     if (param.required && !param.default) {
       return <Typography.Text type="danger">必填参数未配置来源</Typography.Text>;
     }
-    return <Typography.Text type="secondary">{param.default || "—"}</Typography.Text>;
+    return (
+      <Typography.Text type="secondary" style={{ whiteSpace: "pre-wrap" }}>
+        {param.default || "—"}
+      </Typography.Text>
+    );
   }
 
   if (mapping?.source === "literal") {
@@ -289,6 +293,14 @@ function ParamValueEditor({
             value={mapping.value ? Number(mapping.value) : undefined}
             style={{ width: 160 }}
             onChange={(value) => onChange({ source: "literal", value: value === null ? "" : String(value) })}
+          />
+        ) : param.type === "multiline" ? (
+          <Input.TextArea
+            rows={param.rows ?? 3}
+            value={mapping.value}
+            placeholder="固定值"
+            style={{ width: "100%", minWidth: 260 }}
+            onChange={(e) => onChange({ source: "literal", value: e.target.value })}
           />
         ) : (
           <Input

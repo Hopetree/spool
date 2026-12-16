@@ -12,7 +12,7 @@ import {
   Tag,
   Typography,
 } from "antd";
-import { DownloadOutlined, DownOutlined } from "@ant-design/icons";
+import { DownOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import dayjs from "dayjs";
@@ -28,6 +28,8 @@ import {
   listVersions,
   rollbackTool,
   setToolEnabled,
+  paramTypeLabel,
+  type ParamType,
   type ToolReferenceFlow,
   type ToolParam,
   type ToolReferenceSchedule,
@@ -303,14 +305,18 @@ export default function ToolDetail() {
             columns={[
               { title: "变量名", dataIndex: "name" },
               { title: "显示名", dataIndex: "label" },
-              { title: "类型", dataIndex: "type", width: 90 },
+              { title: "类型", dataIndex: "type", width: 100, render: (v: ParamType) => paramTypeLabel(v) },
               {
                 title: "必填",
                 dataIndex: "required",
                 width: 80,
                 render: (v: boolean) => (v ? "是" : "否"),
               },
-              { title: "默认值", dataIndex: "default" },
+              {
+                title: "默认值",
+                dataIndex: "default",
+                render: (v: string) => <span style={{ whiteSpace: "pre-wrap" }}>{v}</span>,
+              },
               {
                 title: "候选项",
                 render: (_, p) => (p.options ?? []).join(", ") || "—",
@@ -336,13 +342,6 @@ export default function ToolDetail() {
         crumbs={[{ title: "工具", to: "/tools" }, { title: "工具详情" }]}
         extra={
           <>
-            <Button
-              icon={<DownloadOutlined />}
-              loading={exportVersion.isPending}
-              onClick={() => exportVersion.mutate()}
-            >
-              导出
-            </Button>
             {canRun && (
               <Button type="primary" onClick={() => setExecOpen(true)}>
                 执行
@@ -353,6 +352,7 @@ export default function ToolDetail() {
               trigger={["click"]}
               menu={{
                 items: [
+                  { key: "export", label: "导出", disabled: exportVersion.isPending },
                   { key: "compare", label: "工具对比" },
                   ...(canManage
                     ? [
@@ -365,6 +365,7 @@ export default function ToolDetail() {
                     : []),
                 ],
                 onClick: ({ key }) => {
+                  if (key === "export") exportVersion.mutate();
                   if (key === "compare") navigate(`/tools/${id}/compare`);
                   if (key === "copy") clone.mutate();
                   if (key === "enabled") toggleEnabled.mutate(!detail?.enabled);

@@ -146,4 +146,46 @@ describe("flow parameter helpers", () => {
     const resolved = resolveBinding("b", "pkg_path", nodes, siblingEdges, tools);
     expect(resolved.error).toBe("只能引用上游节点");
   });
+
+  it("derives multiline inputs with configured rows", () => {
+    const notes: ToolParam = {
+      name: "NOTES", label: "发布说明", type: "multiline", required: false,
+      default: "第一行\n第二行", options: [], rows: 4, description: "", sensitive: false,
+    };
+    const multilineTool = tool("tm", "发布", [notes]);
+    const flowNodes: ParamFlowNode[] = [
+      { id: "start", kind: "start", name: "开始", toolID: "", mapping: {} },
+      {
+        id: "m1",
+        kind: "tool",
+        name: "发布节点",
+        toolID: "tm",
+        mapping: { NOTES: { source: "input", input_name: "NOTES", input_label: "发布说明" } },
+      },
+    ];
+    const flowEdges: ParamEdge[] = [{ from: "start", to: "m1" }];
+    const inputs = deriveInputs(flowNodes, flowEdges, new Map([["tm", multilineTool]]));
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0]).toMatchObject({ name: "NOTES", type: "multiline", rows: 4, default: "" });
+  });
+
+  it("defaults multiline input rows to 3 when omitted", () => {
+    const notes: ToolParam = {
+      name: "NOTES", label: "发布说明", type: "multiline", required: false,
+      default: "", options: [], description: "", sensitive: false,
+    };
+    const multilineTool = tool("tm", "发布", [notes]);
+    const flowNodes: ParamFlowNode[] = [
+      { id: "start", kind: "start", name: "开始", toolID: "", mapping: {} },
+      {
+        id: "m1",
+        kind: "tool",
+        name: "发布节点",
+        toolID: "tm",
+        mapping: { NOTES: { source: "input", input_name: "NOTES" } },
+      },
+    ];
+    const inputs = deriveInputs(flowNodes, [{ from: "start", to: "m1" }], new Map([["tm", multilineTool]]));
+    expect(inputs[0].rows).toBe(3);
+  });
 });

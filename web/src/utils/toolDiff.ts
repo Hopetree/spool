@@ -1,15 +1,19 @@
 import type { ToolParam, ToolSummary, ToolVersion } from "../api/tools";
 
 export function formatParam(param: ToolParam): string {
-  return [
+  const parts = [
     `${param.name}（${param.label || param.name}）`,
     `类型=${param.type}`,
+  ];
+  if (param.type === "multiline") parts.push(`行数=${param.rows ?? 3}`);
+  parts.push(
     `必填=${param.required ? "是" : "否"}`,
     `默认=${param.default || "—"}`,
     `候选项=${param.options.length ? param.options.join(", ") : "—"}`,
     `敏感=${param.sensitive ? "是" : "否"}`,
     `说明=${param.description || "—"}`,
-  ].join(" ");
+  );
+  return parts.join(" ");
 }
 
 export function versionInfoText(version: ToolVersion): string {
