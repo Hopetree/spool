@@ -179,7 +179,10 @@ func NewRouter(d Deps) *gin.Engine {
 	ops.POST("/schedules/preview", previewCronHandler(d))
 	ops.POST("/schedules/:id/run", runScheduleHandler(d))
 	ops.POST("/transfers/upload", uploadTransferHandler(d))
+	ops.POST("/transfers/download/prepare", prepareDownloadHandler(d))
 	ops.POST("/transfers/:id/cancel", cancelTransferHandler(d))
+	ops.GET("/transfers/:id/download", downloadPreparedTransferHandler(d))
+	ops.HEAD("/transfers/:id/download", headPreparedTransferHandler(d))
 	ops.GET("/transfers/download", downloadTransferHandler(d))
 
 	if d.WebHandler != nil {

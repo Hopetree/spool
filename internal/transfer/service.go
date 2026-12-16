@@ -143,8 +143,9 @@ type Service struct {
 	policy string
 	cfg    Config
 
-	mu      sync.Mutex
-	cancels map[string]context.CancelFunc
+	mu            sync.Mutex
+	cancels       map[string]context.CancelFunc
+	downloadEpoch map[string]int64
 }
 
 // NewService builds a transfer Service.
@@ -161,7 +162,10 @@ func NewService(db *sqlx.DB, creds *credential.Service, policy string, cfg Confi
 	if cfg.TempDir == "" {
 		cfg.TempDir = os.TempDir()
 	}
-	return &Service{db: db, creds: creds, policy: policy, cfg: cfg, cancels: map[string]context.CancelFunc{}}
+	return &Service{
+		db: db, creds: creds, policy: policy, cfg: cfg,
+		cancels: map[string]context.CancelFunc{}, downloadEpoch: map[string]int64{},
+	}
 }
 
 func (s *Service) nowMs() int64 { return time.Now().UnixMilli() }
@@ -593,8 +597,18 @@ type Download struct {
 	FileName   string
 	Size       int64
 	TransferID string
+	HostID     string
+	RemotePath string
 	once       sync.Once
 	finish     func(error)
+	progress   func(int64)
+}
+
+// Progress reports bytes already written to the browser.
+func (d *Download) Progress(written int64) {
+	if d.progress != nil {
+		d.progress(written)
+	}
 }
 
 // Close reports the download outcome and releases the connection.
@@ -660,20 +674,223 @@ func (s *Service) OpenDownload(ctx context.Context, hostID, remotePath, actorID 
 		return nil, err
 	}
 
+	var written int64
+	progress := func(n int64) {
+		written = n
+		_, _ = s.db.Exec(`UPDATE transfer_targets SET bytes_done = ? WHERE id = ?`, n, targetID)
+	}
 	finish := func(copyErr error) {
 		finished := s.nowMs()
 		status := "success"
 		msg := ""
+		done := written
 		if copyErr != nil {
 			status = "failed"
 			msg = copyErr.Error()
+		} else {
+			done = info.Size()
 		}
 		_, _ = s.db.Exec(`UPDATE transfer_targets SET status = ?, bytes_done = ?, error = ?, finished_at = ? WHERE id = ?`,
-			status, info.Size(), msg, finished, targetID)
+			status, done, msg, finished, targetID)
 		_, _ = s.db.Exec(`UPDATE transfers SET status = ?, finished_at = ? WHERE id = ?`, status, finished, id)
 		_ = f.Close()
 		_ = sftpClient.Close()
 		_ = client.Close()
 	}
-	return &Download{Reader: f, FileName: name, Size: info.Size(), TransferID: id, finish: finish}, nil
+	return &Download{
+		Reader: f, FileName: name, Size: info.Size(), TransferID: id,
+		HostID: hostID, RemotePath: remotePath, finish: finish, progress: progress,
+	}, nil
+}
+
+// PrepareDownload validates the remote file and reserves a transfer record so
+// the browser can download it directly from a stable URL.
+func (s *Service) PrepareDownload(ctx context.Context, hostID, remotePath, actorID string) (*Transfer, error) {
+	if !strings.HasPrefix(remotePath, "/") {
+		return nil, invalid("远端路径必须是绝对路径")
+	}
+	client, host, err := s.dial(ctx, hostID)
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+	sftpClient, err := client.SFTP()
+	if err != nil {
+		return nil, errors.New("SFTP 不可用，请检查主机的 SSH/SFTP 配置")
+	}
+	defer sftpClient.Close()
+	info, err := sftpClient.Stat(remotePath)
+	if err != nil {
+		return nil, invalid("远端文件不存在或无权访问")
+	}
+	if info.IsDir() {
+		return nil, invalid("远端路径是目录，无法下载")
+	}
+	if info.Size() > s.cfg.MaxDownloadBytes {
+		return nil, invalid(fmt.Sprintf("文件超过下载上限（%d MB）", s.cfg.MaxDownloadBytes/1024/1024))
+	}
+
+	id := store.NewULID()
+	now := s.nowMs()
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO transfers (id, direction, file_name, size_bytes, target_total, status, created_by, created_at)
+		VALUES (?, 'download', ?, ?, 1, 'queued', ?, ?)`, id, path.Base(remotePath), info.Size(), actorID, now); err != nil {
+		return nil, fmt.Errorf("insert transfer: %w", err)
+	}
+	targetID := store.NewULID()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO transfer_targets (id, transfer_id, host_id, host_name_snapshot, remote_path, status)
+		VALUES (?, ?, ?, ?, ?, 'queued')`, targetID, id, hostID, host.Name, remotePath); err != nil {
+		return nil, fmt.Errorf("insert target: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit transfer: %w", err)
+	}
+	return s.getTransfer(id)
+}
+
+// OpenPreparedDownload opens a previously prepared download for its owner.
+func (s *Service) OpenPreparedDownload(ctx context.Context, transferID, actorID string) (dl *Download, err error) {
+	var meta struct {
+		ID        string `db:"id"`
+		Direction string `db:"direction"`
+		FileName  string `db:"file_name"`
+		Status    string `db:"status"`
+		CreatedBy string `db:"created_by"`
+	}
+	err = s.db.GetContext(ctx, &meta, `SELECT id, direction, file_name, status, created_by FROM transfers WHERE id = ?`, transferID)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && (meta.Direction != "download" || meta.CreatedBy != actorID)) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if meta.Status == "success" {
+		return nil, invalid("下载已完成，请重新发起下载")
+	}
+	var target targetRow
+	err = s.db.GetContext(ctx, &target, `SELECT * FROM transfer_targets WHERE transfer_id = ? ORDER BY id LIMIT 1`, transferID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if target.Status == "success" {
+		return nil, invalid("下载已完成，请重新发起下载")
+	}
+	s.mu.Lock()
+	s.downloadEpoch[transferID]++
+	attempt := s.downloadEpoch[transferID]
+	s.mu.Unlock()
+	current := func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.downloadEpoch[transferID] == attempt
+	}
+	releaseAttempt := func() {
+		s.mu.Lock()
+		if s.downloadEpoch[transferID] == attempt {
+			delete(s.downloadEpoch, transferID)
+		}
+		s.mu.Unlock()
+	}
+
+	defer func() {
+		if err != nil && current() {
+			now := s.nowMs()
+			msg := err.Error()
+			_, _ = s.db.Exec(`UPDATE transfer_targets SET status = 'failed', error = ?, finished_at = ? WHERE id = ?`, msg, now, target.ID)
+			_, _ = s.db.Exec(`UPDATE transfers SET status = 'failed', finished_at = ? WHERE id = ?`, now, transferID)
+			releaseAttempt()
+		}
+	}()
+
+	client, _, err := s.dial(ctx, target.HostID)
+	if err != nil {
+		return nil, err
+	}
+	sftpClient, err := client.SFTP()
+	if err != nil {
+		client.Close()
+		return nil, errors.New("SFTP 不可用，请检查主机的 SSH/SFTP 配置")
+	}
+	info, err := sftpClient.Stat(target.RemotePath)
+	if err != nil {
+		sftpClient.Close()
+		client.Close()
+		return nil, invalid("远端文件不存在或无权访问")
+	}
+	if info.IsDir() {
+		sftpClient.Close()
+		client.Close()
+		return nil, invalid("远端路径是目录，无法下载")
+	}
+	if info.Size() > s.cfg.MaxDownloadBytes {
+		sftpClient.Close()
+		client.Close()
+		return nil, invalid(fmt.Sprintf("文件超过下载上限（%d MB）", s.cfg.MaxDownloadBytes/1024/1024))
+	}
+	f, err := sftpClient.Open(target.RemotePath)
+	if err != nil {
+		sftpClient.Close()
+		client.Close()
+		return nil, invalid("无法打开远端文件，请检查路径和权限")
+	}
+
+	now := s.nowMs()
+	if _, err = s.db.ExecContext(ctx, `UPDATE transfers SET status = 'running', size_bytes = ?, finished_at = NULL WHERE id = ?`, info.Size(), transferID); err != nil {
+		f.Close()
+		sftpClient.Close()
+		client.Close()
+		return nil, err
+	}
+	if _, err = s.db.ExecContext(ctx, `UPDATE transfer_targets SET status = 'running', bytes_done = 0, error = '', started_at = ?, finished_at = NULL WHERE id = ?`, now, target.ID); err != nil {
+		f.Close()
+		sftpClient.Close()
+		client.Close()
+		return nil, err
+	}
+
+	var written int64
+	progress := func(n int64) {
+		if !current() {
+			return
+		}
+		written = n
+		_, _ = s.db.Exec(`UPDATE transfer_targets SET bytes_done = ? WHERE id = ?`, n, target.ID)
+	}
+	finish := func(copyErr error) {
+		active := current()
+		if active {
+			finished := s.nowMs()
+			status := "success"
+			msg := ""
+			done := written
+			if copyErr != nil {
+				status = "failed"
+				msg = copyErr.Error()
+			} else {
+				done = info.Size()
+			}
+			_, _ = s.db.Exec(`UPDATE transfer_targets SET status = ?, bytes_done = ?, error = ?, finished_at = ? WHERE id = ?`,
+				status, done, msg, finished, target.ID)
+			_, _ = s.db.Exec(`UPDATE transfers SET status = ?, finished_at = ? WHERE id = ?`, status, finished, transferID)
+			releaseAttempt()
+		}
+		_ = f.Close()
+		_ = sftpClient.Close()
+		_ = client.Close()
+	}
+	name := meta.FileName
+	if name == "" {
+		name = path.Base(target.RemotePath)
+	}
+	return &Download{
+		Reader: f, FileName: name, Size: info.Size(), TransferID: transferID,
+		HostID: target.HostID, RemotePath: target.RemotePath, finish: finish, progress: progress,
+	}, nil
 }

@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -156,6 +158,110 @@ func cancelTransferHandler(d Deps) gin.HandlerFunc {
 	}
 }
 
+func streamDownload(c *gin.Context, d Deps, dl *transfer.Download) {
+	c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": dl.FileName}))
+	c.Header("X-Spool-Transfer-ID", dl.TransferID)
+	c.Header("Content-Type", "application/octet-stream")
+	c.Header("Content-Length", strconv.FormatInt(dl.Size, 10))
+	c.Status(http.StatusOK)
+
+	buf := make([]byte, 32*1024)
+	var written int64
+	lastUpdate := time.Now()
+	var copyErr error
+	for {
+		n, readErr := dl.Reader.Read(buf)
+		if n > 0 {
+			if _, writeErr := c.Writer.Write(buf[:n]); writeErr != nil {
+				copyErr = writeErr
+				break
+			}
+			written += int64(n)
+			if time.Since(lastUpdate) > 400*time.Millisecond {
+				dl.Progress(written)
+				lastUpdate = time.Now()
+			}
+		}
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			copyErr = readErr
+			break
+		}
+	}
+	dl.Close(copyErr)
+	u := currentUser(c)
+	writeAudit(c, d, audit.Entry{
+		ActorID: u.ID, ActorName: u.Username, Action: "transfer.download",
+		ResourceType: "transfer", ResourceID: dl.TransferID, ResourceName: dl.FileName,
+		Summary: map[string]any{"host_id": dl.HostID, "path": dl.RemotePath, "size": dl.Size, "ok": copyErr == nil},
+	})
+}
+
+type prepareDownloadInput struct {
+	HostID string `json:"host_id"`
+	Path   string `json:"path"`
+}
+
+func prepareDownloadHandler(d Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var in prepareDownloadInput
+		if err := c.ShouldBindJSON(&in); err != nil {
+			fail(c, http.StatusBadRequest, "validation_failed", "请求格式不正确", nil)
+			return
+		}
+		hostID := strings.TrimSpace(in.HostID)
+		remotePath := strings.TrimSpace(in.Path)
+		if hostID == "" || remotePath == "" {
+			fail(c, http.StatusBadRequest, "validation_failed", "请提供主机和远端路径", nil)
+			return
+		}
+		u := currentUser(c)
+		tr, err := d.Transfers.PrepareDownload(c.Request.Context(), hostID, remotePath, u.ID)
+		if err != nil {
+			writeTransferError(c, err)
+			return
+		}
+		c.JSON(http.StatusCreated, gin.H{
+			"transfer":     tr,
+			"download_url": "/api/v1/transfers/" + tr.ID + "/download",
+		})
+	}
+}
+
+func downloadPreparedTransferHandler(d Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		u := currentUser(c)
+		dl, err := d.Transfers.OpenPreparedDownload(c.Request.Context(), c.Param("id"), u.ID)
+		if err != nil {
+			writeTransferError(c, err)
+			return
+		}
+		streamDownload(c, d, dl)
+	}
+}
+
+func headPreparedTransferHandler(d Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tr, _, err := d.Transfers.Get(c.Request.Context(), c.Param("id"))
+		if err != nil {
+			writeTransferError(c, err)
+			return
+		}
+		u := currentUser(c)
+		if tr.Direction != "download" || tr.CreatedBy != u.ID {
+			fail(c, http.StatusNotFound, "not_found", "传输记录不存在", nil)
+			return
+		}
+		c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": tr.FileName}))
+		c.Header("X-Spool-Transfer-ID", tr.ID)
+		c.Header("Content-Type", "application/octet-stream")
+		c.Header("Content-Length", strconv.FormatInt(tr.SizeBytes, 10))
+		c.Status(http.StatusOK)
+	}
+}
+
 func downloadTransferHandler(d Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		hostID := c.Query("host_id")
@@ -170,17 +276,6 @@ func downloadTransferHandler(d Deps) gin.HandlerFunc {
 			writeTransferError(c, err)
 			return
 		}
-		c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": dl.FileName}))
-		c.Header("X-Spool-Transfer-ID", dl.TransferID)
-		c.Header("Content-Type", "application/octet-stream")
-		c.Header("Content-Length", strconv.FormatInt(dl.Size, 10))
-		c.Status(http.StatusOK)
-		_, copyErr := io.Copy(c.Writer, dl.Reader)
-		dl.Close(copyErr)
-		writeAudit(c, d, audit.Entry{
-			ActorID: u.ID, ActorName: u.Username, Action: "transfer.download",
-			ResourceType: "transfer", ResourceID: dl.TransferID, ResourceName: dl.FileName,
-			Summary: map[string]any{"host_id": hostID, "path": remotePath, "size": dl.Size, "ok": copyErr == nil},
-		})
+		streamDownload(c, d, dl)
 	}
 }

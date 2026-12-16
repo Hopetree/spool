@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -50,7 +51,9 @@ func clientIP(c *gin.Context) string {
 func writeAudit(c *gin.Context, d Deps, e audit.Entry) {
 	e.IP = clientIP(c)
 	e.UserAgent = c.Request.UserAgent()
-	if err := d.Audit.Write(c.Request.Context(), e); err != nil {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 3*time.Second)
+	defer cancel()
+	if err := d.Audit.Write(ctx, e); err != nil {
 		slog.Error("audit write failed", "action", e.Action, "err", err)
 	}
 }

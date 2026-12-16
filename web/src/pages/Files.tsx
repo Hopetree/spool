@@ -32,9 +32,9 @@ import PageHeader from "../components/PageHeader";
 import { listHosts } from "../api/hosts";
 import {
   cancelTransfer,
-  downloadTransfer,
   getTransfer,
   listTransfers,
+  prepareDownload,
   uploadTransfer,
   type Transfer,
   type TransferTarget,
@@ -239,6 +239,7 @@ export default function Files() {
   const canOperate = user?.role === "admin" || user?.role === "operator";
 
   const [file, setFile] = useState<File | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<{ loaded: number; total: number } | null>(null);
   const [activeTab, setActiveTab] = useState("upload");
   const [uploadDetailID, setUploadDetailID] = useState<string | null>(null);
   const [downloadDetailID, setDownloadDetailID] = useState<string | null>(null);
@@ -295,7 +296,10 @@ export default function Files() {
   const { data: downloadDetail } = useTransferDetail(downloadDetailID);
 
   const upload = useMutation({
-    mutationFn: uploadTransfer,
+    mutationFn: (fd: FormData) =>
+      uploadTransfer(fd, (loaded, total) => {
+        setUploadProgress((prev) => ({ loaded, total: total || prev?.total || 0 }));
+      }),
     onSuccess: (tr) => {
       message.success("已开始分发");
       setUploadDetailID(tr.id);
@@ -304,21 +308,22 @@ export default function Files() {
       void qc.invalidateQueries({ queryKey: ["transfers"] });
     },
     onError: (err) => message.error(err instanceof ApiError ? err.message : "上传失败，请稍后重试"),
+    onSettled: () => setUploadProgress(null),
   });
 
   const download = useMutation({
-    mutationFn: () => downloadTransfer(downloadHost!, downloadPath.trim()),
-    onSuccess: ({ blob, fileName, transferID }) => {
-      const url = URL.createObjectURL(blob);
+    mutationFn: () => prepareDownload(downloadHost!, downloadPath.trim()),
+    onSuccess: ({ transfer, download_url }) => {
+      setDownloadDetailID(transfer.id);
+      void qc.invalidateQueries({ queryKey: ["transfers"] });
       const a = document.createElement("a");
-      a.href = url;
-      a.download = fileName;
+      a.href = download_url;
+      a.download = transfer.file_name;
+      a.style.display = "none";
       document.body.appendChild(a);
       a.click();
       a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      if (transferID) setDownloadDetailID(transferID);
-      void qc.invalidateQueries({ queryKey: ["transfers"] });
+      message.success("已开始下载，请在浏览器下载中查看进度");
     },
     onError: (err) => message.error(err instanceof ApiError ? err.message : "下载失败，请稍后重试"),
   });
@@ -360,6 +365,7 @@ export default function Files() {
     fd.append("mode", values.mode);
     fd.append("overwrite", values.overwrite);
     fd.append("create_parents", String(values.create_parents));
+    setUploadProgress({ loaded: 0, total: file.size });
     upload.mutate(fd);
   };
 
@@ -469,9 +475,38 @@ export default function Files() {
             </Col>
           </Row>
 
+          {upload.isPending && uploadProgress && (
+            <div style={{ marginBottom: 12 }}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  marginBottom: 4,
+                  fontSize: 12,
+                  color: "var(--app-text-secondary)",
+                }}
+              >
+                <span>正在上传文件</span>
+                <span>
+                  {bytes(uploadProgress.loaded)} / {bytes(uploadProgress.total || file?.size || 0)}
+                </span>
+              </div>
+              <Progress
+                percent={
+                  uploadProgress.total > 0
+                    ? Math.min(100, Math.round((uploadProgress.loaded / uploadProgress.total) * 100))
+                    : 0
+                }
+                status="active"
+                size="small"
+              />
+            </div>
+          )}
+
           <div style={{ display: "flex", justifyContent: "flex-end" }}>
             <Button type="primary" htmlType="submit" loading={upload.isPending}>
-              开始分发
+              {upload.isPending ? "上传中" : "开始分发"}
             </Button>
           </div>
         </Form>
@@ -516,7 +551,7 @@ export default function Files() {
     <div className="page-split-mobile" style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
       <Card title="从主机下载" style={{ flex: "1 1 560px", minWidth: 0 }}>
         <Typography.Paragraph type="secondary" style={{ marginBottom: 20 }}>
-          从一台主机下载文件到本地，单文件上限由服务端配置。每次下载都会记录传输历史。
+          从一台主机下载文件到本地，单文件上限由服务端配置；文件由浏览器直接下载并显示进度，每次下载都会记录传输历史。
         </Typography.Paragraph>
         <Form layout="vertical" style={{ maxWidth: 560 }}>
           <Form.Item label="主机">
