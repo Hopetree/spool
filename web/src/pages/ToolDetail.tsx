@@ -395,7 +395,14 @@ export default function ToolDetail() {
             column={3}
             size="small"
             items={[
-              { key: "desc", label: "描述", children: detail.description || "—" },
+              {
+                key: "desc",
+                label: "描述",
+                span: 3,
+                children: (
+                  <span style={{ whiteSpace: "pre-wrap" }}>{detail.description || "—"}</span>
+                ),
+              },
               { key: "type", label: "类型", children: detail.version.type },
               { key: "interp", label: "解释器", children: detail.version.interpreter },
               { key: "timeout", label: "默认超时", children: `${detail.version.timeout_sec}s` },

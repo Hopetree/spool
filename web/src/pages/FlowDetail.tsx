@@ -130,8 +130,15 @@ export default function FlowDetail() {
             column={3}
             size="small"
             items={[
+              {
+                key: "desc",
+                label: "描述",
+                span: 3,
+                children: (
+                  <span style={{ whiteSpace: "pre-wrap" }}>{detail.description || "—"}</span>
+                ),
+              },
               { key: "category", label: "分类", children: detail.category || "默认" },
-              { key: "desc", label: "描述", children: detail.description || "—" },
               { key: "duration", label: "最大执行时长", children: `${detail.max_duration_sec}s` },
               {
                 key: "params",

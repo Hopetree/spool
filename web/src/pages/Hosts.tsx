@@ -503,7 +503,11 @@ export default function Hosts() {
                 ...(canViewCredentials
                   ? [{ key: "credential", label: "登录凭据", children: viewing.credential_name || "—" }]
                   : []),
-                { key: "note", label: "备注", children: viewing.note || "—" },
+                {
+                  key: "note",
+                  label: "备注",
+                  children: <span style={{ whiteSpace: "pre-wrap" }}>{viewing.note || "—"}</span>,
+                },
                 { key: "created", label: "创建时间", children: dayjs(viewing.created_at).format("YYYY-MM-DD HH:mm") },
                 { key: "updated", label: "更新时间", children: dayjs(viewing.updated_at).format("YYYY-MM-DD HH:mm") },
               ]}

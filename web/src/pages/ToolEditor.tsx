@@ -240,7 +240,7 @@ export default function ToolEditor() {
             </Form.Item>
           </Space>
           <Form.Item name="description" label="描述">
-            <Input />
+            <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} />
           </Form.Item>
         </Card>
 

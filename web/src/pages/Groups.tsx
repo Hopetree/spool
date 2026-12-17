@@ -88,7 +88,7 @@ export default function Groups() {
         dataSource={data}
         columns={[
           { title: "名称", dataIndex: "name" },
-          { title: "描述", dataIndex: "description" },
+          { title: "描述", dataIndex: "description", ellipsis: true },
           { title: "主机数", dataIndex: "host_count" },
           {
             title: "操作",
@@ -125,7 +125,7 @@ export default function Groups() {
             <Input />
           </Form.Item>
           <Form.Item name="description" label="描述">
-            <Input />
+            <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} />
           </Form.Item>
         </Form>
       </Modal>

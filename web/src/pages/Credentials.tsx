@@ -113,7 +113,7 @@ export default function Credentials() {
             dataIndex: "has_passphrase",
             render: (value: boolean) => (value ? "有" : "无"),
           },
-          { title: "描述", dataIndex: "description" },
+          { title: "描述", dataIndex: "description", ellipsis: true },
           ...(canManage
             ? [
                 {
@@ -177,7 +177,7 @@ export default function Credentials() {
             </Form.Item>
           )}
           <Form.Item name="description" label="描述">
-            <Input />
+            <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} />
           </Form.Item>
         </Form>
       </Modal>
