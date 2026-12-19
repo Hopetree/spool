@@ -464,7 +464,7 @@ func (e *Engine) Submit(ctx context.Context, req SubmitRequest) (*Execution, err
 	if req.Sensitive == nil {
 		req.Sensitive = map[string]string{}
 	}
-	if req.Kind != "adhoc" && e.envProvider != nil {
+	if e.envProvider != nil {
 		values, err := e.envProvider(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("load platform env: %w", err)
@@ -816,7 +816,8 @@ func (e *Engine) failQueuedSteps(log *EventLog, steps []*StepRun, reason, msg st
 
 // applyPlatformEnv adds platform environment variables to plan steps. Values
 // travel through the execution's encrypted sensitive map, so plan JSON never
-// carries them. Declared tool/flow parameters win over platform variables.
+// carries them. Declared tool/flow parameters win over platform variables;
+// adhoc commands receive all platform variables.
 func applyPlatformEnv(plan *Plan, values map[string]string, sensitive map[string]string) {
 	names := make([]string, 0, len(values))
 	for name := range values {

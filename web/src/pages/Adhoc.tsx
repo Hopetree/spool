@@ -56,7 +56,12 @@ export default function Adhoc() {
             options={hosts.map((h) => ({ value: h.id, label: `${h.name} (${h.address})` }))}
           />
         </Form.Item>
-        <Form.Item name="command" label="命令" rules={[{ required: true, message: "请输入命令" }]}>
+        <Form.Item
+          name="command"
+          label="命令"
+          extra="执行时自动注入平台 SP_ 环境变量"
+          rules={[{ required: true, message: "请输入命令" }]}
+        >
           <CodeEditor language="shell" showActions={false} compactGutter />
         </Form.Item>
         <Space wrap align="start">

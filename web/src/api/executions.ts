@@ -180,6 +180,7 @@ export function runFlow(input: RunFlowInput): Promise<Execution> {
   return request<Execution>("POST", "/executions", input);
 }
 
+/** 临时命令；执行时自动注入平台 SP_ 环境变量。 */
 export interface RunAdhocInput {
   kind: "adhoc";
   command: string;

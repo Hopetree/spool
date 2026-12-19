@@ -452,6 +452,51 @@ func TestPlatformEnvInjectedWithParameterPriority(t *testing.T) {
 	}
 }
 
+func TestPlatformEnvInjectedForAdhoc(t *testing.T) {
+	runner := &fakeRunner{}
+	fx := newEngineFixture(t, Config{}, &fakeRunnerWrapper{r: runner})
+	fx.engine.SetEnvProvider(func(ctx context.Context) (map[string]string, error) {
+		return map[string]string{
+			"SP_APP_URL": "https://demo.internal",
+			"SP_SECRET":  "adhoc-secret",
+		}, nil
+	})
+	plan := BuildAdhocPlan(`printf '%s\n' "$SP_APP_URL"`, 5, false)
+	ex, err := fx.engine.Submit(context.Background(), SubmitRequest{
+		Kind: "adhoc", Name: "临时命令", Plan: plan, HostIDs: []string{fx.hostID},
+		Params: map[string]string{"command": `printf '%s\n' "$SP_APP_URL"`, "timeout_sec": "5", "sudo": "false"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if final := waitTerminal(t, fx.engine, ex.ID); final.Status != "success" {
+		t.Fatalf("final = %+v", final)
+	}
+	runner.mu.Lock()
+	var env string
+	for path, content := range runner.uploads {
+		if strings.HasSuffix(path, ".spool-env") {
+			env = content
+		}
+	}
+	runner.mu.Unlock()
+	for _, want := range []string{"SP_APP_URL='https://demo.internal'", "SP_SECRET='adhoc-secret'"} {
+		if !strings.Contains(env, want) {
+			t.Fatalf("env missing %q:\n%s", want, env)
+		}
+	}
+	var planJSON string
+	if err := fx.store.DB.Get(&planJSON, `SELECT plan_json FROM executions WHERE id=?`, ex.ID); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(planJSON, "adhoc-secret") || strings.Contains(planJSON, "demo.internal") {
+		t.Fatalf("plan leaked platform values: %s", planJSON)
+	}
+	if !strings.Contains(planJSON, "platform_env.SP_SECRET") {
+		t.Fatalf("plan missing env refs: %s", planJSON)
+	}
+}
+
 func TestSensitiveParamsInjectedOnlyWhenReferenced(t *testing.T) {
 	runner := &fakeRunner{}
 	fx := newEngineFixture(t, Config{}, &fakeRunnerWrapper{r: runner})

@@ -68,7 +68,7 @@ func (s *Service) envarToolDefs() []toolDefinition {
 	return []toolDefinition{
 		{
 			Name: "envars_list", Category: "系统管理", Title: "环境变量列表", scope: "read", role: "viewer",
-			Description: "查询平台环境变量的名称、说明、敏感标记、更新人和更新时间；非敏感值直接返回，敏感值不返回明文。",
+			Description: "查询平台环境变量的名称、说明、敏感标记、更新人和更新时间；非敏感值直接返回，敏感值不返回明文。工具执行、流程工具节点和临时命令都会自动注入 SP_ 环境变量，工具/流程显式同名参数优先。",
 			InputSchema: schema(map[string]any{}),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
 				items, err := s.envars.List(ctx)

@@ -11,7 +11,7 @@ type toolGuide struct {
 
 var toolGuides = map[string]toolGuide{
 	"spool_overview": {
-		Description: "用途：首次接入或不确定平台有哪些资源时先调用。返回：平台版本、当前用户与角色、主机/工具/流程/定时任务/环境变量/执行数量，以及当前 Token 可调用的工具名。平台 SP_ 环境变量会在工具执行和流程工具节点中自动注入，显式同名参数优先；临时命令不注入。下一步：根据结果选择列表工具；需要确认权限时看 user.role 和 tools。",
+		Description: "用途：首次接入或不确定平台有哪些资源时先调用。返回：平台版本、当前用户与角色、主机/工具/流程/定时任务/环境变量/执行数量，以及当前 Token 可调用的工具名。平台 SP_ 环境变量会在工具执行、流程工具节点和临时命令中自动注入，工具/流程显式同名参数优先。下一步：根据结果选择列表工具；需要确认权限时看 user.role 和 tools。",
 	},
 	"hosts_list": {
 		Description: "用途：查询主机并获取执行目标。场景：执行工具、流程或临时命令前需要 host_ids，或用户按名称/标签/分组找主机。返回：主机 id、名称、地址、端口、分组、标签、启用状态和能力探测结果；不含凭据密钥。下一步：用 hosts_get 看详情。",
@@ -237,7 +237,7 @@ var toolGuides = map[string]toolGuide{
 		Examples: []any{map[string]any{"flow_id": "<flows_list 返回的 id>", "params": map[string]string{"ENV": "prod"}}},
 	},
 	"adhoc_run": {
-		Description: "用途：在一批主机上执行临时 shell 命令，不创建工具。场景：一次性排查、查看系统状态、执行简单命令。返回：execution_id、状态、主机数；随后用 executions_wait 等待，executions_get/events/log 查看输出。注意：命令会写入执行记录；需要复用或需要参数化时应先创建工具再 tools_run；临时命令不会注入平台环境变量。",
+		Description: "用途：在一批主机上执行临时 shell 命令，不创建工具。场景：一次性排查、查看系统状态、执行简单命令。返回：execution_id、状态、主机数；随后用 executions_wait 等待，executions_get/events/log 查看输出。注意：执行时自动注入平台 SP_ 环境变量；命令会写入执行记录；需要复用或需要参数化时应先创建工具再 tools_run。",
 		Params: map[string]string{
 			"command":         "要执行的 shell 命令，最长 20000 字符；不要包含交互式命令。",
 			"host_ids":        "目标主机 ID 数组，来自 hosts_list；必填且至少一台。",
@@ -572,7 +572,7 @@ var toolGuides = map[string]toolGuide{
 		},
 	},
 	"envars_list": {
-		Description: "用途：查询平台环境变量，供执行前确认注入配置或排查变量是否存在。返回：变量 id、名称、说明、敏感标记、更新人和时间；非敏感值直接返回，敏感值不返回明文。注入规则：仅工具执行和流程工具节点会自动注入 SP_ 变量；工具/流程中显式同名参数优先；临时命令 adhoc 不注入。敏感值有意不通过 MCP 返回；需要查看时由管理员在 Web 控制台查看（会写审计）。权限：只读及以上。下一步：envars_get 按 ID 或名称查看单个变量；管理员可用 envars_create/update/delete/import 管理。",
+		Description: "用途：查询平台环境变量，供执行前确认注入配置或排查变量是否存在。返回：变量 id、名称、说明、敏感标记、更新人和时间；非敏感值直接返回，敏感值不返回明文。注入规则：工具执行、流程工具节点和临时命令 adhoc 都会自动注入 SP_ 变量；工具/流程中显式同名参数优先。敏感值有意不通过 MCP 返回；需要查看时由管理员在 Web 控制台查看（会写审计）。权限：只读及以上。下一步：envars_get 按 ID 或名称查看单个变量；管理员可用 envars_create/update/delete/import 管理。",
 	},
 	"envars_get": {
 		Description: "用途：按 ID 或变量名查看单个平台环境变量。场景：确认某个 SP_ 变量是否存在、说明或非敏感值。返回：变量 id、名称、说明、敏感标记、更新人和时间；敏感值不返回明文（有意限制，需查看请由管理员使用 Web 控制台）。权限：只读及以上。",
@@ -582,7 +582,7 @@ var toolGuides = map[string]toolGuide{
 		},
 	},
 	"envars_create": {
-		Description: "用途：新增平台环境变量（仅管理员）。场景：为工具/流程执行准备统一的 SP_ 变量。返回：新变量 id、名称、说明、敏感标记。注意：变量名必须以 SP_ 开头且只含大写字母和下划线；敏感值写入后不会通过 MCP 返回。",
+		Description: "用途：新增平台环境变量（仅管理员）。场景：为工具、流程和临时命令执行准备统一的 SP_ 变量。返回：新变量 id、名称、说明、敏感标记。注意：变量名必须以 SP_ 开头且只含大写字母和下划线；敏感值写入后不会通过 MCP 返回。",
 		Params: map[string]string{
 			"name":        "变量名，必须以 SP_ 开头且只含大写字母和下划线，例如 SP_APP_URL。",
 			"value":       "变量值；加密保存，敏感值不会在后续查询中返回。",

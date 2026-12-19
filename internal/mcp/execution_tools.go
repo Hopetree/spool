@@ -113,7 +113,7 @@ func (s *Service) executionToolDefs() []toolDefinition {
 		},
 		{
 			Name: "adhoc_run", Category: "执行管理", Title: "临时命令", scope: "execute", role: "operator",
-			Description: "在指定主机上执行一段 shell 命令，返回 execution_id；命令内容会写入执行记录。",
+			Description: "在指定主机上执行一段 shell 命令，返回 execution_id；命令内容会写入执行记录，执行时自动注入平台 SP_ 环境变量。",
 			InputSchema: schema(map[string]any{
 				"command":         strProp("shell 命令"),
 				"host_ids":        arrayStringProp("目标主机 ID 列表"),
