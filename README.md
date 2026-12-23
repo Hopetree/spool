@@ -9,8 +9,19 @@
 <p align="center">
   <img alt="Go" src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white">
   <img alt="React" src="https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white">
   <img alt="SQLite" src="https://img.shields.io/badge/SQLite-embedded-003B57?logo=sqlite&logoColor=white">
+  <a href="https://hub.docker.com/r/hopetree/spool"><img alt="Docker Hub" src="https://img.shields.io/badge/Docker%20Hub-hopetree%2Fspool-2496ED?logo=docker&logoColor=white"></a>
   <img alt="Docker Compose" src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white">
+</p>
+
+<p align="center">
+  <img alt="MCP Server 75 tools" src="https://img.shields.io/badge/MCP%20Server-75%20tools-7C3AED">
+  <img alt="Agentless SSH" src="https://img.shields.io/badge/Agentless-SSH-0EA5E9?logo=linux&logoColor=white">
+  <img alt="DAG Flows" src="https://img.shields.io/badge/DAG-Flows-8B5CF6">
+  <img alt="Realtime SSE" src="https://img.shields.io/badge/Realtime-SSE-10B981">
+  <img alt="RBAC 3 roles" src="https://img.shields.io/badge/RBAC-3%20roles-EA580C">
+  <img alt="SMTP Notify" src="https://img.shields.io/badge/SMTP-Notify-EC4899">
 </p>
 
 <p align="center">
@@ -26,7 +37,7 @@
 - **无 Agent**：通过标准 SSH 连接主机，不安装客户端，主机侧无需额外端口。
 - **脚本即资产**：工具带不可变版本、参数定义、执行主机和审计记录，可回滚、可复用。
 - **流程而不是命令堆叠**：DAG 编排、条件分支、并行与网关合流，失败与重试有明确语义。
-- **部署足够轻**：Go 单二进制内嵌前端，SQLite 存储，Docker Compose 一条命令启动。
+- **部署足够轻**：Go 单二进制内嵌前端，SQLite 存储，官方 Docker 镜像 `hopetree/spool` 拉取即可运行。
 - **为 Agent 准备**：内置 MCP 服务，75 个工具覆盖查询、执行、运维资产管理，并支持 Agent 与管理员通过 MCP 查询、上报和更新 MCP 使用问题反馈。
 
 ## 截图
@@ -62,21 +73,28 @@
 
 ## 快速开始
 
-### Docker Compose（推荐）
+### Docker 官方镜像（推荐）
 
-需要 Docker 20.10+ 与 Compose v2。
+官方镜像仓库：[`hopetree/spool`](https://hub.docker.com/r/hopetree/spool)，支持 `linux/amd64`，提供 `latest`、`1.10`、`1.10.0` 等标签。需要 Docker 20.10+。
 
 ```bash
-git clone https://github.com/Hopetree/spool.git
-cd spool
-cp .env.example .env
-docker compose up -d --build
-docker compose logs spool | grep "Initial password"
+docker pull hopetree/spool:latest
+docker run -d --name spool \
+  --restart unless-stopped \
+  --init \
+  -p 8080:8080 \
+  -v spool-data:/data \
+  -e SPOOL_BASE_URL=http://localhost:8080 \
+  -e SPOOL_TIMEZONE=Asia/Shanghai \
+  --read-only --tmpfs /tmp --cap-drop ALL \
+  --security-opt no-new-privileges:true \
+  hopetree/spool:latest
+docker logs spool | grep "Initial password"
 ```
 
 启动日志会打印初始管理员账号与随机密码，首次登录后强制修改。默认访问 `http://<host>:8080`。
 
-升级、备份恢复、systemd 与完整配置见 [部署与配置](docs/deployment.md)。
+升级、备份恢复、Docker Compose 构建、systemd 与完整配置见 [部署与配置](docs/deployment.md)。
 
 ### 单二进制
 
@@ -92,12 +110,12 @@ make build
 - **后端**：Go 1.26、Gin、sqlx、goose、SQLite（modernc，纯 Go，无 CGO）、bcrypt、robfig/cron、x/crypto/ssh、pkg/sftp
 - **前端**：React 18、TypeScript、Vite、Ant Design 5、TanStack Query、Zustand、CodeMirror 6、@xyflow/react
 - **加密**：AES-256-GCM，凭据与敏感参数使用独立主密钥 `master.key`
-- **交付**：前端构建产物 `go:embed` 进二进制，Docker Compose 为首选部署方式
+- **交付**：前端构建产物 `go:embed` 进二进制，官方镜像 `hopetree/spool` 为首选部署方式
 
 ## 文档
 
 - [功能清单](docs/features.md)：完整模块与行为说明
-- [部署与配置](docs/deployment.md)：Docker Compose、systemd、数据目录、备份与配置项
+- [部署与配置](docs/deployment.md)：Docker 部署、Compose、systemd、数据目录、备份与配置项
 - [角色与权限](docs/roles-and-permissions.md)：三级角色与 MCP scope 矩阵
 - [MCP 接入](docs/mcp.md)：端点、Token、75 个工具目录、Agent 工作流与安全边界
 - [变更日志](CHANGELOG.md)：版本发布记录与更新说明
