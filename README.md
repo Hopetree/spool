@@ -13,6 +13,7 @@
   <a href="https://hub.docker.com/r/hopetree/spool"><img alt="Docker Hub" src="https://img.shields.io/badge/Docker%20Hub-hopetree%2Fspool-2496ED?logo=docker&logoColor=white"></a>
   <img alt="MCP Server 75 tools" src="https://img.shields.io/badge/MCP%20Server-75%20tools-7C3AED">
   <img alt="DAG Flows" src="https://img.shields.io/badge/DAG-Flows-8B5CF6">
+  <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-22C55E">
 </p>
 
 <p align="center">
@@ -145,8 +146,12 @@ web/               React 前端
 docs/              功能、部署、权限、MCP 与截图
 deploy/            systemd 单元
 Dockerfile         多阶段构建镜像
-docker-compose.yml 推荐部署方式
+docker-compose.yml Docker Compose 部署配置
 ```
+
+## 许可
+
+本项目基于 [MIT License](LICENSE) 开源。
 
 ---
 
