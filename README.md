@@ -9,19 +9,10 @@
 <p align="center">
   <img alt="Go" src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white">
   <img alt="React" src="https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black">
-  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white">
   <img alt="SQLite" src="https://img.shields.io/badge/SQLite-embedded-003B57?logo=sqlite&logoColor=white">
   <a href="https://hub.docker.com/r/hopetree/spool"><img alt="Docker Hub" src="https://img.shields.io/badge/Docker%20Hub-hopetree%2Fspool-2496ED?logo=docker&logoColor=white"></a>
-  <img alt="Docker Compose" src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white">
-</p>
-
-<p align="center">
   <img alt="MCP Server 75 tools" src="https://img.shields.io/badge/MCP%20Server-75%20tools-7C3AED">
-  <img alt="Agentless SSH" src="https://img.shields.io/badge/Agentless-SSH-0EA5E9?logo=linux&logoColor=white">
   <img alt="DAG Flows" src="https://img.shields.io/badge/DAG-Flows-8B5CF6">
-  <img alt="Realtime SSE" src="https://img.shields.io/badge/Realtime-SSE-10B981">
-  <img alt="RBAC 3 roles" src="https://img.shields.io/badge/RBAC-3%20roles-EA580C">
-  <img alt="SMTP Notify" src="https://img.shields.io/badge/SMTP-Notify-EC4899">
 </p>
 
 <p align="center">
