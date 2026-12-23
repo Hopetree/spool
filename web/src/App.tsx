@@ -40,6 +40,7 @@ const Home = lazyPage(() => import("./pages/Home"));
 const Hosts = lazyPage(() => import("./pages/Hosts"));
 const Login = lazyPage(() => import("./pages/Login"));
 const Mcp = lazyPage(() => import("./pages/Mcp"));
+const McpFeedback = lazyPage(() => import("./pages/McpFeedback"));
 const Password = lazyPage(() => import("./pages/Password"));
 const Profile = lazyPage(() => import("./pages/Profile"));
 const ScheduleDetail = lazyPage(() => import("./pages/ScheduleDetail"));
@@ -89,6 +90,7 @@ const router = createBrowserRouter([
           { path: "files", element: <Files /> },
           { path: "envars", element: <RoleRoute roles={["admin"]}><EnVars /></RoleRoute> },
           { path: "mcp", element: <RoleRoute roles={["admin"]}><Mcp /></RoleRoute> },
+          { path: "mcp/feedback", element: <RoleRoute roles={["admin"]}><McpFeedback /></RoleRoute> },
           { path: "users", element: <RoleRoute roles={["admin"]}><Users /></RoleRoute> },
           { path: "audit", element: <RoleRoute roles={["admin"]}><Audit /></RoleRoute> },
           { path: "password", element: <Password /> },

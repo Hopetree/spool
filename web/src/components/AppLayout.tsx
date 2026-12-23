@@ -17,6 +17,7 @@ import {
   LogoutOutlined,
   MenuFoldOutlined,
   MenuOutlined,
+  MessageOutlined,
   MoonOutlined,
   SettingOutlined,
   SunOutlined,
@@ -63,6 +64,7 @@ function selectedKey(pathname: string): string {
     "/users",
     "/envars",
     "/mcp",
+    "/mcp/feedback",
     "/channels",
     "/audit",
     "/password",
@@ -135,7 +137,7 @@ export default function AppLayout() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const collapsed = mobile ? false : collapsedState;
   const current = selectedKey(location.pathname);
-  const systemActive = ["/users", "/envars", "/mcp", "/channels", "/audit"].includes(current);
+  const systemActive = ["/users", "/envars", "/mcp", "/mcp/feedback", "/channels", "/audit"].includes(current);
   const [systemOpen, setSystemOpen] = useState(systemActive);
 
   useEffect(() => {
@@ -220,6 +222,7 @@ export default function AppLayout() {
       { to: "/users", label: "用户", icon: <TeamOutlined style={{ color: "#a5b4fc" }} /> },
       { to: "/envars", label: "环境变量", icon: <SettingOutlined style={{ color: "#67e8f9" }} /> },
       { to: "/mcp", label: "MCP 接入", icon: <ApiOutlined style={{ color: "#38bdf8" }} /> },
+      { to: "/mcp/feedback", label: "MCP 反馈", icon: <MessageOutlined style={{ color: "#fbbf24" }} /> },
       { to: "/channels", label: "通知渠道", icon: <BellOutlined style={{ color: "#fda4af" }} /> },
       { to: "/audit", label: "审计日志", icon: <FileSearchOutlined style={{ color: "#cbd5e1" }} /> },
     ],

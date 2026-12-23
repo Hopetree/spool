@@ -71,6 +71,7 @@ const actionLabels: Record<string, string> = {
   "mcp.token.rotate": "轮换 MCP Token",
   "mcp.token.revoke": "吊销 MCP Token",
   "mcp.token.delete": "删除 MCP Token",
+  "mcp.feedback.update": "更新 MCP 反馈",
   "mcp.call": "MCP 调用",
 };
 
@@ -93,6 +94,7 @@ const resourceLabels: Record<string, string> = {
   transfer: "文件传输",
   platform_env: "环境变量",
   mcp_token: "MCP Token",
+  mcp_feedback: "MCP 反馈",
   mcp: "MCP 调用",
 };
 
@@ -109,6 +111,7 @@ const resourceFilterOptions = [
   { value: "platform_env", label: "环境变量" },
   { value: "user", label: "用户" },
   { value: "mcp_token", label: "MCP Token" },
+  { value: "mcp_feedback", label: "MCP 反馈" },
   { value: "mcp", label: "MCP 调用" },
 ];
 
@@ -152,6 +155,11 @@ const summaryLabels: Record<string, string> = {
   tool: "工具",
   client: "客户端",
   scopes: "权限",
+  status: "状态",
+  resolution_note: "处理说明",
+  category: "类型",
+  severity: "严重程度",
+  tool_name: "工具",
 };
 
 const summaryOrder = [

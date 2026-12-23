@@ -55,7 +55,7 @@ interface TokenEditForm {
 }
 
 const scopeOptions = [
-  { value: "read", label: "只读：查询主机、工具、流程、执行等" },
+  { value: "read", label: "只读：查询主机、工具、流程、执行等，可提交 MCP 问题反馈" },
   { value: "execute", label: "执行与管理：发起执行，增删改工具/流程/定时任务" },
   { value: "admin", label: "管理：主机、凭据与系统配置（需管理员角色）" },
 ];
@@ -64,8 +64,8 @@ function tokenExpired(token: MCPToken): boolean {
   return token.expires_at ? token.expires_at < Date.now() : false;
 }
 
-const scopeLabels: Record<string, string> = { read: "只读", execute: "执行", admin: "管理" };
-const scopeColors: Record<string, string> = { read: "blue", execute: "orange", admin: "red" };
+const scopeLabels: Record<string, string> = { read: "只读", execute: "执行", admin: "管理", any: "所有 Token" };
+const scopeColors: Record<string, string> = { read: "blue", execute: "orange", admin: "red", any: "cyan" };
 const roleLabels: Record<string, string> = { viewer: "只读", operator: "操作员", admin: "管理员" };
 
 function ConfigBlock({ text }: { text: string }) {
@@ -294,7 +294,7 @@ export default function McpAccess() {
     <div>
       <PageHeader
         title="MCP 接入"
-        subtitle="通过独立 Token 让 Agent 查询、执行并管理平台任务"
+        subtitle="通过独立 Token 让 Agent 查询、执行、管理平台任务并反馈使用问题"
         crumbs={[{ title: "系统管理", to: "/users" }, { title: "MCP 接入" }]}
         extra={
           <Button
@@ -336,7 +336,7 @@ export default function McpAccess() {
             </span>
             <span>
               <Typography.Text type="secondary">当前能力：</Typography.Text>
-              只读查询 + 执行 + 运维资产与环境变量管理
+              只读查询 + 执行 + 运维资产管理 + MCP 问题反馈
             </span>
           </Space>
           <Alert

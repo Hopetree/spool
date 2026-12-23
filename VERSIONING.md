@@ -58,6 +58,7 @@
 2. `.env.example` 中 `SPOOL_VERSION`：与 `VERSION` 一致
 3. `web/package.json` 中 `version`：与 `VERSION` 一致
 4. `web/package-lock.json` 中顶层 `version` 与 `packages[""].version`：与 `VERSION` 一致
+5. `CHANGELOG.md`：包含与 `VERSION` 一致的版本小节，标题格式为 `## [X.Y.Z] - YYYY-MM-DD` 或 `## [X.Y.Z-beta.N] - YYYY-MM-DD`
 
 以下位置从上述声明派生，不需要单独维护版本号：
 
@@ -67,23 +68,32 @@
 - 运行时 `/api/v1/version` 返回构建时写入的版本
 - 依赖包自身在 `web/package-lock.json` 中的版本不随发布修改
 
-其他版本号来源（如未来新增 `CHANGELOG.md`、部署清单、Helm chart 等）在引入时必须同步纳入本节清单。
+其他版本号来源（如未来新增部署清单、Helm chart 等）在引入时必须同步纳入本节清单。
 
 ### 3.2 写法与发布顺序
 
 - 正式版 `vX.Y.Z` ↔ 版本号 `X.Y.Z`。
 - 非正式版 `vX.Y.Z-beta.N` ↔ 版本号 `X.Y.Z-beta.N`（不得写成 `X.Y.Z.beta.N`）。
 - 本项目版本号文件一律不带前缀 `v`，仅 tag 带 `v`。
-- 发布顺序固定：判定版本号 → 修改全部版本号声明文件 → 必要时更新 `CHANGELOG.md` → 提交 → 创建 annotated tag → 推送（先推提交，再推 tag）。tag 指向的提交中版本号必须已是新值。
+- 发布顺序固定：判定版本号 → 修改全部版本号声明文件 → 按 3.3 更新 `CHANGELOG.md` → 运行测试和构建 → 提交 → 创建 annotated tag → 推送（先推提交，再推 tag）。tag 指向的提交中版本号必须已是新值。
 - 发现版本号与现有 tag 不一致时，不得沉默；列入输出并给出修正方案。历史 tag 一律不重写，只报告。
+
+### 3.3 CHANGELOG 维护规范
+
+- `CHANGELOG.md` 遵循 [Keep a Changelog 1.1.0](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循语义化版本规范。
+- 日常改动在 `## [Unreleased]` 下按 `Added` / `Changed` / `Deprecated` / `Removed` / `Fixed` / `Security` 分类记录，未发布前不写日期；只记录对使用者有意义的重要变更。
+- 发布时在 `Unreleased` 下方新增版本小节，标题使用 `## [X.Y.Z] - YYYY-MM-DD`（预发布为 `## [X.Y.Z-beta.N] - YYYY-MM-DD`），将待发布条目移入该小节并填写发布当天日期，随后保持 `Unreleased` 为空模板；版本按时间倒序排列，最新版本在最前。
+- 同步维护文末版本链接；版本号、发布日期必须与 `VERSION`、tag 保持一致，禁止发布后再补写或修改历史版本小节。
+- 发布提交必须包含 `CHANGELOG.md` 的相对应更新；纯内部调整且无需发布时，可不写入 `CHANGELOG.md`。
 
 ## 4. 发布与打标推送步骤
 
 1. 读取本文件，检查现有 tag 与版本号声明文件，确认目标版本未被占用。
 2. 同步 `VERSION`、`.env.example`、`web/package.json`、`web/package-lock.json`。
-3. 运行测试和构建（Go 全量测试、前端测试与生产构建）。
-4. 提交版本变更，提交信息使用 `chore(release): bump version to <版本号>`（或符合项目惯例的等价说明）。
-5. 创建 annotated tag：
+3. 按 3.3 更新 `CHANGELOG.md`：将 `[Unreleased]` 内容归入新版本小节并填写发布日期，同步更新版本链接。
+4. 运行测试和构建（Go 全量测试、前端测试与生产构建）。
+5. 提交版本变更（包含 `CHANGELOG.md`），提交信息使用 `chore(release): bump version to <版本号>`（或符合项目惯例的等价说明）。
+6. 创建 annotated tag：
 
    ```bash
    git tag -a vX.Y.Z -m "release: <一句话说明本次发布内容>"
@@ -91,7 +101,7 @@
    git tag -a vX.Y.Z-beta.N -m "release: <一句话说明本次发布内容>"
    ```
 
-6. 先推提交，再推 tag：
+7. 先推提交，再推 tag：
 
    ```bash
    git push origin main
@@ -100,8 +110,8 @@
 
    本项目 `origin` 配置了 GitHub 与内网 Gitea 双推送地址，推送后校验两端 refs。
 
-7. 校验远端 tag、版本号文件与 `/api/v1/version` 一致。
-8. Docker Hub 镜像由 tag CI 自动构建：
+8. 校验远端 tag、版本号文件与 `/api/v1/version` 一致。
+9. Docker Hub 镜像由 tag CI 自动构建：
    - 正式版 `vX.Y.Z`：推送 `X.Y.Z`、`X.Y`、`latest`
    - 非正式版 `vX.Y.Z-beta.N`：仅推送 `X.Y.Z-beta.N`，不更新基础版本和 `latest`
 
@@ -112,6 +122,8 @@
 - 使用不符合 `vX.Y.Z` 或 `vX.Y.Z-beta.N` 的 tag 名，尤其是已废弃的 `vX.Y.Z.beta.N` 点号写法
 - 版本号与 tag 不一致
 - 只打 tag 不更新版本号声明文件，或只改一处版本号
+- 发布时遗漏 `CHANGELOG.md` 更新，或 `CHANGELOG.md` 中的版本号、日期与 `VERSION`、tag 不一致
+- 修改或删除已发布版本的 `CHANGELOG.md` 历史记录
 - 让正式版与同版本 beta 序列并存/续发
 - 跳号、降级或凭“版本号太大”修改判定结果
 - 删除、移动、重打历史 tag；使用 `git tag -f`、`git push --force`

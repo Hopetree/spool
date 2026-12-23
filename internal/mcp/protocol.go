@@ -45,6 +45,17 @@ type CallMeta struct {
 	Client string
 }
 
+type callMetaKey struct{}
+
+func withCallMeta(ctx context.Context, meta CallMeta) context.Context {
+	return context.WithValue(ctx, callMetaKey{}, meta)
+}
+
+func callMetaFromContext(ctx context.Context) CallMeta {
+	meta, _ := ctx.Value(callMetaKey{}).(CallMeta)
+	return meta
+}
+
 // HandleRPC processes one JSON-RPC request. The bool is false for
 // notifications, which must not receive a JSON-RPC response.
 func (s *Service) HandleRPC(ctx context.Context, info *AuthInfo, body []byte, meta CallMeta) (*rpcResponse, bool) {
@@ -117,7 +128,7 @@ func (s *Service) initialize(params json.RawMessage) map[string]any {
 			"title":   "Spool 内网运维平台",
 			"version": s.version,
 		},
-		"instructions": "Spool 是内网 Linux 运维平台，工具按平台功能分类（工具管理、流程管理、定时任务、执行管理等）。推荐工作流：1) 先调用 spool_overview 确认当前用户/角色、资源规模和可用工具；2) 用 *_list 按名称或关键字查找目标 id：主机 hosts_list、工具 tools_list、流程 flows_list、定时任务 schedules_list、执行历史 executions_list；3) 用 *_get 读取详情、参数定义和默认主机，不要猜测 id 或参数名；4) 执行类工具 tools_run、flows_run、adhoc_run、schedules_run 返回 execution_id，随后用 executions_wait 等待终态，用 executions_get/events/log 查看结果。操作员可管理工具、流程、定时任务并执行；主机/凭据写操作和主机测试仅管理员；平台环境变量可用 envars_list/envars_get 查询（敏感值不返回明文），增删改与批量导入仅管理员；通知渠道可用 notify_channels_list/notify_channels_get 查询（仅邮件，不返回 SMTP 地址或密码），增删改与测试发送仅管理员；通知对象用 notify_recipients_list 查询用户，测试和定时任务通知都发送到用户个人资料中的邮箱；定时任务的 notify_channel_ids 与 notify_user_ids 必须成对配置；文件传输 MCP 只读，仅 transfers_list/transfers_get，上传/下载/取消请使用 Web 控制台。params 的 key 必须与工具/流程参数名一致；敏感值可以传入，服务端加密保存且不写入审计。流程执行输入由节点 mapping.source=\"input\" 推导，input_name/input_label 必须唯一且推导出的 default 为空。平台 SP_ 环境变量自动注入工具、流程工具节点和临时命令执行（工具/流程显式同名参数优先）。cron 按服务器 SPOOL_TIMEZONE 解释。所有调用按真实用户写入审计。",
+		"instructions": "Spool 是内网 Linux 运维平台，工具按平台功能分类（工具管理、流程管理、定时任务、执行管理等）。\n\n【推荐工作流】\n1) 先调用 spool_overview 确认当前用户/角色、资源规模和可用工具；2) 用 *_list 按名称或关键字查找目标 id：主机 hosts_list、工具 tools_list、流程 flows_list、定时任务 schedules_list、执行历史 executions_list；3) 用 *_get 读取详情、参数定义和默认主机，不要猜测 id 或参数名；4) 执行类工具 tools_run、flows_run、adhoc_run、schedules_run 返回 execution_id，随后用 executions_wait 等待终态，用 executions_get/events/log 查看结果。\n\n【权限与安全】\n操作员可管理工具、流程、定时任务并执行；主机/凭据写操作和主机测试仅管理员；平台环境变量可用 envars_list/envars_get 查询（敏感值不返回明文），增删改与批量导入仅管理员；通知渠道可用 notify_channels_list/notify_channels_get 查询（仅邮件，不返回 SMTP 地址或密码），增删改与测试发送仅管理员；通知对象用 notify_recipients_list 查询用户，测试和定时任务通知都发送到用户个人资料中的邮箱；定时任务的 notify_channel_ids 与 notify_user_ids 必须成对配置；文件传输 MCP 只读，仅 transfers_list/transfers_get，上传/下载/取消请使用 Web 控制台。params 的 key 必须与工具/流程参数名一致；敏感值可以传入，服务端加密保存且不写入审计。流程执行输入由节点 mapping.source=\"input\" 推导，input_name/input_label 必须唯一且推导出的 default 为空。平台 SP_ 环境变量自动注入工具、流程工具节点和临时命令执行（工具/流程显式同名参数优先）。cron 按服务器 SPOOL_TIMEZONE 解释。\n\n【问题反馈】\n使用过程中若发现工具描述与实际行为不符、参数说明有歧义、错误信息不清或返回结构异常，可向平台开发者反馈：\n1) 先调用 mcp_feedback_list 按 tool_name 或 keyword 搜索是否已有相似反馈，不要重复提交（传 same_token=true 可只看当前 Token 的反馈）；\n2) 确认是新问题后调用 mcp_feedback_submit 提交（所有有效 Token 可用，不要包含密码、Token、私钥等敏感值）；\n3) 管理员修复后可用 mcp_feedback_update 更新处理状态与处理备注（仅 admin scope + 管理员角色）。\n所有调用按真实用户写入审计。",
 	}
 }
 
@@ -150,10 +161,10 @@ func (s *Service) handleToolCall(ctx context.Context, info *AuthInfo, req rpcReq
 			return errorResponse(req.ID, -32602, "arguments 必须是 JSON 对象", nil)
 		}
 	}
-	result, err := def.handler(ctx, info, args)
+	result, err := def.handler(withCallMeta(ctx, meta), info, args)
 	s.auditCall(ctx, info, params.Name, meta, err == nil, executionIDOf(params.Name, result))
 	if err != nil {
-		return successResponse(req.ID, toolErrorResult(err))
+		return successResponse(req.ID, toolErrorResultFor(params.Name, err))
 	}
 	return successResponse(req.ID, toolSuccessResult(result))
 }
@@ -222,7 +233,24 @@ func toolSuccessResult(value any) toolCallResult {
 	}
 }
 
+const feedbackErrorHint = "如果本次失败源于工具描述、参数说明或错误信息不清，请先调用 mcp_feedback_list 搜索相似反馈（不要重复提交），确认是新问题后用 mcp_feedback_submit 反馈。"
+
+func shouldAddFeedbackHint(toolName, code string) bool {
+	if strings.HasPrefix(toolName, "mcp_feedback_") {
+		return false
+	}
+	switch code {
+	case "validation_error", "error", "conflict", "not_found":
+		return true
+	}
+	return false
+}
+
 func toolErrorResult(err error) toolCallResult {
+	return toolErrorResultFor("", err)
+}
+
+func toolErrorResultFor(toolName string, err error) toolCallResult {
 	info := classifyToolError(err)
 	value := map[string]any{
 		"error":   info.Message, // kept for clients that read the original string field
@@ -238,8 +266,13 @@ func toolErrorResult(err error) toolCallResult {
 			value[key] = detail
 		}
 	}
+	text := info.Message
+	if shouldAddFeedbackHint(toolName, info.Code) {
+		value["feedback_hint"] = feedbackErrorHint
+		text += "\n\n提示：" + feedbackErrorHint
+	}
 	return toolCallResult{
-		Content:           []toolContent{{Type: "text", Text: info.Message}},
+		Content:           []toolContent{{Type: "text", Text: text}},
 		StructuredContent: value,
 		IsError:           true,
 	}
@@ -265,6 +298,8 @@ func canAccess(info *AuthInfo, def toolDefinition) bool {
 		return false
 	}
 	switch def.scope {
+	case "any":
+		return true
 	case "admin":
 		return info.User.Role == "admin" && info.Scopes["admin"]
 	case "execute":

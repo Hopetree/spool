@@ -109,6 +109,8 @@ func NewRouter(d Deps) *gin.Engine {
 	admin.DELETE("/mcp/tokens/:id", deleteMCPTokenHandler(d))
 	admin.POST("/mcp/tokens/:id/revoke", revokeMCPTokenHandler(d))
 	admin.GET("/mcp/capabilities", mcpCapabilitiesHandler(d))
+	admin.GET("/mcp/feedback", listMCPFeedbackHandler(d))
+	admin.PUT("/mcp/feedback/:id", updateMCPFeedbackHandler(d))
 	admin.POST("/credentials", createCredentialHandler(d))
 	admin.PUT("/credentials/:id", updateCredentialHandler(d))
 	admin.DELETE("/credentials/:id", deleteCredentialHandler(d))

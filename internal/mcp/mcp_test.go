@@ -144,7 +144,7 @@ func TestProtocolInitializeAndToolsList(t *testing.T) {
 		t.Fatalf("version = %v", result["protocolVersion"])
 	}
 	instructions, _ := result["instructions"].(string)
-	for _, want := range []string{"spool_overview", "tools_list", "tools_run", "executions_wait", "文件传输"} {
+	for _, want := range []string{"spool_overview", "tools_list", "tools_run", "executions_wait", "文件传输", "【问题反馈】", "mcp_feedback_list", "mcp_feedback_submit"} {
 		if !strings.Contains(instructions, want) {
 			t.Fatalf("initialize instructions missing %q: %s", want, instructions)
 		}
@@ -158,10 +158,11 @@ func TestProtocolInitializeAndToolsList(t *testing.T) {
 	viewerBody := string(body)
 	if !strings.Contains(viewerBody, "hosts_list") || !strings.Contains(viewerBody, "envars_list") ||
 		!strings.Contains(viewerBody, "notify_channels_list") || !strings.Contains(viewerBody, "notify_channels_get") ||
-		!strings.Contains(viewerBody, "notify_recipients_list") {
+		!strings.Contains(viewerBody, "notify_recipients_list") || !strings.Contains(viewerBody, "mcp_feedback_list") ||
+		!strings.Contains(viewerBody, "mcp_feedback_submit") {
 		t.Fatalf("tools = %s", viewerBody)
 	}
-	for _, name := range []string{"audit_list", "credentials_list", "notify_channels_create", "notify_channels_test", "envars_create", "envars_import"} {
+	for _, name := range []string{"audit_list", "credentials_list", "notify_channels_create", "notify_channels_test", "envars_create", "envars_import", "mcp_feedback_update"} {
 		if strings.Contains(viewerBody, `"name":"`+name+`"`) {
 			t.Fatalf("viewer saw admin tool %s", name)
 		}
@@ -183,7 +184,7 @@ func TestProtocolInitializeAndToolsList(t *testing.T) {
 			t.Fatalf("operator execute token missing %s", name)
 		}
 	}
-	for _, name := range []string{"hosts_create", "host_groups_create", "credentials_create", "hosts_test", "audit_list", "envars_create", "envars_import", "notify_channels_create", "notify_channels_update", "notify_channels_delete", "notify_channels_test"} {
+	for _, name := range []string{"hosts_create", "host_groups_create", "credentials_create", "hosts_test", "audit_list", "envars_create", "envars_import", "notify_channels_create", "notify_channels_update", "notify_channels_delete", "notify_channels_test", "mcp_feedback_update"} {
 		if strings.Contains(execBody, `"name":"`+name+`"`) {
 			t.Fatalf("operator execute token saw admin tool %s", name)
 		}
@@ -193,7 +194,7 @@ func TestProtocolInitializeAndToolsList(t *testing.T) {
 	adminBody := mustJSON(t, resp.Result)
 	if !has || !strings.Contains(adminBody, "audit_list") || !strings.Contains(adminBody, "credentials_list") ||
 		!strings.Contains(adminBody, "envars_create") || !strings.Contains(adminBody, "envars_import") ||
-		!strings.Contains(adminBody, "notify_channels_create") {
+		!strings.Contains(adminBody, "notify_channels_create") || !strings.Contains(adminBody, "mcp_feedback_update") {
 		t.Fatalf("admin tools = %+v", resp)
 	}
 
@@ -231,15 +232,16 @@ func TestCatalogUsesFunctionalCategories(t *testing.T) {
 		counts[tool.Category]++
 	}
 	want := map[string]int{
-		"平台概览":  1,
-		"主机与凭据": 16,
-		"工具管理":  12,
-		"流程管理":  8,
-		"定时任务":  9,
-		"通知渠道":  7,
-		"执行管理":  9,
-		"文件传输":  2,
-		"系统管理":  8,
+		"平台概览":   1,
+		"主机与凭据":  16,
+		"工具管理":   12,
+		"流程管理":   8,
+		"定时任务":   9,
+		"通知渠道":   7,
+		"执行管理":   9,
+		"文件传输":   2,
+		"系统管理":   8,
+		"MCP 反馈": 3,
 	}
 	for category, n := range want {
 		if counts[category] != n {
@@ -249,8 +251,8 @@ func TestCatalogUsesFunctionalCategories(t *testing.T) {
 	if _, ok := counts["执行操作"]; ok {
 		t.Fatalf("execution tools must use functional categories, got %v", counts)
 	}
-	if total := len(svc.Catalog()); total != 72 {
-		t.Fatalf("catalog total = %d, want 72", total)
+	if total := len(svc.Catalog()); total != 75 {
+		t.Fatalf("catalog total = %d, want 75", total)
 	}
 }
 

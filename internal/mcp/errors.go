@@ -31,6 +31,7 @@ func classifyToolError(err error) errorInfo {
 	var he *host.ValidationError
 	var ce *credential.ValidationError
 	var se *schedule.ValidationError
+	var mve *ValidationError
 	var ke *sshx.HostKeyError
 	switch {
 	case errors.As(err, &ke):
@@ -41,12 +42,12 @@ func classifyToolError(err error) errorInfo {
 			"key_type": ke.KeyType, "changed": ke.Changed,
 		}
 	case errors.As(err, &fe), errors.As(err, &te), errors.As(err, &ee),
-		errors.As(err, &he), errors.As(err, &ce), errors.As(err, &se):
+		errors.As(err, &he), errors.As(err, &ce), errors.As(err, &se), errors.As(err, &mve):
 		info.Code = "validation_error"
 	case errors.Is(err, tool.ErrNotFound), errors.Is(err, flow.ErrNotFound),
 		errors.Is(err, host.ErrNotFound), errors.Is(err, credential.ErrNotFound),
 		errors.Is(err, schedule.ErrNotFound), errors.Is(err, envars.ErrNotFound),
-		errors.Is(err, exec.ErrNotFound):
+		errors.Is(err, exec.ErrNotFound), errors.Is(err, ErrFeedbackNotFound):
 		info.Code = "not_found"
 	case errors.Is(err, tool.ErrHasHistory), errors.Is(err, tool.ErrCurrentVersion),
 		errors.Is(err, tool.ErrVersionHasHistory):
@@ -79,6 +80,8 @@ func toolErrorHint(err error) string {
 		return "先用 flows_list 获取流程 ID。"
 	case errors.Is(err, tool.ErrNotFound):
 		return "先用 tools_list 获取工具 ID。"
+	case errors.Is(err, ErrFeedbackNotFound):
+		return "先用 mcp_feedback_list 获取反馈 ID。"
 	}
 
 	message := err.Error()

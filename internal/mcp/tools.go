@@ -25,10 +25,11 @@ type toolDefinition struct {
 	InputSchema map[string]any `json:"inputSchema"`
 	Annotations map[string]any `json:"annotations,omitempty"`
 
-	scope    string
-	role     string
-	readOnly bool
-	handler  func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error)
+	scope          string
+	role           string
+	readOnly       bool
+	nonDestructive bool
+	handler        func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error)
 }
 
 func (d toolDefinition) public() toolDefinition {
@@ -42,7 +43,7 @@ func (d toolDefinition) public() toolDefinition {
 	}
 	d.Annotations = map[string]any{
 		"readOnlyHint":    readOnly,
-		"destructiveHint": !readOnly,
+		"destructiveHint": !readOnly && !d.nonDestructive,
 		"idempotentHint":  readOnly,
 		"openWorldHint":   openWorld,
 	}
@@ -107,7 +108,7 @@ func (s *Service) toolDefs() []toolDefinition {
 	defs := []toolDefinition{
 		{
 			Name: "spool_overview", Category: "平台概览", Title: "平台概览", scope: "read", role: "viewer",
-			Description: "查询平台版本、当前用户、资源总数与可用 MCP 工具。",
+			Description: "查询平台版本、当前用户、资源总数、可用 MCP 工具与问题反馈入口。使用 MCP 时若发现工具描述与实际不符、参数说明有歧义或错误信息不清，可先调用 mcp_feedback_list 查重，再用 mcp_feedback_submit 反馈。",
 			InputSchema: schema(map[string]any{}),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
 				counts := map[string]int{}
@@ -138,6 +139,11 @@ func (s *Service) toolDefs() []toolDefinition {
 						"display_name": info.User.DisplayName, "role": info.User.Role,
 					},
 					"counts": counts, "tools": names,
+					"feedback": map[string]any{
+						"list_tool": "mcp_feedback_list", "submit_tool": "mcp_feedback_submit",
+						"update_tool": "mcp_feedback_update",
+						"hint":        "使用 MCP 过程中发现工具描述与实际不符、参数说明有歧义或错误信息不清时，先调用 mcp_feedback_list 查重，确认是新问题后再调用 mcp_feedback_submit 反馈（所有 Token 可用，不要包含敏感值）；管理员可用 mcp_feedback_update 更新处理状态与备注。",
+					},
 				}, nil
 			},
 		},
@@ -544,6 +550,7 @@ func (s *Service) toolDefs() []toolDefinition {
 	defs = append(defs, s.managementToolDefs()...)
 	defs = append(defs, s.envarToolDefs()...)
 	defs = append(defs, s.notifyToolDefs()...)
+	defs = append(defs, s.feedbackToolDefs()...)
 	return applyToolGuides(defs)
 }
 

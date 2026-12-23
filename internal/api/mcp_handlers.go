@@ -32,6 +32,8 @@ func writeMCPError(c *gin.Context, err error) {
 		fail(c, http.StatusBadRequest, "validation_failed", ve.Message, nil)
 	case errors.Is(err, mcp.ErrTokenNotFound):
 		fail(c, http.StatusNotFound, "not_found", "MCP Token 不存在", nil)
+	case errors.Is(err, mcp.ErrFeedbackNotFound):
+		fail(c, http.StatusNotFound, "not_found", "MCP 反馈不存在", nil)
 	default:
 		fail(c, http.StatusInternalServerError, "internal_error", "操作失败，请稍后重试", nil)
 	}

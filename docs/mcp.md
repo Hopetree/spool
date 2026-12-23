@@ -9,7 +9,7 @@ Spool 提供 MCP（Model Context Protocol）接入，让 Claude Desktop、Cursor
 - 方法：`initialize`、`ping`、`tools/list`、`tools/call`、通知
 - 认证：`Authorization: Bearer <MCP Token>`
 - 浏览器扩展（`chrome-extension://`、`vscode-webview://` 等）可直接调用 `/mcp`；该端点用 Bearer Token 认证，不适用 Web API 的 Cookie CSRF Origin 校验
-- 接入页：系统管理 → MCP 接入（`/mcp`），提供 Token 管理、端点、客户端配置片段和按分类查看的能力清单
+- 接入页：系统管理 → MCP 接入（`/mcp`），提供 Token 管理、端点、客户端配置片段和按分类查看的能力清单；Agent 上报的问题反馈在 系统管理 → MCP 反馈（`/mcp/feedback`）查看和处理
 
 `initialize.instructions` 会返回推荐工作流：
 
@@ -27,9 +27,11 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 
 | scope | 效果 |
 |---|---|
-| `read` | 操作员/管理员可调用 25 个常规只读工具（包含凭据元数据、通知渠道与通知对象查询和环境变量查询）；只读用户可调用 24 个 |
+| `read` | 操作员/管理员可调用 25 个常规只读工具（包含凭据元数据、通知渠道与通知对象查询和环境变量查询）；只读用户可调用 24 个；此外所有 Token 均可使用 `mcp_feedback_list` 与 `mcp_feedback_submit` |
 | `execute` | 操作员/管理员可调用 25 个执行与管理工具：工具/流程/定时任务增删改、克隆、启停、回滚、版本删除、cron 预览、发起执行、等待、取消、重跑、失败流程重试、立即触发定时任务 |
-| `admin` | 管理员可调用全部 72 个工具，包括 12 个主机/分组/凭据管理与主机测试工具、4 个环境变量写工具、4 个通知渠道配置/测试工具、审计和用户查询 |
+| `admin` | 管理员可调用全部 75 个工具，包括 12 个主机/分组/凭据管理与主机测试工具、4 个环境变量写工具、4 个通知渠道配置/测试工具、审计和用户查询，以及 `mcp_feedback_update` |
+| 任意 scope（含 `read`） | 所有有效 Token 均可调用 `mcp_feedback_list` 查询反馈（用于查重和查看进度）与 `mcp_feedback_submit` 上报 MCP 使用问题；`mcp_feedback_submit` 只写入反馈记录，不会执行或修改平台资源 |
+| `admin`（MCP 反馈） | 仅管理员角色且具备 admin scope 可调用 `mcp_feedback_update` 更新反馈状态与处理备注 |
 
 - 主机、分组、凭据的写操作和主机测试仅管理员可用；操作员的 `execute` Token 不能修改主机或凭据。
 - 平台默认使用 `strict` 主机密钥策略。新主机或指纹变化时，`hosts_test` 返回 `code=host_key_mismatch`，并在结构化结果中给出 `actual`、`key_type` 和 `changed`；确认指纹可信后用 `hosts_fingerprint_update` 更新，再重新测试。`hosts_update` 修改地址或端口会清除旧指纹。
@@ -44,7 +46,7 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 
 ## 工具目录
 
-当前共 72 个工具，按平台功能分类。
+当前共 75 个工具，按平台功能分类。
 
 | 分类 | 数量 | 工具 |
 |---|---:|---|
@@ -57,6 +59,7 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 | 执行管理 | 9 | `executions_list`、`executions_get`、`executions_events`、`executions_log`、`adhoc_run`、`executions_cancel`、`executions_rerun`、`executions_retry`、`executions_wait` |
 | 文件传输 | 2 | `transfers_list`、`transfers_get` |
 | 系统管理 | 8 | `envars_list`、`envars_get`（只读及以上）、`envars_create`、`envars_update`、`envars_delete`、`envars_import`（admin scope + 管理员角色）、`audit_list`、`users_list`（admin scope + 管理员角色） |
+| MCP 反馈 | 3 | `mcp_feedback_list`、`mcp_feedback_submit`（所有有效 Token）；`mcp_feedback_update`（admin scope + 管理员角色） |
 
 ### 操作员覆盖范围
 
@@ -70,6 +73,7 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 | 通知渠道 | 列表、详情（不返回 SMTP 地址/密码）、通知对象（不返回邮箱） | — | —（增删改与测试发送仅管理员；测试需 user_id） |
 | 文件传输 | 历史、详情 | — | — |
 | 执行记录 | 历史、详情、事件、日志 | 取消、重跑、失败流程重试 | `executions_wait` |
+| MCP 反馈 | 查询全部/当前 Token 反馈（用于查重与查看进度）、提交使用问题反馈（所有 Token） | — | 管理员可通过 `mcp_feedback_update` 或 Web 端更新状态与处理备注 |
 
 分类不是独立资源，通过列表的 `category` 字段和过滤参数覆盖；执行历史通过 `kind`、`ref_id`、`schedule_id` 过滤。流程支持 `gateway` 网关节点：网关不执行脚本，只负责合流；`join_mode=any` 任一入边条件满足即触发，`all` 仅当所有入边条件都满足后才触发。
 
@@ -113,6 +117,40 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 - 平台环境变量统一使用 `SP_` 前缀。
 - 工具执行、流程工具节点和临时命令 `adhoc_run` 都会自动注入；工具/流程中显式同名参数优先于平台环境变量。
 - `envars_list` / `envars_get` 返回元数据和非敏感值；敏感值有意不通过 MCP 返回，需要查看时由管理员在 Web 控制台查看（会写 `envar.reveal` 审计）。
+
+## 问题反馈
+
+- Agent 使用 MCP 时发现工具描述与实际不符、参数含义/格式有歧义、报错信息不清、返回结构与描述不一致、缺少必要说明或能力等问题，可调用 `mcp_feedback_submit` 上报；所有有效 Token（包括只读 Token）均可使用。
+- **Agent 发现机制（不打断正常使用）**：
+  - `initialize.instructions` 用分区段落说明推荐工作流、权限与【问题反馈】流程，Agent 建立连接时即可看到；
+  - 首次推荐调用的 `spool_overview` 返回轻量 `feedback` 字段，给出 `mcp_feedback_list` / `mcp_feedback_submit` / `mcp_feedback_update` 入口与查重提示；
+  - `tools/list` 中三个反馈工具归入「MCP 反馈」分类并带明确描述、分类与优先级选择说明和示例；
+  - 普通工具调用出错时（反馈工具自身除外），错误结果仅在 `structuredContent.feedback_hint` 与错误文本末尾附一条简短反馈提示，成功响应与正常执行流程不加提示；`host_key_mismatch` 等安全类错误不附反馈提示。
+- 所有有效 Token 也可调用 `mcp_feedback_list` 查询已有反馈，支持 `keyword`、`tool_name`、`category`、`severity`、`status` 和 `same_token`（只看当前 Token 提交，按 Token 而非用户区分 Agent）组合过滤与分页，返回反馈详情、处理状态、处理备注、`same_token` 和 `status_counts`；不返回提交人 ID、Token ID、IP 等内部上下文。
+- 上报前应先调用 `mcp_feedback_list` 搜索是否已有相似反馈（`tools/list` 描述、工具 guide 与 `initialize.instructions` 均会提示 Agent 先查重），不要把相同问题重复提交；已 `resolved` 或 `ignored` 的相似问题无需再次提交，处理中的问题可关注其处理备注。
+- 必填参数：`category`、`title`（≤120 字）、`detail`（≤4000 字）；可选：`severity`（默认 `medium`）、`tool_name`（相关工具名）、`suggestion`（改进建议，≤2000 字）。
+- **问题分类（按顺序判断，选最贴合的一项）**：
+
+| category | 含义 | 典型场景 |
+|---|---|---|
+| `description_mismatch` | 描述或返回与实际不符 | 字段不存在、声称可选实际必填、返回结构与描述不一致 |
+| `ambiguous_params` | 参数或用法说明有歧义 | 参数格式/取值/必填性/默认值/来源不清晰，缺少示例导致反复猜错 |
+| `unclear_error` | 报错信息不清 | 报错过于笼统、缺少缺失字段或修复提示，无法判断如何修正 |
+| `missing_capability` | 缺少能力或工具 | 缺少某类查询/批量/管理能力、参数或业务场景支持 |
+| `runtime_error` | 调用或结果异常 | 工具调用报错、超时、权限异常、幂等或返回结果异常 |
+| `other` | 其他 | 以上都不符合，需在 `detail` 中说明建议分类 |
+
+- **优先级（`severity`）定位**：
+
+| severity | 定位 |
+|---|---|
+| `low` | 仅文案、示例或易用性优化，不影响正确调用，有明确绕过方式 |
+| `medium` | 容易误解、需要额外试错或绕路，但最终仍能完成任务（未指定时默认） |
+| `high` | 阻断任务、频繁失败、无可靠绕过方式，或可能造成错误执行/错误结果 |
+
+- 反馈记录保存提交人、角色、Token 名称与 scope、客户端 User-Agent、IP、平台版本；不要提交密码、Token、私钥或其他敏感值。
+- 管理员可在 Web 控制台「系统管理 → MCP 反馈」查看反馈列表，按状态、分类、优先级和关键字筛选并更新状态（`open` 待处理 / `in_progress` 处理中 / `resolved` 已解决 / `ignored` 已忽略）与处理备注；也可通过 MCP 工具 `mcp_feedback_update`（admin scope + 管理员角色）按反馈 id 更新状态与 `resolution_note`（省略字段保留原值），便于开发者在修复后直接闭环反馈。
+- Web 端状态更新写 `mcp.feedback.update` 审计；MCP 提交、查询与更新调用写 `mcp.call` 审计。
 
 ## 时间、分页与错误
 

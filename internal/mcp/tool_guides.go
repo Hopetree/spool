@@ -10,8 +10,59 @@ type toolGuide struct {
 }
 
 var toolGuides = map[string]toolGuide{
+	"mcp_feedback_list": {
+		Description: "用途：查询已上报的 MCP 问题反馈，用于上报前查重和查看处理进度。场景：准备调用 mcp_feedback_submit 前，先用 keyword、tool_name 或 category 搜索是否已有相似问题；已被标记 resolved 的问题说明已处理，ignored 通常无需重复提交；也可传 same_token=true 查看当前 Token 提交过的记录及处理备注（按 Token 而非用户区分 Agent）。所有有效 Token 均可调用。返回：反馈 id、分类、优先级、工具名、标题、详情、建议、状态、处理备注、same_token、创建/更新时间，以及按状态统计 status_counts。下一步：确认没有相似反馈后再调用 mcp_feedback_submit；已有相似问题时不要重复提交。",
+		Params: map[string]string{
+			"keyword":    "按标题、详情、建议、工具名或处理备注模糊搜索相似问题。",
+			"tool_name":  "按相关 MCP 工具名精确过滤，例如 flows_create。",
+			"category":   "问题分类：description_mismatch（描述/返回与实际不符）、ambiguous_params（参数或用法说明有歧义）、unclear_error（报错信息不清）、missing_capability（缺少工具/参数/能力）、runtime_error（工具调用异常或结果异常）、other（其他）。",
+			"severity":   "优先级：low（低：仅文案/示例/易用性优化，不阻断任务）、medium（中：额外试错或绕路，但能完成）、high（高：阻断任务、频繁失败或可能造成错误结果）。",
+			"status":     "处理状态：open（待处理）、in_progress（处理中）、resolved（已解决）、ignored（已忽略）。",
+			"same_token": "true 只看当前 Token 提交的反馈，默认 false 查看全部；按 Token 而非用户区分 Agent。",
+			"page":       "页码，从 1 开始；默认 1。",
+			"page_size":  "每页数量，1-100，默认 20。",
+		},
+		Examples: []any{map[string]any{"tool_name": "flows_create", "keyword": "mapping", "page_size": 10}},
+	},
+	"mcp_feedback_submit": {
+		Description: "用途：向平台开发者上报使用 Spool MCP 时发现的问题，例如工具描述与实际行为不符、参数含义/格式/取值有歧义、错误信息或返回结构不清、缺少必要说明或能力、工具调用或结果异常。提交前必须先调用 mcp_feedback_list 按 tool_name 或 keyword 搜索是否已有相似反馈，不要重复提交相同问题；如已有相似记录，可关注其状态和处理备注。所有有效 Token（含只读）均可调用；提交后记录到平台，由管理员在 Web 控制台“MCP 反馈”页查看处理。场景：你因工具描述或参数 schema 不清晰而频繁试错、收到难以理解的报错、或确认文档与实际不一致时。注意：每次聚焦一个问题；不要提交密码、Token、私钥或其他敏感值；本工具只记录反馈，不会触发执行或修改资源。返回：反馈 id、初始状态 open、创建时间和确认说明。",
+		Params: map[string]string{
+			"category":   "问题分类（按优先级顺序判断）：description_mismatch 描述/返回与实际不符；ambiguous_params 参数名/类型/格式/必填性/来源或用法说明有歧义、不清晰；unclear_error 报错信息/错误码/校验提示不清，无法判断如何修正；missing_capability 缺少工具/参数/批量或查询能力；runtime_error 工具调用异常、超时、权限或返回结果异常；other 以上都不符合（需在 detail 说明）。",
+			"severity":   "优先级：low 低=仅文案/示例/易用性优化，不影响正确调用；medium 中=容易误解、需要额外试错或绕路，但仍能完成任务（省略默认）；high 高=阻断任务、频繁失败、无可靠绕过方式，或可能造成错误执行/结果。",
+			"tool_name":  "相关 MCP 工具名，例如 flows_create、tools_run；对整体 MCP 使用的反馈可省略。",
+			"title":      "问题标题，简明概括，最多 120 字。",
+			"detail":     "问题详情：你当时想做什么、实际发生了什么、与工具描述或预期的差异；最多 4000 字。",
+			"suggestion": "可选：你希望工具描述、参数 schema 或返回结果如何改进；最多 2000 字。",
+		},
+		Examples: []any{
+			map[string]any{
+				"category": "ambiguous_params", "severity": "medium", "tool_name": "flows_create",
+				"title":      "mapping.source=node 的参数格式不明确",
+				"detail":     "flows_get 返回 mapping 使用 ref_node_id/ref_param，但 create 示例没有展示嵌套结构，我连续两次猜错字段。",
+				"suggestion": "在 inputSchema.examples 中补充 source=node 的完整 mapping 示例。",
+			},
+			map[string]any{
+				"category": "unclear_error", "severity": "high", "tool_name": "schedules_create",
+				"title":      "通知配置校验失败但未指出缺失字段",
+				"detail":     "配置 notify_channel_ids 后调用 schedules_create 返回「参数错误」，没有说明必须同时传 notify_user_ids，导致反复重试仍无法完成创建。",
+				"suggestion": "在错误信息中明确缺失 notify_user_ids，并附 notify_recipients_list 提示。",
+			},
+		},
+	},
+	"mcp_feedback_update": {
+		Description: "用途：更新 MCP 问题反馈的处理状态与处理备注，供平台开发者/管理员在修复工具描述、参数 schema、错误信息或能力后关闭反馈。权限：仅 admin scope + 管理员角色可用；操作员和只读 Token 看不到本工具。场景：先用 mcp_feedback_list 定位反馈 id（建议按 tool_name、category 或 status=open/in_progress 过滤），修复后调用本工具将状态改为 resolved 或 ignored，并在 resolution_note 记录修复版本/变更内容。注意：省略的字段保留原值；status 只能是 open、in_progress、resolved、ignored；resolution_note 传空字符串表示清空。返回：反馈 id、标题、工具名、分类、优先级、最新状态、处理备注、更新时间与处理人。",
+		Params: map[string]string{
+			"id":              "反馈 ID，来自 mcp_feedback_list 返回的 items[].id。",
+			"status":          "处理状态：open（待处理）、in_progress（处理中）、resolved（已解决）、ignored（已忽略）；省略保留当前状态。",
+			"resolution_note": "处理备注，记录修复内容、发布版本或忽略原因；省略保留原备注，传空字符串清空；最多 2000 字。",
+		},
+		Examples: []any{map[string]any{
+			"id": "<mcp_feedback_list 返回的 id>", "status": "resolved",
+			"resolution_note": "已在 v1.10.0 补充 mapping source=node 的完整示例。",
+		}},
+	},
 	"spool_overview": {
-		Description: "用途：首次接入或不确定平台有哪些资源时先调用。返回：平台版本、当前用户与角色、主机/工具/流程/定时任务/环境变量/执行数量，以及当前 Token 可调用的工具名。平台 SP_ 环境变量会在工具执行、流程工具节点和临时命令中自动注入，工具/流程显式同名参数优先。下一步：根据结果选择列表工具；需要确认权限时看 user.role 和 tools。",
+		Description: "用途：首次接入或不确定平台有哪些资源时先调用。返回：平台版本、当前用户与角色、主机/工具/流程/定时任务/环境变量/执行数量、当前 Token 可调用的工具名，以及 feedback 字段（说明如何通过 mcp_feedback_list / mcp_feedback_submit 上报 MCP 使用问题）。平台 SP_ 环境变量会在工具执行、流程工具节点和临时命令中自动注入，工具/流程显式同名参数优先。下一步：根据结果选择列表工具；需要确认权限时看 user.role 和 tools；使用中发现问题时按 feedback 指引先查重再反馈。",
 	},
 	"hosts_list": {
 		Description: "用途：查询主机并获取执行目标。场景：执行工具、流程或临时命令前需要 host_ids，或用户按名称/标签/分组找主机。返回：主机 id、名称、地址、端口、分组、标签、启用状态和能力探测结果；不含凭据密钥。下一步：用 hosts_get 看详情。",
