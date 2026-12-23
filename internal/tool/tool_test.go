@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,6 +22,23 @@ func newTestToolService(t *testing.T) (*Service, *store.Store) {
 		t.Fatal(err)
 	}
 	return NewService(st.DB), st
+}
+
+func TestValidateDescriptionUsesUnicodeCharacters(t *testing.T) {
+	in := baseToolInput()
+	in.Description = strings.Repeat("中", 500)
+	if err := validateInput(&in); err != nil {
+		t.Fatalf("500 Chinese characters should be accepted: %v", err)
+	}
+	in.Description = strings.Repeat("中", 501)
+	if err := validateInput(&in); err == nil || !strings.Contains(err.Error(), "500 个字符") {
+		t.Fatalf("501 Chinese characters should fail with character limit, got %v", err)
+	}
+	in = baseToolInput()
+	in.Params[0].Description = strings.Repeat("中", 201)
+	if err := validateInput(&in); err == nil || !strings.Contains(err.Error(), "200 个字符") {
+		t.Fatalf("param description should be limited by characters, got %v", err)
+	}
 }
 
 func baseToolInput() Input {

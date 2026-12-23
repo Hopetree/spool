@@ -146,7 +146,7 @@ func TestFeedbackDiscoveryMechanisms(t *testing.T) {
 	resp, _ := svc.HandleRPC(ctx, info, []byte(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`), CallMeta{})
 	result := resp.Result.(map[string]any)
 	instructions, _ := result["instructions"].(string)
-	for _, want := range []string{"【问题反馈】", "mcp_feedback_list", "mcp_feedback_submit", "mcp_feedback_update", "不要重复提交"} {
+	for _, want := range []string{"【问题反馈】", "mcp_feedback_list", "mcp_feedback_submit", "mcp_feedback_update", "不要重复提交", "【工具目录刷新】", "tools/list_changed"} {
 		if !strings.Contains(instructions, want) {
 			t.Fatalf("initialize instructions missing %q: %s", want, instructions)
 		}
@@ -158,6 +158,10 @@ func TestFeedbackDiscoveryMechanisms(t *testing.T) {
 		t.Fatalf("spool_overview failed: %+v", overview)
 	}
 	payload := overview.StructuredContent.(map[string]any)
+	catalog, ok := payload["catalog"].(map[string]any)
+	if !ok || catalog["tool_count"].(int) == 0 || !strings.Contains(catalog["refresh_hint"].(string), "tools/list") {
+		t.Fatalf("overview catalog hint = %+v", payload["catalog"])
+	}
 	feedback, ok := payload["feedback"].(map[string]any)
 	if !ok || feedback["list_tool"] != "mcp_feedback_list" || feedback["submit_tool"] != "mcp_feedback_submit" ||
 		!strings.Contains(feedback["hint"].(string), "查重") {

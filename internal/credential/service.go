@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jmoiron/sqlx"
 
@@ -113,7 +114,7 @@ func validate(in Input, requireSecret bool) error {
 	if in.AuthType == "password" && in.Passphrase != "" {
 		return invalid("密码认证不能设置私钥口令")
 	}
-	if len(in.Description) > 255 {
+	if utf8.RuneCountInString(in.Description) > 255 {
 		return invalid("描述不能超过 255 个字符")
 	}
 	return nil

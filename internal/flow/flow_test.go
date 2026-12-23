@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -60,6 +61,28 @@ func baseFlowInput(toolA, toolB string) Input {
 			{From: "start", To: "n1", Condition: CondAlways},
 			{From: "n1", To: "n2", Condition: CondAlways},
 		},
+	}
+}
+
+func TestFlowDescriptionLimitUsesUnicodeCharacters(t *testing.T) {
+	svc, tools, _ := newFlowFixture(t)
+	ctx := context.Background()
+	a := createTool(t, tools, "t1", []tool.Param{
+		{Name: "ENV", Type: "string", Default: "prod"},
+		{Name: "SECRET", Type: "string", Sensitive: true},
+		{Name: "TOKEN", Type: "string", Sensitive: true},
+	})
+	in := baseFlowInput(a.ID, "")
+	in.Nodes = in.Nodes[:2]
+	in.Edges = in.Edges[:1]
+	in.Description = strings.Repeat("中", 500)
+	if _, err := svc.Create(ctx, in, "admin"); err != nil {
+		t.Fatalf("500 Chinese characters should be accepted: %v", err)
+	}
+	in.Name = "deploy-too-long"
+	in.Description = strings.Repeat("中", 501)
+	if _, err := svc.Create(ctx, in, "admin"); err == nil || !strings.Contains(err.Error(), "500 个字符") {
+		t.Fatalf("501 Chinese characters should fail with character limit, got %v", err)
 	}
 }
 

@@ -91,4 +91,4 @@
 
 ## MCP 接入
 
-内置 MCP Streamable HTTP 服务，按平台功能提供 75 个工具，Token 权限 = 用户角色 ∩ scope。所有有效 Token 均可通过 `mcp_feedback_list` 查询已有反馈（上报前查重、查看当前 Token 记录与处理进度），通过 `mcp_feedback_submit` 上报 MCP 工具描述、参数说明、错误信息等问题；管理员可在「系统管理 → MCP 反馈」查看、筛选并更新处理状态与备注，也可通过 `mcp_feedback_update` 更新反馈处理结果。端点、工具目录、Agent 工作流与安全边界见 [MCP 接入](mcp.md)。
+内置 MCP Streamable HTTP 服务，按平台功能提供 75 个工具，Token 权限 = 用户角色 ∩ scope。所有有效 Token 均可通过 `mcp_feedback_list` 查询已有反馈（上报前查重、查看当前 Token 记录与处理进度），通过 `mcp_feedback_submit` 上报 MCP 工具描述、参数说明、错误信息等问题；管理员可在「系统管理 → MCP 反馈」查看、筛选并更新处理状态与备注，也可通过 `mcp_feedback_update` 更新反馈处理结果。端点、工具目录刷新说明、Agent 工作流与安全边界见 [MCP 接入](mcp.md)。

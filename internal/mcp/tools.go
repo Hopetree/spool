@@ -139,6 +139,10 @@ func (s *Service) toolDefs() []toolDefinition {
 						"display_name": info.User.DisplayName, "role": info.User.Role,
 					},
 					"counts": counts, "tools": names,
+					"catalog": map[string]any{
+						"tool_count":   len(names),
+						"refresh_hint": "MCP 工具目录随服务端版本变化；若客户端 tools/list 缺少本响应 tools 中的工具，请重新拉取 tools/list 或重连 MCP 客户端。本服务为无状态 HTTP，不会主动推送 tools/list_changed 通知。",
+					},
 					"feedback": map[string]any{
 						"list_tool": "mcp_feedback_list", "submit_tool": "mcp_feedback_submit",
 						"update_tool": "mcp_feedback_update",
@@ -469,27 +473,35 @@ func (s *Service) toolDefs() []toolDefinition {
 		},
 		{
 			Name: "executions_get", Category: "执行管理", Title: "执行详情", scope: "read", role: "viewer",
-			Description: "按 ID 查询执行详情、主机结果、节点/步骤结果和普通参数（不含敏感值）；只读用户不返回临时命令内容。",
-			InputSchema: schema(map[string]any{"id": strProp("执行 ID")}, "id"),
-			handler:     s.executionsGet,
+			Description: "按执行 ID 查询执行详情、主机结果、节点/步骤结果和普通参数（不含敏感值）；只读用户不返回临时命令内容。",
+			InputSchema: schema(map[string]any{
+				"execution_id": strProp("执行 ID（推荐；与 id 等价，二选一）"),
+				"id":           strProp("执行 ID 的旧参数名（与 execution_id 等价，兼容保留）"),
+			}),
+			handler: s.executionsGet,
 		},
 		{
 			Name: "executions_events", Category: "执行管理", Title: "执行事件", scope: "read", role: "viewer",
 			Description: "分页读取执行事件，可按主机或步骤过滤；日志事件包含 stdout/stderr 片段。",
 			InputSchema: schema(map[string]any{
-				"id": strProp("执行 ID"), "after_seq": intProp("从该序号之后读取，默认 0"),
-				"limit":    intProp("最多事件数，默认 500，最大 2000"),
-				"host_run": strProp("主机执行 ID"), "step_run": strProp("步骤执行 ID"),
-			}, "id"),
+				"execution_id": strProp("执行 ID（推荐；与 id 等价，二选一）"),
+				"id":           strProp("执行 ID 的旧参数名（与 execution_id 等价，兼容保留）"),
+				"after_seq":    intProp("从该序号之后读取，默认 0"),
+				"limit":        intProp("最多事件数，默认 500，最大 2000"),
+				"host_run":     strProp("主机执行 ID"), "step_run": strProp("步骤执行 ID"),
+			}),
 			handler: s.executionsEvents,
 		},
 		{
 			Name: "executions_log", Category: "执行管理", Title: "执行日志", scope: "read", role: "viewer",
-			Description: "读取执行的文本日志，可按主机或步骤过滤；超大日志会截断。",
+			Description: "读取执行的文本日志，可按主机或步骤过滤；超大日志会截断。execution_id 与 id 参数等价。",
 			InputSchema: schema(map[string]any{
-				"id": strProp("执行 ID"), "host_run": strProp("主机执行 ID"),
-				"step_run": strProp("步骤执行 ID"), "max_bytes": intProp("最大返回字节数，默认 200000，最大 1000000"),
-			}, "id"),
+				"execution_id": strProp("执行 ID（推荐；与 id 等价，二选一）"),
+				"id":           strProp("执行 ID 的旧参数名（与 execution_id 等价，兼容保留）"),
+				"host_run":     strProp("主机执行 ID"),
+				"step_run":     strProp("步骤执行 ID"),
+				"max_bytes":    intProp("最大返回字节数，默认 200000，最大 1000000"),
+			}),
 			handler: s.executionsLog,
 		},
 		{
@@ -664,9 +676,9 @@ func executionToolVersion(planJSON string) int {
 }
 
 func (s *Service) executionsGet(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
-	id := argString(args, "id")
+	id := executionIDArg(args)
 	if id == "" {
-		return nil, errors.New("缺少执行 ID")
+		return nil, errors.New("缺少执行 ID（请传 execution_id 或 id）")
 	}
 	ex, err := s.engine.GetExecution(ctx, id)
 	if errors.Is(err, exec.ErrNotFound) {
@@ -699,7 +711,7 @@ func (s *Service) executionsGet(ctx context.Context, info *AuthInfo, args map[st
 		delete(params, "command")
 	}
 	return map[string]any{
-		"id": ex.ID, "kind": ex.Kind, "source": ex.Source, "ref_id": ex.RefID,
+		"id": ex.ID, "execution_id": ex.ID, "kind": ex.Kind, "source": ex.Source, "ref_id": ex.RefID,
 		"schedule_id": ex.ScheduleID, "name": ex.NameSnapshot, "status": ex.Status,
 		"failure_reason": ex.FailureReason, "error_summary": ex.ErrorSummary,
 		"host_total": ex.HostTotal, "host_success": ex.HostSuccess,
@@ -712,9 +724,9 @@ func (s *Service) executionsGet(ctx context.Context, info *AuthInfo, args map[st
 }
 
 func (s *Service) executionsEvents(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
-	id := argString(args, "id")
+	id := executionIDArg(args)
 	if id == "" {
-		return nil, errors.New("缺少执行 ID")
+		return nil, errors.New("缺少执行 ID（请传 execution_id 或 id）")
 	}
 	ex, err := s.engine.GetExecution(ctx, id)
 	if errors.Is(err, exec.ErrNotFound) {
@@ -753,9 +765,9 @@ func (s *Service) executionsEvents(ctx context.Context, info *AuthInfo, args map
 }
 
 func (s *Service) executionsLog(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
-	id := argString(args, "id")
+	id := executionIDArg(args)
 	if id == "" {
-		return nil, errors.New("缺少执行 ID")
+		return nil, errors.New("缺少执行 ID（请传 execution_id 或 id）")
 	}
 	if _, err := s.engine.GetExecution(ctx, id); errors.Is(err, exec.ErrNotFound) {
 		return nil, errors.New("执行记录不存在")

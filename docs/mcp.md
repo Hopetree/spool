@@ -21,6 +21,14 @@ Spool 提供 MCP（Model Context Protocol）接入，让 Claude Desktop、Cursor
 
 每个工具的用途、适用场景、返回结果、下一步工具和参数来源都由 `internal/mcp/tool_guides.go` 统一维护，并随 `tools/list` 返回。
 
+### 工具目录刷新
+
+MCP 端点是无状态 Streamable HTTP，不建立会话，也不提供服务器主动推送通道，因此 `initialize` 中 `capabilities.tools.listChanged=false`，不会发送 `notifications/tools/list_changed` 通知。
+
+- 服务端升级新增或变更工具后，客户端需要重新拉取 `tools/list` 或重连 MCP 客户端才能更新本地工具缓存；
+- `initialize.instructions` 和 `spool_overview` 会提示该行为；`spool_overview` 返回 `catalog.tool_count`、`catalog.refresh_hint` 与当前可用 `tools` 列表，可用于判断客户端工具清单是否过期；
+- `/mcp` 响应带有 `Cache-Control: no-store`，避免中间缓存工具列表；服务端 `tools/list` 每次都会返回最新目录。
+
 ## Token 与权限
 
 MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token scope**。
@@ -159,11 +167,14 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 - `tools_list` 默认不返回完整 `params`，需要时传 `include_params=true` 或调用 `tools_get`。
 - `executions_get` 额外返回 `step_summary`（按状态计数）和 `failed_nodes`；`flows_get` 返回 `param_sources`（每个执行输入绑定的节点和工具参数）。
 - `tools/call` 失败时 `isError=true`，`structuredContent` 包含 `code`（`validation_error`/`not_found`/`conflict`/`error`）、`message` 和可选 `hint`。
-- 有流程引用或执行历史的工具只能停用，MCP 暂不提供清理执行历史或强制删除；`tools_delete` 前先用 `tools_references` 检查。
+- `executions_wait` 的 `timeout_sec` 必须在 1-120 秒之间，越界返回 `validation_error`，不会静默回退默认值。
+- 有流程引用或执行历史的工具只能停用；执行历史默认保留 90 天并自动清理，到期且无引用后可删除。MCP 不提供清理执行历史或强制删除，避免破坏审计记录；`tools_delete` 前先用 `tools_references` 检查。
+- 描述类文本长度按 Unicode 字符数（rune）校验：工具/流程描述最多 500 字符、工具参数说明最多 200 字符、分组与凭据描述最多 255 字符、环境变量说明最多 200 字符、主机备注最多 500 字符。
 
 ## 执行与幂等
 
-- `tools_run`、`flows_run`、`adhoc_run`、`schedules_run` 返回 `execution_id`，执行结果通过执行查询工具获取。
+- `tools_run`、`flows_run`、`adhoc_run`、`schedules_run` 返回 `execution_id`（同时返回同值 `id` 字段），执行结果通过执行查询工具获取。
+- `executions_get` / `executions_events` / `executions_log` / `executions_cancel` / `executions_rerun` / `executions_retry` / `executions_wait` 均同时接受 `execution_id` 与 `id` 参数（二者等价，推荐 `execution_id`，旧 `id` 参数兼容保留）。
 - 失败流程用 `executions_retry`：在同一个执行记录中从失败节点继续，沿用原执行快照；失败节点在其全部目标主机上重跑，已成功节点不重跑；可能运行的节点使用工具最新版本并重新注入当前平台环境变量。仅支持 `kind=flow` 且状态为 `failed`/`partial`，普通工具重跑用 `executions_rerun`。
 - 执行类工具支持可选 `idempotency_key`；同一 Token 使用相同 key 重试会返回第一次的 `execution_id`。
 - 工具/流程的敏感参数可以传入，服务端加密保存，审计不记录参数内容。

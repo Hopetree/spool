@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jmoiron/sqlx"
 
@@ -115,7 +116,7 @@ func validate(in *Input, requireValue bool) error {
 		return invalid("变量值不能超过 4096 个字符")
 	}
 	in.Description = strings.TrimSpace(in.Description)
-	if len(in.Description) > 200 {
+	if utf8.RuneCountInString(in.Description) > 200 {
 		return invalid("说明不能超过 200 个字符")
 	}
 	return nil

@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Errors returned by the tool service.
@@ -202,7 +203,7 @@ func ValidateParams(params []Param) error {
 		if len(p.Label) > 64 {
 			return invalid(fmt.Sprintf("参数 %q 的显示名不能超过 64 个字符", p.Name))
 		}
-		if len(p.Description) > 200 {
+		if utf8.RuneCountInString(p.Description) > 200 {
 			return invalid(fmt.Sprintf("参数 %q 的说明不能超过 200 个字符", p.Name))
 		}
 		if p.Type == "select" && len(p.Options) == 0 {
@@ -386,7 +387,7 @@ func validateInput(in *Input) error {
 	if len(in.Name) > 64 {
 		return invalid("工具名称不能超过 64 个字符")
 	}
-	if len(in.Description) > 500 {
+	if utf8.RuneCountInString(in.Description) > 500 {
 		return invalid("描述不能超过 500 个字符")
 	}
 	if in.Type != "shell" && in.Type != "python" {
@@ -418,7 +419,7 @@ func validateInput(in *Input) error {
 	if in.TimeoutSec < 1 || in.TimeoutSec > 86400 {
 		return invalid("超时必须在 1-86400 秒之间")
 	}
-	if len(in.ChangeNote) > 200 {
+	if utf8.RuneCountInString(in.ChangeNote) > 200 {
 		return invalid("变更说明不能超过 200 个字符")
 	}
 	ids := make([]string, 0, len(in.HostParam.DefaultHostIDs))

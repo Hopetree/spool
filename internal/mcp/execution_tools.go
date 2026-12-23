@@ -144,13 +144,14 @@ func (s *Service) executionToolDefs() []toolDefinition {
 			Name: "executions_cancel", Category: "执行管理", Title: "取消执行", scope: "execute", role: "operator",
 			Description: "取消整个执行，或只取消一台主机的执行。取消是异步的，可用 executions_wait 等待终态。",
 			InputSchema: schema(map[string]any{
-				"execution_id": strProp("执行 ID"),
+				"execution_id": strProp("执行 ID（推荐；与 id 等价，二选一）"),
+				"id":           strProp("执行 ID 的旧参数名（与 execution_id 等价，兼容保留）"),
 				"host_run_id":  strProp("可选：只取消该主机执行"),
-			}, "execution_id"),
+			}),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
-				execID := argString(args, "execution_id")
+				execID := executionIDArg(args)
 				if execID == "" {
-					return nil, errors.New("缺少执行 ID")
+					return nil, errors.New("缺少执行 ID（请传 execution_id 或 id）")
 				}
 				hostRunID := argString(args, "host_run_id")
 				if hostRunID != "" {
@@ -165,25 +166,26 @@ func (s *Service) executionToolDefs() []toolDefinition {
 					if err := s.engine.CancelHostRun(ctx, hostRunID); err != nil {
 						return nil, executionError(err)
 					}
-					return map[string]any{"id": execID, "host_run_id": hostRunID, "status": "cancel_requested"}, nil
+					return map[string]any{"id": execID, "execution_id": execID, "host_run_id": hostRunID, "status": "cancel_requested"}, nil
 				}
 				if err := s.engine.Cancel(ctx, execID); err != nil {
 					return nil, executionError(err)
 				}
-				return map[string]any{"id": execID, "status": "cancel_requested"}, nil
+				return map[string]any{"id": execID, "execution_id": execID, "status": "cancel_requested"}, nil
 			},
 		},
 		{
 			Name: "executions_rerun", Category: "执行管理", Title: "重跑执行", scope: "execute", role: "operator",
 			Description: "按历史执行的目标主机与参数重新提交执行（工具/流程使用当前版本）。",
 			InputSchema: schema(map[string]any{
-				"execution_id":    strProp("原执行 ID"),
+				"execution_id":    strProp("原执行 ID（推荐；与 id 等价，二选一）"),
+				"id":              strProp("原执行 ID 的旧参数名（与 execution_id 等价，兼容保留）"),
 				"idempotency_key": strProp("幂等键，可选；同一 Token 重复提交返回第一次的 execution_id"),
-			}, "execution_id"),
+			}),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
-				execID := argString(args, "execution_id")
+				execID := executionIDArg(args)
 				if execID == "" {
-					return nil, errors.New("缺少执行 ID")
+					return nil, errors.New("缺少执行 ID（请传 execution_id 或 id）")
 				}
 				ex, replayed, err := s.runIdempotent(ctx, info, argString(args, "idempotency_key"), func() (*exec.Execution, error) {
 					return s.runner.Rerun(ctx, execID, info.User.ID)
@@ -198,37 +200,42 @@ func (s *Service) executionToolDefs() []toolDefinition {
 			Name: "executions_retry", Category: "执行管理", Title: "重试失败流程", scope: "execute", role: "operator",
 			Description: "从失败节点继续重试一个失败的流程执行。沿用原执行快照；失败节点在其全部目标主机上重跑，已成功节点不重跑；本次可能执行的节点使用工具最新版本。仅适用于 kind=flow 且状态为 failed/partial 的执行。",
 			InputSchema: schema(map[string]any{
-				"execution_id": strProp("失败的流程执行 ID"),
-			}, "execution_id"),
+				"execution_id": strProp("失败的流程执行 ID（推荐；与 id 等价，二选一）"),
+				"id":           strProp("失败的流程执行 ID 的旧参数名（与 execution_id 等价，兼容保留）"),
+			}),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
-				execID := argString(args, "execution_id")
+				execID := executionIDArg(args)
 				if execID == "" {
-					return nil, errors.New("缺少执行 ID")
+					return nil, errors.New("缺少执行 ID（请传 execution_id 或 id）")
 				}
 				ex, nodes, err := s.engine.RetryFlow(ctx, execID)
 				if err != nil {
 					return nil, executionError(err)
 				}
 				return map[string]any{
-					"execution_id": ex.ID, "status": ex.Status, "retried_nodes": nodes,
+					"id": ex.ID, "execution_id": ex.ID, "status": ex.Status, "retried_nodes": nodes,
 				}, nil
 			},
 		},
 		{
 			Name: "executions_wait", Category: "执行管理", Title: "等待执行结束", scope: "execute", role: "operator",
-			Description: "在指定时间内等待执行进入终态并返回摘要；超时返回当前状态。",
+			Description: "在指定时间内等待执行进入终态并返回摘要；超时返回当前状态。timeout_sec 超出 1-120 时返回 validation_error。",
 			InputSchema: schema(map[string]any{
-				"execution_id": strProp("执行 ID"),
-				"timeout_sec":  intProp("最长等待秒数，默认 30，最大 120"),
-			}, "execution_id"),
+				"execution_id": strProp("执行 ID（推荐；与 id 等价，二选一）"),
+				"id":           strProp("执行 ID 的旧参数名（与 execution_id 等价，兼容保留）"),
+				"timeout_sec":  intProp("最长等待秒数，1-120，默认 30"),
+			}),
 			handler: func(ctx context.Context, info *AuthInfo, args map[string]any) (any, error) {
-				execID := argString(args, "execution_id")
+				execID := executionIDArg(args)
 				if execID == "" {
-					return nil, errors.New("缺少执行 ID")
+					return nil, errors.New("缺少执行 ID（请传 execution_id 或 id）")
 				}
-				timeout := argInt(args, "timeout_sec", 30)
-				if timeout < 1 || timeout > 120 {
-					timeout = 30
+				timeout := 30
+				if _, present := args["timeout_sec"]; present {
+					timeout = argInt(args, "timeout_sec", 0)
+					if timeout < 1 || timeout > 120 {
+						return nil, &ValidationError{Message: "timeout_sec 必须在 1-120 秒之间"}
+					}
 				}
 				start := time.Now()
 				deadline := start.Add(time.Duration(timeout) * time.Second)
@@ -288,6 +295,13 @@ func boolArg(args map[string]any, key string) bool {
 	return value
 }
 
+func executionIDArg(args map[string]any) string {
+	if id := argString(args, "execution_id"); id != "" {
+		return id
+	}
+	return argString(args, "id")
+}
+
 func terminalStatus(status string) bool {
 	switch status {
 	case "success", "partial", "failed", "cancelled", "interrupted":
@@ -298,7 +312,7 @@ func terminalStatus(status string) bool {
 
 func executionSummary(ex *exec.Execution) map[string]any {
 	return map[string]any{
-		"id": ex.ID, "kind": ex.Kind, "source": ex.Source, "ref_id": ex.RefID,
+		"id": ex.ID, "execution_id": ex.ID, "kind": ex.Kind, "source": ex.Source, "ref_id": ex.RefID,
 		"schedule_id": ex.ScheduleID, "name": ex.NameSnapshot, "status": ex.Status,
 		"host_total": ex.HostTotal, "host_success": ex.HostSuccess,
 		"host_failed": ex.HostFailed, "host_cancelled": ex.HostCancelled,

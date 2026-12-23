@@ -166,6 +166,7 @@ func mcpCapabilitiesHandler(d Deps) gin.HandlerFunc {
 
 func mcpEndpointHandler(d Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
 		authHeader := strings.TrimSpace(c.GetHeader("Authorization"))
 		if len(authHeader) < 7 || !strings.EqualFold(authHeader[:7], "bearer ") {
 			c.Header("WWW-Authenticate", `Bearer realm="spool"`)

@@ -104,7 +104,7 @@ func TestMCPExecutionTools(t *testing.T) {
 		"idempotency_key": "run-once",
 	})
 	execID, _ := run.Result.StructuredContent["id"].(string)
-	if run.Result.IsError || execID == "" {
+	if run.Result.IsError || execID == "" || run.Result.StructuredContent["execution_id"] != execID {
 		t.Fatalf("tools_run = %+v", run)
 	}
 
@@ -116,11 +116,46 @@ func TestMCPExecutionTools(t *testing.T) {
 		t.Fatalf("idempotency replay = %+v", replay)
 	}
 
+	badWait := mcpToolCall(t, e, execToken, "executions_wait", map[string]any{
+		"execution_id": execID, "timeout_sec": 300,
+	})
+	if !badWait.Result.IsError || badWait.Result.StructuredContent["code"] != "validation_error" {
+		t.Fatalf("executions_wait out-of-range timeout should fail validation: %+v", badWait)
+	}
+	badWaitZero := mcpToolCall(t, e, execToken, "executions_wait", map[string]any{
+		"execution_id": execID, "timeout_sec": 0,
+	})
+	if !badWaitZero.Result.IsError || badWaitZero.Result.StructuredContent["code"] != "validation_error" {
+		t.Fatalf("executions_wait zero timeout should fail validation: %+v", badWaitZero)
+	}
 	wait := mcpToolCall(t, e, execToken, "executions_wait", map[string]any{
 		"execution_id": execID, "timeout_sec": 10,
 	})
-	if wait.Result.IsError || wait.Result.StructuredContent["status"] != "success" {
+	if wait.Result.IsError || wait.Result.StructuredContent["status"] != "success" ||
+		wait.Result.StructuredContent["execution_id"] != execID {
 		t.Fatalf("executions_wait = %+v", wait)
+	}
+	waitByID := mcpToolCall(t, e, execToken, "executions_wait", map[string]any{
+		"id": execID, "timeout_sec": 10,
+	})
+	if waitByID.Result.IsError || waitByID.Result.StructuredContent["status"] != "success" {
+		t.Fatalf("executions_wait by id alias = %+v", waitByID)
+	}
+	getByExecutionID := mcpToolCall(t, e, execToken, "executions_get", map[string]any{"execution_id": execID})
+	if getByExecutionID.Result.IsError || getByExecutionID.Result.StructuredContent["execution_id"] != execID {
+		t.Fatalf("executions_get by execution_id = %+v", getByExecutionID)
+	}
+	getByID := mcpToolCall(t, e, execToken, "executions_get", map[string]any{"id": execID})
+	if getByID.Result.IsError || getByID.Result.StructuredContent["id"] != execID {
+		t.Fatalf("executions_get by id = %+v", getByID)
+	}
+	logByExecutionID := mcpToolCall(t, e, execToken, "executions_log", map[string]any{"execution_id": execID})
+	if logByExecutionID.Result.IsError || !strings.Contains(logByExecutionID.Result.StructuredContent["text"].(string), "hello") {
+		t.Fatalf("executions_log by execution_id = %+v", logByExecutionID)
+	}
+	eventsByExecutionID := mcpToolCall(t, e, execToken, "executions_events", map[string]any{"execution_id": execID})
+	if eventsByExecutionID.Result.IsError || eventsByExecutionID.Result.StructuredContent["status"] != "success" {
+		t.Fatalf("executions_events by execution_id = %+v", eventsByExecutionID)
 	}
 
 	adhoc := mcpToolCall(t, e, execToken, "adhoc_run", map[string]any{

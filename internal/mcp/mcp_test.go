@@ -290,6 +290,33 @@ func TestToolAnnotationsReflectWriteTools(t *testing.T) {
 	}
 }
 
+func TestExecutionToolsAcceptBothIDAliasesInSchema(t *testing.T) {
+	svc, _, _, _ := newMCPTestService(t)
+	found := map[string]toolDefinition{}
+	for _, def := range svc.toolDefs() {
+		found[def.Name] = def
+	}
+	for _, name := range []string{
+		"executions_get", "executions_events", "executions_log", "executions_cancel",
+		"executions_rerun", "executions_retry", "executions_wait",
+	} {
+		def, ok := found[name]
+		if !ok {
+			t.Fatalf("missing tool %s", name)
+		}
+		props, _ := def.InputSchema["properties"].(map[string]any)
+		for _, key := range []string{"execution_id", "id"} {
+			prop, ok := props[key].(map[string]any)
+			if !ok || strings.TrimSpace(prop["description"].(string)) == "" {
+				t.Fatalf("%s missing %s alias schema: %+v", name, key, props)
+			}
+		}
+		if required, _ := def.InputSchema["required"].([]string); len(required) > 0 {
+			t.Fatalf("%s should let client omit either alias, required=%v", name, required)
+		}
+	}
+}
+
 func TestHostKeyErrorExposesFingerprintDetails(t *testing.T) {
 	err := fmt.Errorf("probe: %w", &sshx.HostKeyError{
 		Expected: "SHA256:old", Actual: "SHA256:new", KeyType: "ssh-ed25519", Changed: true,

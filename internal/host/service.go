@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jmoiron/sqlx"
 
@@ -154,7 +155,7 @@ func validateInput(in Input) error {
 	if in.CredentialID == "" {
 		return invalid("必须选择凭据")
 	}
-	if len(in.Note) > 500 {
+	if utf8.RuneCountInString(in.Note) > 500 {
 		return invalid("备注不能超过 500 个字符")
 	}
 	tags := normalizeTags(in.Tags)

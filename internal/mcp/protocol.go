@@ -121,6 +121,8 @@ func (s *Service) initialize(params json.RawMessage) map[string]any {
 	return map[string]any{
 		"protocolVersion": version,
 		"capabilities": map[string]any{
+			// Stateless HTTP has no server-initiated notification channel; tools
+			// only change with a server upgrade, which requires client refresh.
 			"tools": map[string]any{"listChanged": false},
 		},
 		"serverInfo": map[string]any{
@@ -128,7 +130,7 @@ func (s *Service) initialize(params json.RawMessage) map[string]any {
 			"title":   "Spool 内网运维平台",
 			"version": s.version,
 		},
-		"instructions": "Spool 是内网 Linux 运维平台，工具按平台功能分类（工具管理、流程管理、定时任务、执行管理等）。\n\n【推荐工作流】\n1) 先调用 spool_overview 确认当前用户/角色、资源规模和可用工具；2) 用 *_list 按名称或关键字查找目标 id：主机 hosts_list、工具 tools_list、流程 flows_list、定时任务 schedules_list、执行历史 executions_list；3) 用 *_get 读取详情、参数定义和默认主机，不要猜测 id 或参数名；4) 执行类工具 tools_run、flows_run、adhoc_run、schedules_run 返回 execution_id，随后用 executions_wait 等待终态，用 executions_get/events/log 查看结果。\n\n【权限与安全】\n操作员可管理工具、流程、定时任务并执行；主机/凭据写操作和主机测试仅管理员；平台环境变量可用 envars_list/envars_get 查询（敏感值不返回明文），增删改与批量导入仅管理员；通知渠道可用 notify_channels_list/notify_channels_get 查询（仅邮件，不返回 SMTP 地址或密码），增删改与测试发送仅管理员；通知对象用 notify_recipients_list 查询用户，测试和定时任务通知都发送到用户个人资料中的邮箱；定时任务的 notify_channel_ids 与 notify_user_ids 必须成对配置；文件传输 MCP 只读，仅 transfers_list/transfers_get，上传/下载/取消请使用 Web 控制台。params 的 key 必须与工具/流程参数名一致；敏感值可以传入，服务端加密保存且不写入审计。流程执行输入由节点 mapping.source=\"input\" 推导，input_name/input_label 必须唯一且推导出的 default 为空。平台 SP_ 环境变量自动注入工具、流程工具节点和临时命令执行（工具/流程显式同名参数优先）。cron 按服务器 SPOOL_TIMEZONE 解释。\n\n【问题反馈】\n使用过程中若发现工具描述与实际行为不符、参数说明有歧义、错误信息不清或返回结构异常，可向平台开发者反馈：\n1) 先调用 mcp_feedback_list 按 tool_name 或 keyword 搜索是否已有相似反馈，不要重复提交（传 same_token=true 可只看当前 Token 的反馈）；\n2) 确认是新问题后调用 mcp_feedback_submit 提交（所有有效 Token 可用，不要包含密码、Token、私钥等敏感值）；\n3) 管理员修复后可用 mcp_feedback_update 更新处理状态与处理备注（仅 admin scope + 管理员角色）。\n所有调用按真实用户写入审计。",
+		"instructions": "Spool 是内网 Linux 运维平台，工具按平台功能分类（工具管理、流程管理、定时任务、执行管理等）。\n\n【推荐工作流】\n1) 先调用 spool_overview 确认当前用户/角色、资源规模和可用工具；2) 用 *_list 按名称或关键字查找目标 id：主机 hosts_list、工具 tools_list、流程 flows_list、定时任务 schedules_list、执行历史 executions_list；3) 用 *_get 读取详情、参数定义和默认主机，不要猜测 id 或参数名；4) 执行类工具 tools_run、flows_run、adhoc_run、schedules_run 返回 execution_id（同时返回同值 id 字段），随后用 executions_wait 等待终态，用 executions_get/events/log 查看结果；wait/get/events/log/cancel/rerun/retry 均同时接受 execution_id 或 id 参数（二者等价，推荐 execution_id）。\n\n【工具目录刷新】\n服务端升级可能新增或变更 MCP 工具；若 spool_overview.tools 中包含当前客户端工具列表没有的工具，请重新拉取 tools/list 或重连 MCP 客户端后再调用。本服务为无状态 HTTP，不会发送 tools/list_changed 推送通知。\n\n【权限与安全】\n操作员可管理工具、流程、定时任务并执行；主机/凭据写操作和主机测试仅管理员；平台环境变量可用 envars_list/envars_get 查询（敏感值不返回明文），增删改与批量导入仅管理员；通知渠道可用 notify_channels_list/notify_channels_get 查询（仅邮件，不返回 SMTP 地址或密码），增删改与测试发送仅管理员；通知对象用 notify_recipients_list 查询用户，测试和定时任务通知都发送到用户个人资料中的邮箱；定时任务的 notify_channel_ids 与 notify_user_ids 必须成对配置；文件传输 MCP 只读，仅 transfers_list/transfers_get，上传/下载/取消请使用 Web 控制台。params 的 key 必须与工具/流程参数名一致；敏感值可以传入，服务端加密保存且不写入审计。流程执行输入由节点 mapping.source=\"input\" 推导，input_name/input_label 必须唯一且推导出的 default 为空。平台 SP_ 环境变量自动注入工具、流程工具节点和临时命令执行（工具/流程显式同名参数优先）。cron 按服务器 SPOOL_TIMEZONE 解释。\n\n【问题反馈】\n使用过程中若发现工具描述与实际行为不符、参数说明有歧义、错误信息不清或返回结构异常，可向平台开发者反馈：\n1) 先调用 mcp_feedback_list 按 tool_name 或 keyword 搜索是否已有相似反馈，不要重复提交（传 same_token=true 可只看当前 Token 的反馈）；\n2) 确认是新问题后调用 mcp_feedback_submit 提交（所有有效 Token 可用，不要包含密码、Token、私钥等敏感值）；\n3) 管理员修复后可用 mcp_feedback_update 更新处理状态与处理备注（仅 admin scope + 管理员角色）。\n所有调用按真实用户写入审计。",
 	}
 }
 

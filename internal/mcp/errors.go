@@ -69,7 +69,7 @@ func toolErrorHint(err error) string {
 	case errors.As(err, &ke):
 		return "确认 actual 指纹来自可信主机后，调用 hosts_fingerprint_update 更新指纹，再重新测试。"
 	case errors.Is(err, tool.ErrHasHistory):
-		return "有引用或执行历史的工具不能删除，只能停用；先用 tools_references 检查引用。MCP 暂不提供清理执行历史的工具。"
+		return "有引用或执行历史的工具不能删除，只能停用；先用 tools_references 检查引用。执行历史默认保留 90 天并自动清理，到期且无引用后可删除；MCP 不提供强制清理历史。"
 	case errors.Is(err, tool.ErrCurrentVersion):
 		return "当前版本不可删除，只能删除非当前版本。"
 	case errors.Is(err, tool.ErrVersionHasHistory):

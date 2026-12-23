@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Hopetree/spool/internal/tool"
 )
@@ -161,7 +162,7 @@ func validateInput(in *Input) error {
 	if len(in.Name) > 64 {
 		return invalid("流程名称不能超过 64 个字符")
 	}
-	if len(in.Description) > 500 {
+	if utf8.RuneCountInString(in.Description) > 500 {
 		return invalid("描述不能超过 500 个字符")
 	}
 	category, err := tool.NormalizeCategory(in.Category)

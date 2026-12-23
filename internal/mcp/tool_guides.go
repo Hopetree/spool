@@ -62,7 +62,7 @@ var toolGuides = map[string]toolGuide{
 		}},
 	},
 	"spool_overview": {
-		Description: "用途：首次接入或不确定平台有哪些资源时先调用。返回：平台版本、当前用户与角色、主机/工具/流程/定时任务/环境变量/执行数量、当前 Token 可调用的工具名，以及 feedback 字段（说明如何通过 mcp_feedback_list / mcp_feedback_submit 上报 MCP 使用问题）。平台 SP_ 环境变量会在工具执行、流程工具节点和临时命令中自动注入，工具/流程显式同名参数优先。下一步：根据结果选择列表工具；需要确认权限时看 user.role 和 tools；使用中发现问题时按 feedback 指引先查重再反馈。",
+		Description: "用途：首次接入或不确定平台有哪些资源时先调用。返回：平台版本、当前用户与角色、主机/工具/流程/定时任务/环境变量/执行数量、当前 Token 可调用的工具名、catalog 字段（tool_count 与 refresh_hint，提示客户端工具清单过期时需重新拉取 tools/list 或重连）以及 feedback 字段（说明如何通过 mcp_feedback_list / mcp_feedback_submit 上报 MCP 使用问题）。平台 SP_ 环境变量会在工具执行、流程工具节点和临时命令中自动注入，工具/流程显式同名参数优先。下一步：根据结果选择列表工具；需要确认权限时看 user.role 和 tools；若 tools 中出现客户端没有的工具，先重连或刷新 tools/list；使用中发现问题时按 feedback 指引先查重再反馈。",
 	},
 	"hosts_list": {
 		Description: "用途：查询主机并获取执行目标。场景：执行工具、流程或临时命令前需要 host_ids，或用户按名称/标签/分组找主机。返回：主机 id、名称、地址、端口、分组、标签、启用状态和能力探测结果；不含凭据密钥。下一步：用 hosts_get 看详情。",
@@ -193,7 +193,7 @@ var toolGuides = map[string]toolGuide{
 		},
 	},
 	"executions_list": {
-		Description: "用途：查询执行历史并获取 execution_id。场景：用户问“刚才执行成功了吗”“某工具/流程/定时任务的历史”“最近的临时命令”。返回：执行 id、类型、状态、名称、主机数、创建人、时间；可按资产和状态筛选。权限：只读用户（viewer）不返回临时命令内容，keyword 也不匹配命令内容。下一步：executions_get 看结果，executions_events/log 看输出。",
+		Description: "用途：查询执行历史并获取 execution_id。场景：用户问“刚才执行成功了吗”“某工具/流程/定时任务的历史”“最近的临时命令”。返回：执行 id（与 execution_id 为同一 ID）、类型、状态、名称、主机数、创建人、时间；可按资产和状态筛选。权限：只读用户（viewer）不返回临时命令内容，keyword 也不匹配命令内容。下一步：executions_get 看结果，executions_events/log 看输出；这些工具同时接受 execution_id 或 id 参数。",
 		Params: map[string]string{
 			"kind":        "执行类型：tool、flow 或 adhoc。查工具历史用 tool，流程用 flow，临时命令用 adhoc。",
 			"status":      "状态：queued、running、success、partial、failed、cancelled、interrupted。",
@@ -210,26 +210,31 @@ var toolGuides = map[string]toolGuide{
 		Examples: []any{map[string]any{"kind": "tool", "status": "failed", "page_size": 10}},
 	},
 	"executions_get": {
-		Description: "用途：按 ID 查看一次执行的完整结果。场景：确认成功/失败、查看每台主机退出码、查看节点/步骤结果。返回：执行摘要、主机结果、节点/步骤结果、step_summary（按状态计数）、failed_nodes（失败节点摘要）、普通参数；敏感参数值不会返回，只读用户不返回临时命令内容。下一步：需要输出时用 executions_log 或 executions_events。",
-		Params:      map[string]string{"id": "执行 ID，来自执行类工具返回的 id 或 executions_list 的 id 字段。"},
+		Description: "用途：按执行 ID 查看一次执行的完整结果。参数 execution_id 与 id 等价，二选一即可。场景：确认成功/失败、查看每台主机退出码、查看节点/步骤结果。返回：执行摘要（含 execution_id 与同值 id）、主机结果、节点/步骤结果、step_summary（按状态计数）、failed_nodes（失败节点摘要）、普通参数；敏感参数值不会返回，只读用户不返回临时命令内容。下一步：需要输出时用 executions_log 或 executions_events。",
+		Params: map[string]string{
+			"execution_id": "执行 ID（推荐；与 id 等价，二选一），来自执行类工具返回的 execution_id/id 或 executions_list 的 id 字段。",
+			"id":           "执行 ID 的旧参数名（与 execution_id 等价，兼容保留）。",
+		},
 	},
 	"executions_events": {
-		Description: "用途：增量读取执行事件，适合跟踪运行过程和实时输出。场景：执行还在 running 时轮询新事件，或按主机/节点定位输出。返回：事件序号、类型、主机/节点、stdout/stderr 片段。下一步：用 after_seq 继续读取；结束后可用 executions_log 取完整文本。",
+		Description: "用途：增量读取执行事件，适合跟踪运行过程和实时输出。参数 execution_id 与 id 等价，二选一即可。场景：执行还在 running 时轮询新事件，或按主机/节点定位输出。返回：事件序号、类型、主机/节点、stdout/stderr 片段。下一步：用 after_seq 继续读取；结束后可用 executions_log 取完整文本。",
 		Params: map[string]string{
-			"id":        "执行 ID，来自 executions_list 或执行类工具返回值。",
-			"after_seq": "只返回序号大于该值的事件；首次传 0，后续传上一批的最大 seq。",
-			"limit":     "最多返回事件数，默认 500，最大 2000。",
-			"host_run":  "可选：只看某台主机的输出；ID 来自 executions_get 的 host_runs[].id。",
-			"step_run":  "可选：只看某个流程节点的输出；ID 来自 executions_get 的 step_runs[].id。",
+			"execution_id": "执行 ID（推荐；与 id 等价，二选一），来自执行类工具返回的 execution_id/id 或 executions_list。",
+			"id":           "执行 ID 的旧参数名（与 execution_id 等价，兼容保留）。",
+			"after_seq":    "只返回序号大于该值的事件；首次传 0，后续传上一批的最大 seq。",
+			"limit":        "最多返回事件数，默认 500，最大 2000。",
+			"host_run":     "可选：只看某台主机的输出；ID 来自 executions_get 的 host_runs[].id。",
+			"step_run":     "可选：只看某个流程节点的输出；ID 来自 executions_get 的 step_runs[].id。",
 		},
 	},
 	"executions_log": {
-		Description: "用途：读取执行的文本日志。场景：查看完整 stdout/stderr、排查失败原因、下载日志内容。返回：日志文本和是否截断。比 executions_events 更适合一次性查看最终输出。",
+		Description: "用途：读取执行的文本日志。参数 execution_id 与 id 等价，二选一即可。场景：查看完整 stdout/stderr、排查失败原因、下载日志内容。返回：日志文本和是否截断。比 executions_events 更适合一次性查看最终输出。",
 		Params: map[string]string{
-			"id":        "执行 ID，来自 executions_list 或执行类工具返回值。",
-			"host_run":  "可选：只看某台主机的日志；ID 来自 executions_get 的 host_runs[].id。",
-			"step_run":  "可选：只看某个流程节点的日志；ID 来自 executions_get 的 step_runs[].id。",
-			"max_bytes": "最大返回字节数，默认 200000，最大 1000000；日志过大时会被截断。",
+			"execution_id": "执行 ID（推荐；与 id 等价，二选一），来自执行类工具返回的 execution_id/id 或 executions_list。",
+			"id":           "执行 ID 的旧参数名（与 execution_id 等价，兼容保留）。",
+			"host_run":     "可选：只看某台主机的日志；ID 来自 executions_get 的 host_runs[].id。",
+			"step_run":     "可选：只看某个流程节点的日志；ID 来自 executions_get 的 step_runs[].id。",
+			"max_bytes":    "最大返回字节数，默认 200000，最大 1000000；日志过大时会被截断。",
 		},
 	},
 	"transfers_list": {
@@ -298,30 +303,34 @@ var toolGuides = map[string]toolGuide{
 		},
 	},
 	"executions_cancel": {
-		Description: "用途：取消整个执行，或只取消某台主机的执行。场景：执行卡住、误触发或不再需要。返回：cancel_requested 状态；取消是异步的，下一步用 executions_wait 等待终态，用 executions_get 确认结果。",
+		Description: "用途：取消整个执行，或只取消某台主机的执行。参数 execution_id 与 id 等价，二选一即可。场景：执行卡住、误触发或不再需要。返回：cancel_requested 状态；取消是异步的，下一步用 executions_wait 等待终态，用 executions_get 确认结果。",
 		Params: map[string]string{
-			"execution_id": "执行 ID，来自执行类工具返回值或 executions_list。",
+			"execution_id": "执行 ID（推荐；与 id 等价，二选一），来自执行类工具返回值或 executions_list。",
+			"id":           "执行 ID 的旧参数名（与 execution_id 等价，兼容保留）。",
 			"host_run_id":  "可选：只取消该主机；ID 来自 executions_get 的 host_runs[].id，省略则取消整个执行。",
 		},
 	},
 	"executions_rerun": {
-		Description: "用途：基于历史执行重新提交一次。场景：失败后重试，或按原目标和参数再跑一次。工具/流程使用当前版本，临时命令复用原命令。返回：新的 execution_id；下一步用 executions_wait 等待。",
+		Description: "用途：基于历史执行重新提交一次。参数 execution_id 与 id 等价，二选一即可。场景：失败后重试，或按原目标和参数再跑一次。工具/流程使用当前版本，临时命令复用原命令。返回：新的 execution_id（同时含同值 id）；下一步用 executions_wait 等待。",
 		Params: map[string]string{
-			"execution_id":    "要重跑的历史执行 ID，来自 executions_list。",
+			"execution_id":    "要重跑的历史执行 ID（推荐；与 id 等价，二选一），来自 executions_list。",
+			"id":              "要重跑的历史执行 ID 的旧参数名（与 execution_id 等价，兼容保留）。",
 			"idempotency_key": "可选幂等键；避免重复重跑。",
 		},
 	},
 	"executions_retry": {
-		Description: "用途：从失败节点继续执行一个失败的流程（kind=flow，状态 failed/partial）。场景：流程中某个工具节点失败，更新工具或外部条件恢复后只想重跑失败部分。返回：原 execution_id、当前状态和 retried_nodes（失败节点 ID）。行为：沿用原执行快照；失败节点在其全部目标主机上重跑，已成功节点不会重新执行；本次可能运行的节点使用工具当前最新版本，并重新注入当前平台 SP_ 环境变量；重试在同一个执行记录中继续，可用 executions_wait/events/log 观察。注意：仅流程支持；普通工具请用 executions_rerun。",
+		Description: "用途：从失败节点继续执行一个失败的流程（kind=flow，状态 failed/partial）。参数 execution_id 与 id 等价，二选一即可。场景：流程中某个工具节点失败，更新工具或外部条件恢复后只想重跑失败部分。返回：原 execution_id（同时含同值 id）、当前状态和 retried_nodes（失败节点 ID）。行为：沿用原执行快照；失败节点在其全部目标主机上重跑，已成功节点不会重新执行；本次可能运行的节点使用工具当前最新版本，并重新注入当前平台 SP_ 环境变量；重试在同一个执行记录中继续，可用 executions_wait/events/log 观察。注意：仅流程支持；普通工具请用 executions_rerun。",
 		Params: map[string]string{
-			"execution_id": "失败的流程执行 ID，来自 executions_list，先确认 kind=flow 且 status=failed/partial。",
+			"execution_id": "失败的流程执行 ID（推荐；与 id 等价，二选一），来自 executions_list，先确认 kind=flow 且 status=failed/partial。",
+			"id":           "失败的流程执行 ID 的旧参数名（与 execution_id 等价，兼容保留）。",
 		},
 	},
 	"executions_wait": {
-		Description: "用途：等待执行进入终态，避免 Agent 自己高频轮询。场景：刚调用 tools_run/flows_run/adhoc_run/schedules_run 后需要结果。返回：执行摘要和最终状态；超时返回当前状态并带 timed_out=true。下一步：用 executions_get/events/log 查看详细输出。",
+		Description: "用途：等待执行进入终态，避免 Agent 自己高频轮询。参数 execution_id 与 id 等价，二选一即可；timeout_sec 必须在 1-120 之间，越界返回 validation_error 而不会静默回退默认值。场景：刚调用 tools_run/flows_run/adhoc_run/schedules_run 后需要结果。返回：执行摘要（含 execution_id 与同值 id）和最终状态；超时返回当前状态并带 timed_out=true。下一步：用 executions_get/events/log 查看详细输出。",
 		Params: map[string]string{
-			"execution_id": "执行 ID，来自执行类工具返回值或 executions_list。",
-			"timeout_sec":  "最长等待秒数，1-120，默认 30；超时不会取消执行。",
+			"execution_id": "执行 ID（推荐；与 id 等价，二选一），来自执行类工具返回值或 executions_list。",
+			"id":           "执行 ID 的旧参数名（与 execution_id 等价，兼容保留）。",
+			"timeout_sec":  "最长等待秒数，必须在 1-120 之间，默认 30；越界返回 validation_error；超时不会取消执行。",
 		},
 	},
 	"schedules_run": {
@@ -424,11 +433,11 @@ var toolGuides = map[string]toolGuide{
 		Params: map[string]string{
 			"name":        "工具名称，平台内唯一。",
 			"category":    "可选分类路径，例如 运维/巡检；留空归入默认分类。",
-			"description": "工具用途说明，便于其他 Agent 搜索。",
+			"description": "工具用途说明，便于其他 Agent 搜索；最多 500 个字符（Unicode 字符数，中文按 1 个字符计）。",
 			"type":        "脚本类型：shell 或 python。",
 			"interpreter": "可选解释器，必须是单个可执行文件名或绝对路径，例如 python3、/bin/bash；留空按类型使用默认解释器。",
 			"content":     "脚本正文；执行时自动注入平台环境变量和工具参数。",
-			"params":      "参数定义数组，最多 50 个。每项字段：name（环境变量名，必填，≤64 字符，不能以 SP_ 或 SPOOL_ 开头）、label（显示名）、type（string/int/bool/select/multiline）、required（是否必填）、default（默认值，≤4096 字符）、options（select 选项，最多 100 项、每项 ≤256 字符）、rows（multiline 输入框行数，1-20，默认 3）、sensitive（是否敏感）、description（说明）。sensitive=true 时 default 必须为空；执行主机使用 host_param，不要放进 params。",
+			"params":      "参数定义数组，最多 50 个。每项字段：name（环境变量名，必填，≤64 字符，不能以 SP_ 或 SPOOL_ 开头）、label（显示名）、type（string/int/bool/select/multiline）、required（是否必填）、default（默认值，≤4096 字符）、options（select 选项，最多 100 项、每项 ≤256 字符）、rows（multiline 输入框行数，1-20，默认 3）、sensitive（是否敏感）、description（说明，≤200 个字符）。sensitive=true 时 default 必须为空；执行主机使用 host_param，不要放进 params。",
 			"host_param":  "默认执行主机配置：{\"default_host_ids\":[\"<hosts_list 的 id>\"]}；可留空。",
 			"timeout_sec": "默认超时秒数，默认 300，最大 86400。",
 			"sudo":        "是否使用 sudo -n 执行，默认 false。",
@@ -446,7 +455,7 @@ var toolGuides = map[string]toolGuide{
 			"id":          "工具 ID，来自 tools_list。",
 			"name":        "工具名称，平台内唯一。",
 			"category":    "分类路径。",
-			"description": "工具用途说明。",
+			"description": "工具用途说明；最多 500 个字符（Unicode 字符数，中文按 1 个字符计）。",
 			"type":        "脚本类型：shell 或 python。",
 			"interpreter": "解释器路径；留空按类型默认。",
 			"content":     "完整脚本正文。",
@@ -485,7 +494,7 @@ var toolGuides = map[string]toolGuide{
 		},
 	},
 	"tools_delete": {
-		Description: "用途：删除工具。场景：工具确认不再使用。返回：deleted=true。限制：被流程引用或有执行历史时会失败，只能停用；删除前先 tools_references 检查。MCP 暂不提供清理执行历史的工具，有历史的工具无法彻底删除。",
+		Description: "用途：删除工具。场景：工具确认不再使用。返回：deleted=true。限制：被流程引用或有执行历史时会失败，只能停用；删除前先 tools_references 检查。执行历史默认保留 90 天并自动清理，到期且无流程引用后可删除；MCP 不提供强制清理执行历史，以避免破坏审计记录。",
 		Params:      map[string]string{"id": "工具 ID，来自 tools_list。"},
 	},
 	"flows_create": {
@@ -493,7 +502,7 @@ var toolGuides = map[string]toolGuide{
 		Params: map[string]string{
 			"name":             "流程名称，平台内唯一。",
 			"category":         "分类路径，例如 运维/发布；留空归入默认分类。",
-			"description":      "流程用途说明。",
+			"description":      "流程用途说明；最多 500 个字符（Unicode 字符数，中文按 1 个字符计）。",
 			"max_duration_sec": "流程最大执行时长，秒；默认 3600。",
 			"layout":           "manual（默认）使用传入的 x/y；auto 按 DAG 层级自动排布并忽略传入坐标。",
 			"nodes":            "节点数组。start 节点：{id,type:\"start\",name,x,y}；tool 节点：{id,type:\"tool\",name,tool_id,timeout_sec,retry_count,retry_delay_sec,join_mode,x,y,mapping}；gateway 节点：{id,type:\"gateway\",name,join_mode,x,y}。网关不绑定工具、不执行脚本，只负责合流，出边条件只能是 always/success。join_mode 取 any（任一入边满足即触发）或 all（所有入边条件都满足才触发），默认 any。mapping 把工具参数名映射为 {source:\"literal\",value}、{source:\"input\",input_name,input_label} 或 {source:\"node\",ref_node_id,ref_param}；每个 input_name/input_label 只能出现一次，跨节点复用值请用 source:\"node\"。",
@@ -533,7 +542,7 @@ var toolGuides = map[string]toolGuide{
 			"id":               "流程 ID，来自 flows_list。",
 			"name":             "流程名称，平台内唯一。",
 			"category":         "分类路径。",
-			"description":      "流程用途说明。",
+			"description":      "流程用途说明；最多 500 个字符（Unicode 字符数，中文按 1 个字符计）。",
 			"max_duration_sec": "最大执行时长，秒。",
 			"layout":           "manual（默认）使用传入的 x/y；auto 按 DAG 层级自动排布。",
 			"nodes":            "完整节点数组，结构同 flows_create.nodes。",
@@ -637,7 +646,7 @@ var toolGuides = map[string]toolGuide{
 		Params: map[string]string{
 			"name":        "变量名，必须以 SP_ 开头且只含大写字母和下划线，例如 SP_APP_URL。",
 			"value":       "变量值；加密保存，敏感值不会在后续查询中返回。",
-			"description": "可选说明，最多 200 字。",
+			"description": "可选说明，最多 200 个字符（Unicode 字符数）。",
 			"sensitive":   "是否敏感，默认 false；敏感值不会通过 MCP 返回明文。",
 		},
 	},

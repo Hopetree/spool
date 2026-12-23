@@ -64,6 +64,9 @@ func TestMCPTokenAndReadOnlyEndpoint(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "protocolVersion") {
 		t.Fatalf("initialize: status=%d body=%s", w.Code, w.Body.String())
 	}
+	if w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("mcp response should disable caching, got %q", w.Header().Get("Cache-Control"))
+	}
 
 	list := map[string]any{"jsonrpc": "2.0", "id": 2, "method": "tools/list"}
 	w = mcpRequest(t, e, created.Token, list)

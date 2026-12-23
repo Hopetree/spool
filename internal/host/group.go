@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Hopetree/spool/internal/store"
 )
@@ -41,7 +42,7 @@ func validateGroup(in GroupInput) error {
 	if len(in.Name) > 64 {
 		return invalid("分组名称不能超过 64 个字符")
 	}
-	if len(in.Description) > 255 {
+	if utf8.RuneCountInString(in.Description) > 255 {
 		return invalid("分组描述不能超过 255 个字符")
 	}
 	return nil
