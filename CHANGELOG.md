@@ -8,6 +8,10 @@
 
 ## [Unreleased]
 
+<!-- 在此记录尚未发布的变更，按 Added / Changed / Deprecated / Removed / Fixed / Security 分类。发布时移动到对应版本小节并填写日期。 -->
+
+## [1.10.1] - 2026-12-23
+
 ### Changed
 
 - 优化 MCP 工具目录刷新提示：`initialize.instructions` 与 `spool_overview` 增加客户端缓存过期说明和 `catalog` 字段，`/mcp` 响应添加 `Cache-Control: no-store`，并在文档中说明无状态 HTTP 不发送 `tools/list_changed` 推送、新增工具需重新拉取 `tools/list` 或重连客户端。
@@ -18,8 +22,6 @@
 
 - 修复 `executions_wait` 的 `timeout_sec` 超出 1-120 范围时静默回退为 30 秒的问题，改为返回明确的 `validation_error`。
 - 修复工具、流程、工具参数、环境变量、凭据、主机分组与主机备注等描述类文本长度按 UTF-8 字节校验、与“字符”文案不一致的问题，统一改为按 Unicode 字符数（rune）校验。
-
-<!-- 在此记录尚未发布的变更，按 Added / Changed / Deprecated / Removed / Fixed / Security 分类。发布时移动到对应版本小节并填写日期。 -->
 
 ## [1.10.0] - 2026-12-23
 
@@ -234,7 +236,8 @@
 - 敏感参数与凭据加密存储、不回显、不写审计；MCP 不返回凭据与敏感值。
 - MCP Token 哈希存储并按角色与 scope 校验；主机与凭据管理仅管理员可操作，传输类 MCP 工具只读。
 
-[Unreleased]: https://github.com/Hopetree/spool/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/Hopetree/spool/compare/v1.10.1...HEAD
+[1.10.1]: https://github.com/Hopetree/spool/releases/tag/v1.10.1
 [1.10.0]: https://github.com/Hopetree/spool/releases/tag/v1.10.0
 [1.9.0]: https://github.com/Hopetree/spool/releases/tag/v1.9.0
 [1.8.1-beta.2]: https://github.com/Hopetree/spool/releases/tag/v1.8.1-beta.2
