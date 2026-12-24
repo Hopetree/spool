@@ -8,11 +8,13 @@
 
 ## [Unreleased]
 
+<!-- 在此记录尚未发布的变更，按 Added / Changed / Deprecated / Removed / Fixed / Security 分类。发布时移动到对应版本小节并填写日期。 -->
+
+## [1.11.0] - 2026-12-24
+
 ### Added
 
 - MCP 反馈管理页支持单条删除与勾选批量删除（不可恢复），删除操作按每条反馈写入 `mcp.feedback.delete` 审计。
-
-<!-- 在此记录尚未发布的变更，按 Added / Changed / Deprecated / Removed / Fixed / Security 分类。发布时移动到对应版本小节并填写日期。 -->
 
 ## [1.10.1] - 2026-12-23
 
@@ -240,7 +242,8 @@
 - 敏感参数与凭据加密存储、不回显、不写审计；MCP 不返回凭据与敏感值。
 - MCP Token 哈希存储并按角色与 scope 校验；主机与凭据管理仅管理员可操作，传输类 MCP 工具只读。
 
-[Unreleased]: https://github.com/Hopetree/spool/compare/v1.10.1...HEAD
+[Unreleased]: https://github.com/Hopetree/spool/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/Hopetree/spool/releases/tag/v1.11.0
 [1.10.1]: https://github.com/Hopetree/spool/releases/tag/v1.10.1
 [1.10.0]: https://github.com/Hopetree/spool/releases/tag/v1.10.0
 [1.9.0]: https://github.com/Hopetree/spool/releases/tag/v1.9.0
