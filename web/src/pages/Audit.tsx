@@ -72,6 +72,7 @@ const actionLabels: Record<string, string> = {
   "mcp.token.revoke": "吊销 MCP Token",
   "mcp.token.delete": "删除 MCP Token",
   "mcp.feedback.update": "更新 MCP 反馈",
+  "mcp.feedback.delete": "删除 MCP 反馈",
   "mcp.call": "MCP 调用",
 };
 

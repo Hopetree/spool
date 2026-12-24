@@ -8,6 +8,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- MCP 反馈管理页支持单条删除与勾选批量删除（不可恢复），删除操作按每条反馈写入 `mcp.feedback.delete` 审计。
+
 <!-- 在此记录尚未发布的变更，按 Added / Changed / Deprecated / Removed / Fixed / Security 分类。发布时移动到对应版本小节并填写日期。 -->
 
 ## [1.10.1] - 2026-12-23

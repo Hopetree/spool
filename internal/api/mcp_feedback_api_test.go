@@ -7,6 +7,67 @@ import (
 	"testing"
 )
 
+func TestMCPFeedbackDeleteAndBulkDelete(t *testing.T) {
+	e := newTestEnv(t)
+	admin := adminCookie(t, e)
+	viewer := ensureUser(t, e, "feedback-delete-viewer", "viewer")
+	token := createMCPTokenForUser(t, e, admin, "feedback-delete-read", "feedback-delete-viewer", []string{"read"})
+	ids := make([]string, 0, 3)
+	for i := 0; i < 3; i++ {
+		call := mcpToolCall(t, e, token, "mcp_feedback_submit", map[string]any{
+			"category": "other", "title": "待删除反馈", "detail": "批量删除测试",
+		})
+		if call.Result.IsError {
+			t.Fatalf("submit feedback %d = %+v", i, call)
+		}
+		ids = append(ids, call.Result.StructuredContent["id"].(string))
+	}
+	if w := e.do(t, http.MethodDelete, "/api/v1/mcp/feedback/"+ids[0], nil, viewer); w.Code != http.StatusForbidden {
+		t.Fatalf("viewer single delete status = %d", w.Code)
+	}
+	if w := e.do(t, http.MethodPost, "/api/v1/mcp/feedback/bulk-delete", map[string]any{"ids": ids}, viewer); w.Code != http.StatusForbidden {
+		t.Fatalf("viewer bulk delete status = %d", w.Code)
+	}
+	if w := e.do(t, http.MethodDelete, "/api/v1/mcp/feedback/"+ids[0], nil, admin); w.Code != http.StatusNoContent {
+		t.Fatalf("single delete = %d %s", w.Code, w.Body.String())
+	}
+	if w := e.do(t, http.MethodDelete, "/api/v1/mcp/feedback/"+ids[0], nil, admin); w.Code != http.StatusNotFound {
+		t.Fatalf("delete deleted feedback = %d %s", w.Code, w.Body.String())
+	}
+	w := e.do(t, http.MethodPost, "/api/v1/mcp/feedback/bulk-delete", map[string]any{
+		"ids": []string{ids[1], ids[2], ids[1], "missing"},
+	}, admin)
+	if w.Code != http.StatusOK {
+		t.Fatalf("bulk delete = %d %s", w.Code, w.Body.String())
+	}
+	var body struct {
+		Deleted int      `json:"deleted"`
+		IDs     []string `json:"ids"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Deleted != 2 || len(body.IDs) != 2 {
+		t.Fatalf("bulk delete body = %+v", body)
+	}
+	if w := e.do(t, http.MethodPost, "/api/v1/mcp/feedback/bulk-delete", map[string]any{"ids": []string{}}, admin); w.Code != http.StatusBadRequest {
+		t.Fatalf("empty bulk delete = %d %s", w.Code, w.Body.String())
+	}
+	w = e.do(t, http.MethodGet, "/api/v1/mcp/feedback", nil, admin)
+	var page struct {
+		Total int64 `json:"total"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 0 {
+		t.Fatalf("remaining feedback total = %d", page.Total)
+	}
+	if n := e.auditCount(t, "mcp.feedback.delete"); n != 3 {
+		t.Fatalf("mcp.feedback.delete audit = %d, want 3", n)
+	}
+}
+
 func TestMCPFeedbackSubmitAndAdminTriage(t *testing.T) {
 	e := newTestEnv(t)
 	admin := adminCookie(t, e)

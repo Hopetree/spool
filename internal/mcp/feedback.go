@@ -349,6 +349,66 @@ func (s *Service) UpdateFeedback(ctx context.Context, id string, in FeedbackUpda
 	return s.GetFeedback(ctx, id)
 }
 
+// DeleteFeedback removes one feedback record and returns the deleted snapshot.
+func (s *Service) DeleteFeedback(ctx context.Context, id string) (*Feedback, error) {
+	item, err := s.GetFeedback(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM mcp_feedback WHERE id = ?`, id); err != nil {
+		return nil, fmt.Errorf("删除 MCP 反馈失败: %w", err)
+	}
+	return item, nil
+}
+
+// DeleteFeedbackBatch removes existing feedback records by ID in one transaction.
+func (s *Service) DeleteFeedbackBatch(ctx context.Context, ids []string) ([]Feedback, error) {
+	seen := map[string]bool{}
+	clean := make([]string, 0, len(ids))
+	for _, raw := range ids {
+		id := strings.TrimSpace(raw)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		clean = append(clean, id)
+	}
+	if len(clean) == 0 {
+		return nil, &ValidationError{Message: "ids 不能为空"}
+	}
+	if len(clean) > 200 {
+		return nil, &ValidationError{Message: "单次最多删除 200 条反馈"}
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(clean)), ",")
+	args := make([]any, len(clean))
+	for i, id := range clean {
+		args[i] = id
+	}
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("开启删除事务失败: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var rows []feedbackRow
+	if err := tx.SelectContext(ctx, &rows, `SELECT * FROM mcp_feedback WHERE id IN (`+placeholders+`)`, args...); err != nil {
+		return nil, fmt.Errorf("查询待删除反馈失败: %w", err)
+	}
+	if len(rows) == 0 {
+		return []Feedback{}, nil
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM mcp_feedback WHERE id IN (`+placeholders+`)`, args...); err != nil {
+		return nil, fmt.Errorf("批量删除 MCP 反馈失败: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("提交删除事务失败: %w", err)
+	}
+	items := make([]Feedback, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, row.view())
+	}
+	return items, nil
+}
+
 func feedbackAgentView(item Feedback, viewerTokenID string) map[string]any {
 	return map[string]any{
 		"id": item.ID, "category": item.Category, "severity": item.Severity,

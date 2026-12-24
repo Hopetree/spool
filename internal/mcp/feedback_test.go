@@ -252,6 +252,48 @@ func TestFeedbackUpdateToolRequiresAdminAndUpdatesRecord(t *testing.T) {
 	}
 }
 
+func TestFeedbackDeleteAndBatchDelete(t *testing.T) {
+	svc, _, _, viewerID := newMCPTestService(t)
+	ctx := context.Background()
+	info := &AuthInfo{User: auth.User{ID: viewerID, Username: "viewer", Role: "viewer"}, Scopes: map[string]bool{"read": true}}
+	items := make([]*Feedback, 0, 3)
+	for i := 0; i < 3; i++ {
+		item, err := svc.CreateFeedback(ctx, info, CallMeta{}, FeedbackInput{
+			Category: "other", Title: "反馈" + string(rune('A'+i)), Detail: "详情",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		items = append(items, item)
+	}
+	deleted, err := svc.DeleteFeedback(ctx, items[0].ID)
+	if err != nil || deleted.ID != items[0].ID {
+		t.Fatalf("DeleteFeedback = %+v err=%v", deleted, err)
+	}
+	if _, err := svc.GetFeedback(ctx, items[0].ID); !errors.Is(err, ErrFeedbackNotFound) {
+		t.Fatalf("deleted feedback should be gone, err=%v", err)
+	}
+	if _, err := svc.DeleteFeedback(ctx, "missing"); !errors.Is(err, ErrFeedbackNotFound) {
+		t.Fatalf("missing delete err=%v", err)
+	}
+	deletedBatch, err := svc.DeleteFeedbackBatch(ctx, []string{" ", items[1].ID, items[2].ID, items[1].ID, "missing"})
+	if err != nil || len(deletedBatch) != 2 {
+		t.Fatalf("DeleteFeedbackBatch len=%d err=%v", len(deletedBatch), err)
+	}
+	_, total, _, err := svc.ListFeedback(ctx, FeedbackFilter{})
+	if err != nil || total != 0 {
+		t.Fatalf("remaining total=%d err=%v", total, err)
+	}
+	if _, err := svc.DeleteFeedbackBatch(ctx, []string{" ", ""}); err == nil {
+		t.Fatal("empty ids should fail validation")
+	} else {
+		var ve *ValidationError
+		if !errors.As(err, &ve) {
+			t.Fatalf("err = %v", err)
+		}
+	}
+}
+
 func TestFeedbackListFilterAndUpdate(t *testing.T) {
 	svc, _, _, viewerID := newMCPTestService(t)
 	ctx := context.Background()

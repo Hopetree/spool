@@ -157,8 +157,8 @@ MCP Token 绑定一个平台用户，最终权限 = **用户角色 ∩ Token sco
 | `high` | 阻断任务、频繁失败、无可靠绕过方式，或可能造成错误执行/错误结果 |
 
 - 反馈记录保存提交人、角色、Token 名称与 scope、客户端 User-Agent、IP、平台版本；不要提交密码、Token、私钥或其他敏感值。
-- 管理员可在 Web 控制台「系统管理 → MCP 反馈」查看反馈列表，按状态、分类、优先级和关键字筛选并更新状态（`open` 待处理 / `in_progress` 处理中 / `resolved` 已解决 / `ignored` 已忽略）与处理备注；也可通过 MCP 工具 `mcp_feedback_update`（admin scope + 管理员角色）按反馈 id 更新状态与 `resolution_note`（省略字段保留原值），便于开发者在修复后直接闭环反馈。
-- Web 端状态更新写 `mcp.feedback.update` 审计；MCP 提交、查询与更新调用写 `mcp.call` 审计。
+- 管理员可在 Web 控制台「系统管理 → MCP 反馈」查看反馈列表，按状态、分类、优先级和关键字筛选并更新状态（`open` 待处理 / `in_progress` 处理中 / `resolved` 已解决 / `ignored` 已忽略）与处理备注，支持单条删除与勾选批量删除（不可恢复）；也可通过 MCP 工具 `mcp_feedback_update`（admin scope + 管理员角色）按反馈 id 更新状态与 `resolution_note`（省略字段保留原值），便于开发者在修复后直接闭环反馈。
+- Web 端状态更新写 `mcp.feedback.update` 审计，单条/批量删除写 `mcp.feedback.delete` 审计（每条被删除反馈一条记录）；MCP 提交、查询与更新调用写 `mcp.call` 审计。
 
 ## 时间、分页与错误
 

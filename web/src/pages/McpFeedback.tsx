@@ -12,10 +12,13 @@ import {
   Tag,
   Typography,
 } from "antd";
+import { DeleteOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import { ApiError } from "../api/client";
 import {
+  bulkDeleteMCPFeedback,
+  deleteMCPFeedback,
   listMCPFeedback,
   updateMCPFeedback,
   type MCPFeedback,
@@ -63,7 +66,7 @@ const statusOptions = (Object.keys(statusLabels) as MCPFeedbackStatus[]).map((va
 const roleLabels: Record<string, string> = { admin: "管理员", operator: "操作员", viewer: "只读" };
 
 export default function McpFeedback() {
-  const { message } = AntApp.useApp();
+  const { message, modal } = AntApp.useApp();
   const qc = useQueryClient();
   const [status, setStatus] = useState("");
   const [category, setCategory] = useState("");
@@ -72,6 +75,7 @@ export default function McpFeedback() {
   const [keyword, setKeyword] = useState("");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<MCPFeedback | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [editStatus, setEditStatus] = useState<MCPFeedbackStatus>("open");
   const [editNote, setEditNote] = useState("");
 
@@ -92,6 +96,40 @@ export default function McpFeedback() {
     },
     onError: (err) => message.error(err instanceof ApiError ? err.message : "更新失败"),
   });
+
+  const remove = useMutation({
+    mutationFn: deleteMCPFeedback,
+    onSuccess: (_, id) => {
+      message.success("反馈已删除");
+      setSelectedIds((prev) => prev.filter((item) => item !== id));
+      setSelected((current) => (current?.id === id ? null : current));
+      void qc.invalidateQueries({ queryKey: ["mcp-feedback"] });
+    },
+    onError: (err) => message.error(err instanceof ApiError ? err.message : "删除失败"),
+  });
+
+  const bulkRemove = useMutation({
+    mutationFn: bulkDeleteMCPFeedback,
+    onSuccess: (res) => {
+      message.success(`已删除 ${res.deleted} 条反馈`);
+      setSelectedIds([]);
+      setSelected(null);
+      void qc.invalidateQueries({ queryKey: ["mcp-feedback"] });
+    },
+    onError: (err) => message.error(err instanceof ApiError ? err.message : "批量删除失败"),
+  });
+
+  const confirmBulkRemove = () => {
+    if (selectedIds.length === 0) return;
+    modal.confirm({
+      title: `确认删除选中的 ${selectedIds.length} 条反馈？`,
+      content: "删除后不可恢复。",
+      okText: "删除",
+      cancelText: "取消",
+      okButtonProps: { danger: true },
+      onOk: () => bulkRemove.mutate(selectedIds),
+    });
+  };
 
   const openDetail = (item: MCPFeedback) => {
     setSelected(item);
@@ -162,6 +200,15 @@ export default function McpFeedback() {
               setPage(1);
             }}
           />
+          <Button
+            danger
+            icon={<DeleteOutlined />}
+            disabled={selectedIds.length === 0}
+            loading={bulkRemove.isPending}
+            onClick={confirmBulkRemove}
+          >
+            批量删除{selectedIds.length > 0 ? `（${selectedIds.length}）` : ""}
+          </Button>
         </Space>
       </Card>
 
@@ -170,7 +217,11 @@ export default function McpFeedback() {
         size="small"
         loading={isLoading}
         dataSource={data?.items ?? []}
-        scroll={{ x: 1080 }}
+        rowSelection={{
+          selectedRowKeys: selectedIds,
+          onChange: (keys) => setSelectedIds(keys.map(String)),
+        }}
+        scroll={{ x: 1120 }}
         pagination={{
           current: page,
           pageSize: 20,
@@ -234,12 +285,25 @@ export default function McpFeedback() {
           },
           {
             title: "操作",
-            width: 80,
+            width: 120,
             fixed: "right",
             render: (_, item) => (
               <RowActions
-                inline={1}
-                actions={[{ key: "view", label: "查看", onClick: () => openDetail(item) }]}
+                inline={2}
+                actions={[
+                  { key: "view", label: "查看", onClick: () => openDetail(item) },
+                  {
+                    key: "delete",
+                    label: "删除",
+                    danger: true,
+                    loading: remove.isPending && remove.variables === item.id,
+                    onClick: () => remove.mutate(item.id),
+                    confirm: {
+                      title: "确认删除该反馈？",
+                      description: `将永久删除「${item.title}」，删除后不可恢复。`,
+                    },
+                  },
+                ]}
               />
             ),
           },

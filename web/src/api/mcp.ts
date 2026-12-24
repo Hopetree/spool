@@ -137,3 +137,11 @@ export function updateMCPFeedback(
 ): Promise<MCPFeedback> {
   return request("PUT", `/mcp/feedback/${id}`, input);
 }
+
+export function deleteMCPFeedback(id: string): Promise<void> {
+  return request("DELETE", `/mcp/feedback/${id}`);
+}
+
+export function bulkDeleteMCPFeedback(ids: string[]): Promise<{ deleted: number; ids: string[] }> {
+  return request("POST", "/mcp/feedback/bulk-delete", { ids });
+}
